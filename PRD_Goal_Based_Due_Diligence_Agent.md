@@ -159,7 +159,7 @@ That guidance also says collateral is secondary; the first consideration is the 
 |**Repayment capacity**|Operating cash flow, capital spending, interest, principal due, 3–5 years of accounts|Debt service cover, interest cover, base and stressed cases|L1, L2, L11, L13, L16, L18; loan periods T1 to T4 (A3.10); stress test A3.5|
 |**Existing debt**|All borrowings, maturities, undrawn lines, guarantees, leases, loans to related parties|Net debt to EBITDA, 12-month maturities against cash, foreign currency debt, hidden debt|L3, L4, L5, L8, L9, L14, L15|
 |**Liquidity and working capital**|Free and restricted cash, receivable ageing, inventory, payables|12-month cash cover, current ratio, cash conversion days, unusual period-end moves|L5, L6, L7, L12, L17|
-|**Covenants and default signs**|Breaches, waivers, going-concern wording, auditor change or qualification|High flag if any is found. Critical if a significant loan is breached with no waiver|A3.6, A11|
+|**Covenants and default signs**|Breaches, waivers, going-concern wording, auditor change or qualification|Severity from the finance reference. An auditor change is High only if there is a dispute or the auditor resigns|A2.5, A3.6, A11.1, A11.9|
 |**Security and guarantors**|Existing charges, asset values, pledged shares, guarantor strength|Is the offered asset already charged? What is the loan-to-value?|L10; A3.7, A3.11|
 |**Integrity and authority**|Authority to borrow, group links, director history|List of approvals and documents to request|A3.7|
 
@@ -176,6 +176,8 @@ That guidance also says collateral is secondary; the first consideration is the 
 |**Valuation**|Licensed or user-supplied price, share count, net debt, peer multiples|Current multiples against peers and history; key assumptions shown|A4.4 to A4.6|
 |**Capital allocation**|Dividends, buybacks, acquisitions, share issues and dilution|Return on capital and dividend cover|E4, E5, E6, E7, E9|
 |**Governance**|Connected transactions, controlling-shareholder pledges, board independence, auditor|Minority-shareholder risk flags|E8; A11|
+|**Audited accounts**|Latest audited accounts and audit opinion|Going-concern doubt, or a qualified opinion|A11.1, A11.9|
+|**Debt and maturities**|What is owed, to whom, and when it is due|Interest cover, debt load, 12-month cash cover, foreign currency and hidden debt|L2 to L9, L13 to L17|
 |**Catalysts and counter-case**|Guidance, results dates, regulation, competitor moves, share suspension|Bull, base and bear cases with the evidence that would disprove each|A4.7|
 
 ### 5.4 Start-up investor: “Are the claims true, and can this become large?”
@@ -507,7 +509,7 @@ for them by name. A11 has the full list, with deadlines, public float and transa
 |**13.17**|Controlling shareholder pledges shares to secure the issuer’s debts or support its obligations|Lender, equity investor|
 |**13.18**|A loan depends on the controlling shareholder, such as keeping a minimum stake|Lender, equity investor|
 |**13.19**|Breach of a significant loan that lets lenders demand immediate repayment, with no waiver|Everyone: critical|
-|**13.24A**|Quarterly updates while trading is suspended|Equity investor: critical|
+|**13.24A**|Quarterly updates while trading is suspended|Everyone: critical|
 |**13.25**|Receiver appointed, winding-up petition or similar event|Everyone: critical|
 |**13.50A**|Adverse audit opinion or disclaimer. Trading is normally suspended, unless going concern is the only reason|Everyone: critical|
 
@@ -622,8 +624,8 @@ Every demo uses a real company, real documents and, for the lender, a real bank 
 
 |Date|Build|Done when|
 |---|---|---|
-|**30 December**|Settings file, encrypted database, ratio calculator, document reader, model calls, financial researcher|GDS 2025 figures are read from the filing and match A13.1|
-|**31 December**|Cross-checker, Decision agent, report writer, citation checker, first screens|One full lender run on GDS, from intake to report|
+|**30 December**|Settings file, encrypted database, ratio calculator, document reader, model calls|A GDS filing is in the database, and the calculator gives the A13.1 results|
+|**31 December**|Financial researcher, cross-checker, Decision agent, report writer, citation checker, first screens|One full lender run on GDS, from intake to report|
 |**1 January**|Supervisor, other researchers, equity and start-up goals|One full run for each goal. No new features after this day|
 |**2 January**|Fixes, then login and owner-only access if time allows. Record the video|The video is recorded from real runs|
 |**3 January**|Spare time and submission|Submitted|
@@ -871,7 +873,7 @@ These give the finance reviewers a **real benchmark** for our default warning le
 
 - **Evidence 1:** revenue in the 2019 and 2020 annual reports.
 - **Evidence 2:** the SFC's findings, announced in April 2026.
-- **Expected result:** the agent shows both, explains the cause (sales recorded before homes were finished and delivered) and rates it Critical under A3.6.
+- **Expected result:** the agent shows both, explains the cause (sales recorded before homes were finished and delivered) and rates the overstatement High (A2.5). Separately, the company's liquidation is Critical (A3.6, rule 13.25).
 - **State the auditor's position correctly:** PwC Hong Kong settled without admitting liability.
 
 **Cut-off date:** today, because the SFC's findings are from April 2026.

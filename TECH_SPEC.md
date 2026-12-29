@@ -27,7 +27,7 @@ The PRD says **what** to build. The [finance reference](due_diligence_agent_fina
 | **Backend** | Python 3.13, FastAPI, Pydantic for formats, LangGraph for the run order |
 | **Database** | SQLite, through Python's built-in `sqlite3` |
 | **Encryption** | AES-256-GCM from the `cryptography` package, applied by our own code before saving (PRD 7.7) |
-| **Document reading** | `pdfplumber` and `pypdfium2` (PDF), `python-docx`, `openpyxl`, `python-pptx` |
+| **Document reading** | `pdfplumber` and `pypdfium2` (PDF), `python-docx`, `openpyxl`, `python-pptx`, `lxml` (HTML filings from SEC EDGAR) |
 | **Web requests** | `httpx` |
 | **Export** | `reportlab` (PDF), `python-docx` (Word) |
 | **Login** | `argon2-cffi` for passwords. `cryptography` also locks the owner keys |
@@ -157,8 +157,12 @@ A web extract is stored as a one-page document. Figures from `edgar_figures` are
 ```
 
 - `result` is `ok`, `not_found` or `not_meaningful`.
-- `level` is `healthy`, `warning`, `high` or null.
+- `level` is `healthy`, `warning`, `high`, `critical` or null. Only K1 and N1 can be `critical` (A4.9).
 - `capped` is true when an asterisk level was limited to a Warning.
+
+### Covenant
+
+`name`, `definition` (the loan's own words), `limit`, `direction` (`at_least` or `at_most`), `applies_from`, `waiver_status`, `fact_ids`. Test each one with the loan's own definition (A13.4).
 
 ### Finding
 
@@ -265,6 +269,8 @@ All addresses start with `/api`. Errors return `{"code": "...", "message": "..."
 
 ## 5. Checklist questions
 
+**A2.3 number:** confidence counts how many of the numbered questions in A2.3 are open, not how many rows. Rows that share a number count once. `COM-1` and `LEN-7` share lender question 1. `EQ-5` and `COM-4` share equity question 5. `COM-4` has no number for a start-up.
+
 These become the files in `backend/config/checklists`. Each goal uses the shared questions plus its own. **Critical** marks the questions that decide confidence (A2.3).
 
 ### Shared by all goals
@@ -274,7 +280,7 @@ These become the files in `backend/config/checklists`. Each goal uses the shared
 | `COM-1` | Who is the legal entity, what is the group structure, and who owns it? | Legal | Yes |
 | `COM-2` | Who are the directors and key managers, and has anyone left suddenly or been disqualified? | Legal | No |
 | `COM-3` | What does it sell, to whom, against which competitors, and how is the industry doing? | Business | No |
-| `COM-4` | Are there lawsuits, regulatory actions, winding-up petitions or other warning events (A3.6, A11)? | Legal | Yes |
+| `COM-4` | Are there lawsuits, regulatory actions, winding-up petitions or other warning events (A3.6, A4.9, A11)? | Legal | Yes, except for a start-up |
 | `COM-5` | What has happened since the last accounts? Use the news check (A2.5) | Business | No |
 
 ### Lender
@@ -285,7 +291,8 @@ These become the files in `backend/config/checklists`. Each goal uses the shared
 | `LEN-2` | Can cash flow cover interest and principal, in normal and stressed cases? | Financial | Yes | L1, L2, L11, L13, L16, L18, T1 to T3, A3.5 |
 | `LEN-3` | What does the company owe, to whom, and when is it due? | Financial | Yes | L3, L4, L5, L8, L9, L14, L15 |
 | `LEN-4` | How strong are cash and working capital? | Financial | No | L5, L6, L7, L12, L17 |
-| `LEN-5` | Are there covenant breaches, waivers, going-concern doubts or auditor problems? | Legal | Yes | A3.6, A11 |
+| `LEN-5` | Are there missed payments, covenant breaches, waivers or winding-up actions? | Legal | Yes | A3.6, A11.2 |
+| `LEN-8` | What did the auditor say? | Legal | Yes | A11.1, A11.9 |
 | `LEN-6` | What security and guarantees are offered, and are the assets already charged? | Goal | Yes, if the loan is secured | L10, A3.7, A3.11 |
 | `LEN-7` | Does the borrower have authority to borrow, and is it linked to the bank? | Legal | Yes | A3.7, A3.11 |
 
@@ -302,7 +309,7 @@ If there is no loan request, leave out `LEN-1`, `LEN-6` and `LEN-7` (A2.3).
 | `EQ-5` | Are minority shareholders treated fairly? | Legal | Yes | E8, A11 |
 | `EQ-6` | What events could change the view, and what is the case against? | Business | No | A4.7 |
 | `EQ-7` | What do the latest audited accounts and the audit opinion say? | Financial | Yes | A11.1, A11.9 |
-| `EQ-8` | What does the company owe in total, and when is it due? | Financial | Yes | L2, L3, L5, L16, L17 |
+| `EQ-8` | What does the company owe in total, and when is it due? | Financial | Yes | L2 to L9, L13 to L17. Not for banks and insurers |
 
 ### Start-up
 
@@ -310,7 +317,8 @@ If there is no loan request, leave out `LEN-1`, `LEN-6` and `LEN-7` (A2.3).
 |---|---|---|---|---|
 | `STA-1` | Are the founders' experience and key claims proven? | Legal | Yes | A5.4 |
 | `STA-2` | How much revenue is signed, and how much is pilots or forecasts? | Goal | Yes | S5, S7, S8, A5.4 |
-| `STA-3` | Do the unit economics work, and how long will the cash last? | Financial | Yes | S1 to S4, S6, M1 to M4 |
+| `STA-3` | How much cash is left, and for how long? | Financial | Yes | S1, S2, S6 |
+| `STA-7` | Do the unit economics work? | Financial | No | S3, S4, M1 to M4 |
 | `STA-4` | How large is the real market, and who else serves it? | Business | No | A5.4 |
 | `STA-5` | Does the company own its technology and intellectual property? | Legal | Yes | A5.4 |
 | `STA-6` | What are the ownership and round terms? | Goal | Yes | A5.3. At a public offer, also A5.4 rule 6 |
@@ -319,13 +327,13 @@ If there is no loan request, leave out `LEN-1`, `LEN-6` and `LEN-7` (A2.3).
 
 Agents save figures under exactly these names. A ratio with a missing required figure returns `not_found`.
 
-**Shared figures:** `revenue`, `cost_of_sales`, `operating_profit`, `ebit`, `depreciation_amortisation`, `adjusted_ebitda`, `interest_expense`, `net_profit`, `pre_tax_profit`, `operating_cash_flow`, `capital_spending`, `cash_unrestricted`, `cash_restricted`, `short_term_debt`, `long_term_debt`, `lease_liabilities`, `total_equity`, `total_assets`, `total_liabilities`, `current_assets`, `current_liabilities`, `inventory`, `receivables`, `payables`, `largest_customer_revenue`, `interest_income`, `interest_capitalised`, `interest_paid`, `interest_received`, `perpetual_securities`, `guarantees_given`, `loans_to_outside_parties`, `unhedged_foreign_debt`
+**Shared figures:** `revenue`, `cost_of_sales`, `operating_profit`, `ebit`, `depreciation_amortisation`, `adjusted_ebitda`, `interest_expense`, `net_profit`, `pre_tax_profit`, `operating_cash_flow`, `capital_spending`, `cash_unrestricted`, `cash_restricted`, `short_term_debt`, `long_term_debt`, `lease_liabilities`, `total_equity`, `total_assets`, `total_liabilities`, `current_assets`, `current_liabilities`, `inventory`, `receivables`, `payables`, `largest_customer_revenue`, `interest_income`, `interest_capitalised`, `interest_paid`, `interest_received`, `perpetual_securities`, `guarantees_given`, `loans_to_outside_parties`, `unhedged_foreign_debt`, `cash_tax`, `maintenance_capex`, `principal_due_12m`, `undrawn_committed_lines`, `floating_rate_debt`, `lease_liabilities_due_12m`, `capex_next_12m`, `dividends_and_distributions`, `debt_repayable_on_demand`, `tax_expense`, `current_trading_ebitda`, `cash_raised_after_balance_date`, `risk_free_rate`, `beta`, `equity_risk_premium`, `cost_of_debt`
 
-**Lender only:** `cash_tax`, `maintenance_capex`, `principal_due_12m`, `undrawn_committed_lines`, `floating_rate_debt`, `new_loan_amount`, `prior_ranking_debt`, `collateral_value`, `lease_liabilities_due_12m`, `capex_next_12m`, `dividends_and_distributions`, `debt_due_by_year`, `debt_repayable_on_demand`, `new_loan_rate`, `new_loan_years`, `group_yearly_sales`, `staff_count`
+**Lender only:** `new_loan_amount`, `new_loan_rate`, `new_loan_years`, `new_loan_facility_type`, `new_loan_repayment_type`, `new_loan_final_payment`, `asset_useful_life_years`, `prior_ranking_debt`, `collateral_value`, `debt_due_by_year`, `group_yearly_sales`, `staff_count`
 
-**Equity only:** `share_price`, `shares_outstanding`, `shares_outstanding_prior_year`, `shares_diluted`, `earnings_per_share`, `dividend_per_share`, `dividends_paid`, `one_off_gains`, `goodwill`, `controlling_holder_shares`, `controlling_holder_pledged_shares`, `minority_interests`, `preferred_shares`, `associates`, `tax_rate`, `wacc`
+**Equity only:** `share_price`, `shares_outstanding`, `shares_outstanding_prior_year`, `shares_diluted`, `earnings_per_share`, `dividend_per_share`, `dividends_paid`, `one_off_gains`, `goodwill`, `controlling_holder_shares`, `controlling_holder_pledged_shares`, `minority_interests`, `preferred_shares`, `associates`, `tax_rate`, `lease_payments`, `working_capital_change`
 
-**Start-up only:** `cash_balance`, `monthly_net_burn`, `net_burn_period`, `new_recurring_revenue_period`, `sales_marketing_spend`, `new_customers`, `monthly_revenue_per_customer`, `gross_margin`, `gross_margin_prior_year`, `monthly_churn`, `paying_customers`, `paying_customers_prior_year`, `fixed_commitments`, `one_off_revenue`, `customer_prepayments`, `client_money`
+**Start-up only:** `cash_balance`, `monthly_net_burn`, `net_burn_period`, `new_recurring_revenue_period`, `sales_marketing_spend`, `new_customers`, `monthly_revenue_per_customer`, `gross_margin`, `gross_margin_prior_year`, `monthly_churn`, `paying_customers`, `paying_customers_prior_year`, `fixed_commitments`, `one_off_revenue`, `customer_prepayments`, `client_money`, `business_model` (`subscription`, `marketplace`, `retailer`), `platform_sales_value`, `requests_total`, `requests_matched`, `purchases_total`, `purchases_returning`, `platform_fee_per_sale`, `payment_cost_per_sale`, `discount_per_sale`, `support_cost_per_sale`, `gross_profit_per_order`, `delivery_cost_per_order`
 
 **Banks and insurers:** `cet1_ratio`, `cet1_requirement`, `cet1_capital`, `lcr`, `nsfr`, `bad_loan_ratio`, `cost_to_income`, `return_on_equity`, `latest_quarter_profit`, `one_off_gains`, `dividend_per_share`, `dividend_per_share_prior_period`, `deposits`, `deposits_prior_quarter`, `uninsured_deposits`, `unrealised_bond_losses`, `solvency_ratio`, `combined_ratio`
 
@@ -334,7 +342,9 @@ Agents save figures under exactly these names. A ratio with a missing required f
 | Name | Formula |
 |---|---|
 | `total_debt` | `short_term_debt` + `long_term_debt` |
-| `net_debt` | `total_debt` + `lease_liabilities` - `cash_unrestricted` |
+| `total_debt_with_leases` | `total_debt` + `lease_liabilities`. Used in L4 |
+| `net_debt` | `total_debt_with_leases` - `cash_unrestricted` |
+| `cost_of_equity`, `wacc` | From A4.5. The 8% floor applies to the DCF recipe and the required return, not to K6 or N3 |
 | `ebitda` (unadjusted) | `operating_profit` + `depreciation_amortisation` - `interest_income`, if it is inside operating profit |
 | `interest_expense` | Always includes `interest_capitalised` (A3.2) |
 | `free_cash_flow` | `operating_cash_flow` - `capital_spending` |
@@ -342,6 +352,10 @@ Agents save figures under exactly these names. A ratio with a missing required f
 **Special cases**
 
 - **Leases missing:** calculate without them and add a note. If they are reported, include them. Under US accounting rules, add operating leases too (A2.1). The A13.1 figures include them.
+- **Count leases once:** `lease_liabilities` holds only leases that aren't already inside reported debt. For GDS that is the 1,313.6 of operating leases.
+- **`cash_tax` missing:** use `tax_expense` and label the ratio an **estimate**.
+- **`capex_next_12m` missing:** use last year's `capital_spending` and label the ratio an **estimate** (note on L17).
+- **`cash_raised_after_balance_date`:** add it to cash in L5 and L17, and add the same amount to debt (A3.2).
 - **Restricted cash not separated:** use total cash and add a note.
 - **Undrawn credit lines:** calculate L5 and L17 with and without them. If the report doesn't say they are committed, ask for proof (A2.1 rule 14).
 - **`principal_due_12m` missing:** use total short-term debt and label the ratio an **estimate** (note on L1).
@@ -361,7 +375,7 @@ Show both. **Adjusted EBITDA sets the level** only if the company published a fu
 
 | Case | EBITDA | Interest |
 |---|---|---|
-| **Base** | Last 12 months | Last 12 months |
+| **Base** | Last 12 months. After a confirmed shutdown, current trading, or zero if there is no figure, labelled an estimate (A3.2) | Last 12 months |
 | **Downside** | Down 20% | Plus 1 point on floating-rate debt |
 | **Severe** | Down 35%, then less the largest customer's share of gross profit | Plus 2 points on floating-rate debt |
 
@@ -378,22 +392,27 @@ Use the family table in A2.2. **Each family gives one finding,** at the level of
 - **High in two or more families** gives the worst verdict for equity, start-ups, banks and insurers. It doesn't apply to loans to ordinary borrowers.
 - **An asterisk level is capped at Warning,** except the five exceptions in A2.2.
 - **Rules and governance** is one family for every High finding that comes from a rule, not a ratio. One fact counts only once.
-- **A low L1 is a Warning, not High,** if the refinancing or strong borrower exception applies.
+- **A low L1 is a Warning, not High,** if the refinancing or strong borrower exception applies. The strong borrower exception also covers L17 in the Downside case (7.6).
 
 ### 7.4 Severity of conflicts and events
 
 | Finding | Severity |
 |---|---|
-| Event listed as Critical in A3.6 or A11, confirmed by a Tier A or B source | Critical |
+| Event listed as Critical in A3.6, A4.9 or A11, confirmed by a Tier A or B source | Critical |
 | The same event reported only by Tier C sources | "Possible" critical event: `no_lend_for_now`, `hold` or `dont_invest_for_now`. Tier D reports are ignored (A2.5) |
+| High event in A2.5 or A11, confirmed by a Tier A or B source | High, in its A2.2 family |
+| High event not confirmed | `no_lend_for_now`, `hold` or `dont_invest_for_now`. It doesn't count towards two High families |
+| Medium event in A2.5 or A11 | Medium. Listed as a risk, with no effect by itself |
 | Open conflict on a figure used in a ratio, or on a critical question | Medium |
 | Open conflict that would change the verdict if the other source is right | High |
 | Any other open conflict | Low |
 | Explained conflict | None. It is still listed in the report |
 
+A rating agency confirms its own rating action, although it is Tier C (A2.5).
+
 ### 7.5 Confidence
 
-Follow A2.3. A question is **answered** when its status is `verified` or `single_source`. It is **open** when its status is `conflicting`, `not_found` or `no_access`.
+Follow A2.3, and count open A2.3 numbers (section 5). A question is **answered** when its status is `verified` or `single_source`. It is **open** when its status is `conflicting`, `not_found` or `no_access`.
 
 ### 7.6 Setting the verdict
 
@@ -404,9 +423,11 @@ Follow A2.3. A question is **answered** when its status is `verified` or `single
 5. Code reads table A2.4 from the top and sets the **best verdict allowed**.
 6. If the proposed verdict is more positive, the agent gets one retry with the reason. If it fails again, a person decides.
 
-**"The downside case fails"** means L16 or L17 below 1.00x in the Downside case for a lender (A3.5), and a yearly return below 0% in the bear case for equity (A2.4). L1 alone never triggers it.
+**"The downside case fails"** means L16 or L17 below 1.00x in the Downside case for a lender (A3.5), and a yearly return below 0% in the bear case for equity (A2.4). L1 alone never triggers it. For a borrower that meets the strong borrower exception (A2.2), only L16 counts.
 
 **The lender core test** fails if L16 **and** L17 are both below 1.00x in the base case, if T3 fails on every allowed schedule, or if the loan type isn't offered (A3.10). Test shorter loans before saying that T3 fails.
+
+**For banks and insurers,** the lender core test fails if K1, K2, K3 or N1 is below its legal minimum. L16, L17 and T1 to T4 don't apply. If K7 is High, the best verdict is `lend_with_conditions` (A2.4).
 
 > **Two of these rules may change.** Testing on 30 December found faults in T3 and in the stress test for loss-making companies (A14, items 68 and 72). Keep both easy to edit.
 
@@ -415,7 +436,7 @@ Follow A2.3. A question is **answered** when its status is `verified` or `single
 1. **Default:** code runs the DCF recipe in A4.7, with bear, base and bull cases weighted 25%, 50% and 25%. The rate is never below 8%.
 2. **If the user enters target prices and probabilities,** code uses them instead and says so in the report. The probabilities must add up to 100%.
 3. **Compare the yearly return, after 0.217% trading costs, with the required return:** the cost of equity, but never below 8%.
-4. **Buy needs a second method** that agrees, such as peer multiples from at least four companies (A4.4). With one method the verdict is `hold`.
+4. **Buy needs a second method** that agrees, such as peer multiples from at least four companies (A4.4). With one method, or methods that disagree, the best verdict is `hold`. A higher row in A2.4 still gives `sell`: a yearly return below 0%, a confirmed Critical event, or High findings in two families.
 5. **Banks and insurers** use fair price-to-book (A4.9).
 
 If the share price or the figures for both methods are missing, the verdict is `hold`, with `missing_information` set to true.
@@ -479,12 +500,12 @@ market: {base_rate: 0.045, checked_on: 2026-12-30}
 labels:
   review_status: "Draft levels, not yet reviewed"
   verdict: "Draft recommendation. Not advice. A person decides."
-blocked_sites: [hkex.com.hk, hkexnews.hk, hkexgroup.com]
+blocked_sites: [hkex.com.hk, hkexnews.hk, hkexgroup.com, irasia.com]
 ```
 
 - `benchmark: false` means an asterisk level. It is capped at Warning, unless `high_by_exception` is true (A2.2).
 - A value exactly on a limit takes the better level (A2.1).
-- `blocked_sites` also covers every subdomain.
+- `blocked_sites` also covers every subdomain. It includes known mirror copies of HKEX documents. Add others as you find them.
 - The level lines above are examples of the layout. Task 1.1 adds the rest.
 
 ## 10. Errors, limits and safety
@@ -499,6 +520,7 @@ blocked_sites: [hkex.com.hk, hkexnews.hk, hkexgroup.com]
 | The report writer or citation checker fails twice | Go to `failed` and keep all facts, ratios and the verdict |
 | A file can't be read | Show it in the document list with the reason |
 
+- **HTML filings** are accepted from SEC EDGAR only. A page is the text between the filing's own page breaks. If it has none, split it into parts of fixed length and set `label` to the nearest heading.
 - **Uploads:** PDF, DOCX, XLSX and PPTX, up to 50 MB each. Check the real file type, not only its name. Never run macros.
 - **Web pages:** HTTP and HTTPS only. Block internal addresses, also after a redirect.
 - **SEC EDGAR:** at most 10 requests a second, and always send the team's contact email.
@@ -509,7 +531,7 @@ blocked_sites: [hkex.com.hk, hkexnews.hk, hkexgroup.com]
 The earlier documents left these open. They are working defaults, so change any you disagree with in task 0.4. Items marked with a star also need the finance reviewers.
 
 1. **Target prices** are optional. The default valuation comes from A4.7 (7.7).
-2. **Critical questions** are the ones marked in section 5. They now match A2.3. ★
+2. **Critical questions** are the ones marked in section 5. Confidence counts their A2.3 numbers. ★
 3. **Families** for combining Warnings come from A2.2 (7.3). ★
 4. **Adjusted EBITDA** sets the level only if its adjustments are published (7.1). ★
 5. **Stress test details** (7.2). ★
@@ -518,3 +540,4 @@ The earlier documents left these open. They are working defaults, so change any 
 8. **A case has an `as_of_date`**, which blocks later documents.
 9. **File limit** of 50 MB.
 10. **Left out of the first version:** comparing a new run with an old one (R13), custom institution templates (R15), and Traditional Chinese reports. Chinese documents can still be read.
+11. **Proposed to leave out for 3 January. The team decides:** the bank statement method for SMEs without audited accounts (A3.11), so such an SME gets `no_lend_for_now`; and banks and insurers as the company under review, which are declined with a reason. The K and N rules stay in the finance reference for the next version.
