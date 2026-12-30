@@ -15,7 +15,11 @@ from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
 from reportlab.platypus import Table as PdfTable
 from reportlab.platypus import TableStyle
 
-from .content import Content, Table, short
+from reportlab.pdfbase.pdfdoc import PDFString
+from reportlab.pdfgen.canvas import Canvas
+from xml.sax.saxutils import quoteattr
+
+from .content import Content, Link, Place, Table, Words, short
 
 _CJK = re.compile(r"[\u2e80-\u9fff\uf900-\ufaff\uff00-\uffef\u3000-\u303f]+")
 _CHINESE = "MSung-Light"
@@ -30,6 +34,37 @@ def _words(text: str) -> str:
     return _CJK.sub(lambda match: f'<font name="{_CHINESE}">{match.group(0)}</font>', text).replace("\n", "<br/>")
 
 
+def _rich(words: Words, most: int | None = None) -> str:
+    """Markup for words with links in them."""
+    if isinstance(words, str):
+        return _words(short(words, most) if most else words)
+    made = []
+    for piece in words:
+        if isinstance(piece, Link):
+            made.append(f'<a href={quoteattr(piece.href)} color="#1a56db">{_words(piece.text)}</a>')
+        elif isinstance(piece, Place):
+            made.append(f'<a name={quoteattr(piece.name)}/>')
+        else:
+            made.append(_words(short(piece, most) if most and len(piece) > most else piece))
+    return "".join(made)
+
+
+def _details(content: Content) -> dict[str, str]:
+    cells = [note for block in content.blocks for _, note in block.paragraphs] + [cell for block in content.blocks for _, table in block.tables for row in table.rows for cell in row]
+    return {piece.href: piece.detail for words in cells if not isinstance(words, str) for piece in words if isinstance(piece, Link) and piece.detail}
+
+
+def _canvas_with(details: dict[str, str]) -> type[Canvas]:
+    class WithTooltips(Canvas):
+        """Puts the full source in each link, which PDF readers show as a tooltip."""
+
+        def linkURL(self, url, rect, *args, **rest):
+            if detail := details.get(url):
+                rest["Contents"] = PDFString(detail)
+            return super().linkURL(url, rect, *args, **rest)
+    return WithTooltips
+
+
 def make_pdf(content: Content) -> bytes:
     base = getSampleStyleSheet()["Normal"]
     style = lambda name, **rest: ParagraphStyle(name, parent=base, textColor=_INK, **rest)  # noqa: E731
@@ -41,7 +76,7 @@ def make_pdf(content: Content) -> bytes:
 
     def table(source: Table) -> PdfTable:
         total = sum(source.widths)
-        rows = [[Paragraph(_words(text), head) for text in source.heading]] + [[Paragraph(_words(short(text, 1800)), cell) for text in row] for row in source.rows]
+        rows = [[Paragraph(_words(text), head) for text in source.heading]] + [[Paragraph(_rich(text, 1800), cell) for text in row] for row in source.rows]
         made = PdfTable(rows, colWidths=[width * part / total for part in source.widths], repeatRows=1, splitInRow=0)
         made.setStyle(TableStyle([("GRID", (0, 0), (-1, -1), 0.4, _LINE), ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#eef2f5")), ("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 4), ("RIGHTPADDING", (0, 0), (-1, -1), 4),
                                   ("TOPPADDING", (0, 0), (-1, -1), 3), ("BOTTOMPADDING", (0, 0), (-1, -1), 3)]))
@@ -55,7 +90,7 @@ def make_pdf(content: Content) -> bytes:
         story.append(Paragraph(_words(block.title), heading))
         for text, note in block.paragraphs:
             story.append(Paragraph(_words(text), body))
-            story.append(Paragraph(_words(note), small) if note else Spacer(1, 4))
+            story.append(Paragraph(_rich(note), small) if note else Spacer(1, 4))
         for name, source in block.tables:
             if name:
                 story.append(Paragraph(_words(name), caption))
@@ -78,5 +113,5 @@ def make_pdf(content: Content) -> bytes:
         canvas.restoreState()
 
     buffer = io.BytesIO()
-    SimpleDocTemplate(buffer, pagesize=A4, leftMargin=18 * mm, rightMargin=18 * mm, topMargin=18 * mm, bottomMargin=18 * mm, title=f"{content.company}: {content.title}", author="Goal-Based Due Diligence Agent", subject=content.note).build(story, onFirstPage=decorate, onLaterPages=decorate)
+    SimpleDocTemplate(buffer, pagesize=A4, leftMargin=18 * mm, rightMargin=18 * mm, topMargin=18 * mm, bottomMargin=18 * mm, title=f"{content.company}: {content.title}", author="Goal-Based Due Diligence Agent", subject=content.note).build(story, onFirstPage=decorate, onLaterPages=decorate, canvasmaker=_canvas_with(_details(content)))
     return buffer.getvalue()

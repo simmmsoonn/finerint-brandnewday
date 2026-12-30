@@ -556,6 +556,8 @@ for them by name. A11 has the full list, with deadlines, public float and transa
 7. Coverage table: every checklist question and its status.
 8. Sources: publisher, date, tier, page or passage, link and retrieval time.
 
+**Under each sentence, sources are short links,** such as "[ICBC annual report, p. 77 (Tier A)]". The link opens the page or passage. The full name, tier and date are in the tooltip. In the PDF and Word files, an uploaded document has no web address, so its link leads to section 8.
+
 |Goal|Possible draft verdicts|Example follow-up action|
 |---|---|---|
 |**Lender**|Lend; Lend with conditions; No lend for now (information is missing); No lend|“Request the bank’s written waiver for the 2025 covenant breach before approval. Owner: relationship manager.”|

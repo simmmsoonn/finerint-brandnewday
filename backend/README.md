@@ -127,6 +127,7 @@ Real models on real filings made mistakes that no offline test had shown. Code n
 - **A fact in words** has to be shown by its own quote. A model checks each one, and code moves it to the passage that shows it. If two models find no such passage, the fact is left out.
 - **Events that weren't over,** such as a planned share sale, are followed up in round 2. So are results and company statements that were saved only from news. The company's own figure then replaces the one from the news.
 - **A share price** is compared with the accounts only after a conversion into one currency. So are book value per share, earnings per share and dividends. Without a rate, the result is "Hold", marked as missing information, never 1 to 1.
+- **Sources** are short links, made in one place (`app/export/citations.py`) for the PDF, the Word file and the web app. Initials such as ICBC are used only if the evidence uses them.
 - **Total net profit** and the part that belongs to shareholders are two figures. A sentence that mixes them is refused.
 - **Two columns of prose** on a PDF page are read one after the other. Read straight across, no sentence could be quoted.
 - **A line of the liquidity coverage table** is never saved as wholesale funding, because it includes business customers' deposits.

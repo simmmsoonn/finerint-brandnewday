@@ -261,7 +261,7 @@ All addresses start with `/api`. Every request except `GET /health` and `GET` an
 | `POST /cases/{id}/runs` | Start the intake step. After a run has ended, start a new one on the same documents and facts | NewCase | `runs.py` |
 | `GET /cases/{id}/progress` | Live progress as a stream | Progress | `runs.py` |
 | `POST /cases/{id}/stop` | Stop and keep partial results | Progress | `runs.py` |
-| `GET /cases/{id}/report` | Report, verdict, decisions, ratios, findings, conflicts, claims, gaps, coverage, facts, sources and models. Works before the report is finished | Report | `reports.py` |
+| `GET /cases/{id}/report` | Report, verdict, decisions, ratios, findings, conflicts, claims, gaps, coverage, facts, sources, `citations`, `source_labels` and models. Works before the report is finished | Report | `reports.py` |
 | `GET /cases/{id}/export?format=pdf` | Download as `pdf` or `docx`. Works at `finished` | Report | `reports.py` |
 | `GET /auth/google` | The Google client ID and a one-time code (`nonce`), for Google's button | Login | `auth.py` |
 | `POST /auth/google` | Sign in with what the button gives back. The first time, this makes the account | Login | `auth.py` |
@@ -290,6 +290,40 @@ The [current design](https://claude.ai/artifact/3YJZi3de6hrXdDRKWGaiw3#page-dcb8
 | **8. Review and finish** | **Remove** | No accept, edit, reject or finish request exists |
 
 **Also change:** take the steps for screens 5 and 8 out of the bar at the top. Add a **login** screen with one button, "Sign in with Google". The design doesn't have it. There is no registration and no password. A lender plan without a loan request has 9 questions. Bank reports show K ratios, not L ratios, so build the ratio table from the `ratios` list and not from fixed names.
+
+### Show sources as short links
+
+Never show a document's full name under a sentence. `GET /cases/{id}/report` has short, linked citations, the same ones as in the PDF and Word files. They look like this: **[ICBC annual report, p. 77, p. 164 (Tier A)]**
+
+`citations` holds a list for each sentence ID, with one entry for each source:
+
+```json
+{
+  "label": "ICBC annual report",
+  "tier": "A",
+  "document_id": "doc_81456ad79d21",
+  "text": "ICBC annual report, p. 77, p. 164 (Tier A)",
+  "pages": [
+    {
+      "text": "p. 77",
+      "detail": "INDUSTRIAL AND COMMERCIAL BANK OF CHINA LIMITED, page 77. Tier A, published 27 Mar 2026. v.icbc.com.cn",
+      "href": "https://v.icbc.com.cn/.../2025AnnualReport.pdf#page=77",
+      "page_url": "/api/cases/case_01/pages/page_77?fact_id=fact_8f2a",
+      "page_id": "page_77",
+      "fact_id": "fact_8f2a"
+    }
+  ]
+}
+```
+
+| On the screen | Use |
+|---|---|
+| **Words of the link** | `label`, then each page's `text`. The text is empty for a web page or for SEC figures, so show the label alone |
+| **Tooltip** | `detail`. Show it on keyboard focus too, not only on hover |
+| **Click** | Open screen 7, "Open a source", with `page_url`. It gives the stored page and marks the quote. It works for every kind of source, also for uploaded files |
+| **"Open original" on that screen** | `href`, in a new tab with `rel="noopener noreferrer"`. It is null for an uploaded file, so hide the link then |
+
+`href` goes to the exact place: the page in a PDF, or the passage on a web page or filing. For SEC figures it is the company's page at the SEC. Each fact also has its own `citation`, for conflicts and ratio details. `source_labels` gives the short name of each document, for the source list.
 
 **Login:** a cookie that scripts can't read. Send requests with credentials. The web app's address is set with `FRONTEND_ORIGIN` in `backend/.env`, `http://localhost:5173` by default.
 

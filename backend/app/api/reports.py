@@ -8,6 +8,7 @@ from pydantic import BaseModel
 
 from ..agents.deciding import final_decision
 from ..data.sessions import Owner
+from ..export.citations import Citation, Citer
 from ..export.content import build
 from ..export.docx import make_docx
 from ..export.pdf import make_pdf
@@ -29,6 +30,7 @@ class FactView(Fact):
     page_number: int
     tier: str
     published_on: str | None
+    citation: Citation  # Short and linked. Show this, not the document's full title
 
 
 class Verdict(BaseModel):
@@ -63,6 +65,8 @@ class ReportView(BaseModel):
     coverage: list[Question]
     facts: list[FactView]
     sources: list[Document]
+    source_labels: dict[str, str]  # Document ID -> its short name
+    citations: dict[str, list[Citation]]  # Sentence ID -> its sources, one for each document
     models: dict[str, Any]
 
 
@@ -72,16 +76,20 @@ def collect(owner: Owner, case_id: str) -> ReportView:
     case = store.get_case(case_id)
     documents = {document.id: document for document in store.documents(case_id)}
     pages = {page.id: page for page in store.pages(case_id)}
-    facts = [FactView(**fact.model_dump(), document_id=pages[fact.page_id].document_id, document_title=documents[pages[fact.page_id].document_id].title, page_number=pages[fact.page_id].number, tier=documents[pages[fact.page_id].document_id].tier,
-                      published_on=str(documents[pages[fact.page_id].document_id].published_on or "") or None) for fact in store.facts(case_id)]
+    stored = store.facts(case_id)
+    citer = Citer(case_id, case.company.legal_name, documents.values(), {page.id: (page.document_id, page.number) for page in pages.values()}, stored)
+    report, by_id = store.report(case_id), {fact.id: fact for fact in stored}
+    citations = {sentence.id: found for section in (report.sections if report else []) if section.key not in ("coverage", "sources") for sentence in section.sentences if (found := citer.cite(by_id[name] for name in sentence.fact_ids if name in by_id))}
+    facts = [FactView(**fact.model_dump(), citation=citer.cite([fact])[0], document_id=pages[fact.page_id].document_id, document_title=documents[pages[fact.page_id].document_id].title, page_number=pages[fact.page_id].number, tier=documents[pages[fact.page_id].document_id].tier,
+                      published_on=str(documents[pages[fact.page_id].document_id].published_on or "") or None) for fact in stored]
     decision, verdict = final_decision(store, case_id), None
     if decision:
         allowed = best_verdict(saved_inputs(owner, case_id), store.findings(case_id))
         verdict = Verdict(verdict=decision.final_draft_verdict, label=label(case.goal, decision.final_draft_verdict), headline=headline(case.goal, decision.final_draft_verdict, loan_request=has_loan_request(case)), step=step(case.goal, decision.final_draft_verdict, decision.missing_information), missing_information=decision.missing_information, best_verdict_allowed=decision.best_verdict_allowed, best_verdict_label=label(case.goal, decision.best_verdict_allowed),
                           rule_used=decision.rule_used, rule_reasons=allowed.reasons, conditions=allowed.conditions, confidence=decision.confidence, confidence_reason=decision.confidence_reason, decided_by=decision.decided_by, settled_because=decision.settled_because, notice=labels["verdict"], review_status=labels["review_status"])
     run = store.latest_run(case_id)
-    return ReportView(case=view(owner, case), report=store.report(case_id), verdict=verdict, decisions=store.decisions(case_id), ratios=store.ratios(case_id), findings=store.findings(case_id), conflicts=store.conflicts(case_id), claims=store.claims(case_id),
-                      gaps=store.gaps(case_id), coverage=store.questions(case_id), facts=facts, sources=list(documents.values()), models=run["models"] if run else {})
+    return ReportView(case=view(owner, case), report=report, verdict=verdict, decisions=store.decisions(case_id), ratios=store.ratios(case_id), findings=store.findings(case_id), conflicts=store.conflicts(case_id), claims=store.claims(case_id),
+                      gaps=store.gaps(case_id), coverage=store.questions(case_id), facts=facts, sources=list(documents.values()), source_labels=citer.labels, citations=citations, models=run["models"] if run else {})
 
 
 @router.get("/report")

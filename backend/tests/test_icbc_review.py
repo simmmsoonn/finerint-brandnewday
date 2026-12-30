@@ -12,7 +12,7 @@ from app.agents.research import fill_bank_notes, run_research
 from app.agents.writing import _repeats, mixed_profit, unproven_numbers
 from app.data.reader import read_file
 from app.data.store import new_id
-from app.export.content import build
+from app.export.content import build, plain
 from app.rules.engine import Evidence, about_a_loan, run_rules
 from app.rules.verdict import confidence, headline
 from app.schemas import Company, Conflict, Intake, Question, Sentence
@@ -333,6 +333,6 @@ def test_the_export_shows_the_scope_the_dates_and_what_rests_on_news(store):
     content = build(data)
     assert content.verdict.startswith("Lend with conditions: covers the borrower only")
     analysis = content.blocks[2]
-    assert any("Outside report only, not confirmed" in note for text, note in analysis.paragraphs if text == cited.text) or cited.ratio_ids
+    assert any("Outside report only, not confirmed" in plain(note) for text, note in analysis.paragraphs if text == cited.text) or cited.ratio_ids
     assert analysis.tables[0][1].heading[4] == "As at" and [name for name, _ in analysis.tables][-1] in ("Notes on the ratios", "Stress test")
     assert any(text.startswith("Left out: the questions about a loan's purpose") for text, _ in content.blocks[6].paragraphs)
