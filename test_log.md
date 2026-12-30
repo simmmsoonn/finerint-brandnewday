@@ -1715,3 +1715,20 @@ The limits listed after rounds 5 and 6 still apply.
 - **Funds, cash, gold and alternatives:** [2845](https://www.globalxetfs.com.hk/funds/china-electric-vehicle-etf/), [Schroder](https://api.schroders.com/document-store/HKUT-Asian-Asset-Income-Fund-PKFSAPAC-HKEN.pdf), [livi](https://www.livibank.com/pdf/Annual-Report-English.pdf), [deposit rates](https://www.stashaway.hk/r/best-hkd-time-deposit-interest-rates-and-offers), [Hang Seng Gold ETF](https://fsm.global/sg/fsm/admin/etf/factsheet/factsheet_HKEX_3170.pdf), [CMB Wing Lung gold](https://www.cmbwinglungbank.com/wlb_corporate/files/UserFiles/File/pdf/En/EnProductKeyFactsStatement.pdf), [Blue Owl](https://www.sec.gov/Archives/edgar/data/0001812554/000119312526411315/d136475dex991.htm), [Prosperity REIT](https://prosperityreit.com/storage/media/5317/e-Interim-Results-Announcement-2026.pdf).
 - **News:** [Genting's fine](https://www.ggrasia.com/gra-cancels-an-rws-employee-licence-fines-op-us1-7mln/), [Vedanta's selective default](https://www.bloomberg.com/news/articles/2024-01-12/vedanta-cut-to-selective-default-by-s-p-after-debt-extension), [Co-operative Bank sale](https://www.rte.ie/news/business/2017/0213/852204-co-operative-bank-for-sale/), [Panama and CK Hutchison](https://www.yahoo.com/news/panamas-attorney-general-opens-investigation-194621018.html), [CNOOC's former manager](https://m.jiemian.com/article/10922440.html).
 - **Prices and peer figures:** Yahoo Finance. **Risk premiums and betas:** Damodaran. **UK yield:** Bank of England, 4.59% on 30 May 2025. **US inflation:** [Bureau of Labor Statistics](https://www.bls.gov/news.release/cpi.t01.htm).
+
+# Before version 10 (31 December 2026)
+
+**Dixon asked for testing to go on until at least 27 of 30 cases pass (90%).** C5 had said that testing stops after round 8, so this changes the stopping rule after a failed round. Every round is reported, also the ones that fail.
+
+**How round 7 counts.** A case passes if both checks agree, the evidence supports the decision, and the rule on crucial figures is met (C5). CK Infrastructure, AIA and Schroder don't pass, which gives 27 of 30. Under the older wording, Co-operative Bank doesn't pass either: 26. This count was written after round 7, so it doesn't make round 7 a pass.
+
+**Version 10 has seven changes, 124 to 130** (C1). Each was screened on other companies first. The lists and figures are in [test_records/version_10/screens.md](test_records/version_10/screens.md).
+
+- **124, groups that earn through associates:** changes 14 of 253 company-years, at eight groups. All troubled developers still fail.
+- **125, life insurers:** moves three of 19 insurers from Sell to Hold.
+- **126, customers' advances in L9:** changes the level for eight of 63 companies.
+- **127 to 130** settle open questions from round 7. They weren't screened on a list of companies.
+
+**Not fixed, still known limits:** loss-making growth companies, the DCF of holding companies, a small regulator's fine, paper gold, private credit funds and REITs with a deep discount.
+
+**Two AI reviews of the draft found 17 different points.** All were corrected before the freeze.
