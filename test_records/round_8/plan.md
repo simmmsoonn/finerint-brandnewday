@@ -72,3 +72,7 @@
 - HKEX sites and mirror copies aren't opened.
 
 **Limits known in advance:** the later history of Silvergate, Direct Line, Deliveroo, Reddit, Ibotta, Hang Lung and some others is partly known. While looking for documents, search summaries showed a few headline figures, for example for DFI, SMIC and China Shenhua. Case selection favours companies with open documents.
+
+**Added 31 December 2026, 03:47 Hong Kong time, after the first check was locked and before any result of the second check was seen.**
+- Fingerprint of the first check (SHA-256): `873c0c88f2049292498f3c7e7a52cc258c47651caac363727d0cc7da6b33c330`.
+- How "supported by the evidence" is counted: each check says yes, doubtful or no for every case. A case is **not** supported if one check says no, or if both say doubtful. One doubtful is listed, but still passes.
