@@ -1,0 +1,64 @@
+from __future__ import annotations
+
+import os
+from datetime import date
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.data.encryption import new_key
+from app.data.store import OwnerStore, new_id, now
+from app.main import create_app
+from app.schemas import Case, Company, Intake, Question
+from app.settings import Secrets, checklist
+
+GDS = "GDS Holdings Limited"
+
+
+def pytest_collection_modifyitems(config, items):
+    if "live" in (config.option.markexpr or "") or os.environ.get("RUN_LIVE"):
+        return
+    for item in items:
+        if "live" in item.keywords:
+            item.add_marker(pytest.mark.skip(reason="needs real services: run pytest -m live"))
+
+
+@pytest.fixture
+def key() -> bytes:
+    return new_key()
+
+
+@pytest.fixture
+def store(tmp_path, key):
+    opened = OwnerStore(tmp_path / "owner.db", key)
+    yield opened
+    opened.close()
+
+
+def make_case(goal="lender", name=GDS, as_of=date(2026, 12, 29), **rest) -> Case:
+    company = rest.pop("company", None) or Company(legal_name=name, stock_code="9698.HK", place_of_registration="Cayman Islands", listed_on_hkex=True, confirmed_by_user=True)
+    return Case(id=new_id("case"), created_at=now(), goal=goal, borrower_type=rest.pop("borrower_type", "large" if goal == "lender" else None), company=company, as_of_date=as_of, intake=rest.pop("intake", Intake()), **rest)
+
+
+def make_questions(goal: str, status="verified", **changed) -> list[Question]:
+    return [Question(id=rule["id"], text=rule["text"], order=index, researcher=rule["researcher"], critical=rule["critical"], status=changed.get(rule["id"].replace("-", "_"), status))
+            for index, rule in enumerate(checklist(goal))]
+
+
+@pytest.fixture
+def app(tmp_path):
+    return create_app(Secrets(master_key=new_key(), data_dir=tmp_path / "var", sec_contact_email="test@example.com"))
+
+
+@pytest.fixture
+def client(app):
+    with TestClient(app, base_url="http://localhost:8000") as opened:
+        yield opened
+
+
+def register(client: TestClient, name: str) -> dict[str, str]:
+    """Registers a user and returns their Bearer header. The cookie is dropped so tests can mix users."""
+    reply = client.post("/api/auth/register", json={"username": name, "password": "correct horse battery"})
+    assert reply.status_code == 201, reply.text
+    client.cookies.clear()
+    return {"Authorization": f"Bearer {reply.json()['token']}"}

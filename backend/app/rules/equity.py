@@ -1,0 +1,465 @@
+"""E1 to E9, and valuation with an expected yearly return (Finance Reference A4.3 to A4.7)."""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from decimal import Decimal
+from statistics import median
+
+from ..schemas import Intake, Ratio
+from ..settings import config
+from .figures import D, Fig, Figures, History, plus
+from .lender import Base, clean_base
+from .levels import NOT_MEANINGFUL, grade, make_ratio
+
+ONE, ZERO = Decimal(1), Decimal(0)
+
+
+def growth(now: Fig | None, before: Fig | None) -> Fig | None:
+    return (now - before) / before if now and before and before.value > 0 else None
+
+
+def average(now: Fig | None, before: Fig | None) -> Fig | None:
+    if now is None:
+        return None
+    return (now + before) / 2 if before else now.noted("Closing balance used, because the opening balance wasn't found", estimate=True)
+
+
+def tax_rate(figures: Figures) -> Fig | None:
+    if rate := figures.get("tax_rate"):
+        return rate
+    profit, tax = pre_tax_profit(figures), figures.get("income_tax_expense")
+    if profit and tax and profit.value > 0 and ZERO <= tax.value < profit.value:
+        return (tax / profit).noted("Tax rate estimated as tax expense / pre-tax profit", estimate=True)
+    return None
+
+
+def pre_tax_profit(figures: Figures) -> Fig | None:
+    """Net profit + tax where that is higher than the reported line (A13.1). Under US GAAP the line often leaves out associates' profit,
+    which is inside net profit. A live run found RMB 713 million for GDS, against 1,429 million with its associates."""
+    reported, net, tax = figures.get("pre_tax_profit"), figures.get("net_profit"), figures.get("income_tax_expense")
+    built = net + tax if net and tax else None
+    if reported is None or built is None:
+        return reported or built
+    if built.value <= reported.value + abs(reported.value) / 100:
+        return reported
+    return built.noted("Pre-tax profit worked out as net profit + tax, because the reported line leaves out part of the profit")
+
+
+def cost_of_equity(figures: Figures, intake: Intake) -> Fig | None:
+    if intake.cost_of_equity:
+        return Fig(D(intake.cost_of_equity), notes=("Cost of equity given by the user",))
+    if supplied := figures.get("cost_of_equity"):
+        return supplied
+    parts = [figures.get(name) for name in ("risk_free_rate", "beta", "equity_risk_premium")]
+    return parts[0] + parts[1] * parts[2] if all(parts) else None
+
+
+def share_price(figures: Figures, intake: Intake) -> Fig | None:
+    if intake.share_price:
+        return Fig(D(intake.share_price), notes=(f"Share price given by the user{f' from {intake.share_price_source}' if intake.share_price_source else ''}",))
+    return figures.get("share_price")
+
+
+def exchange(figures: Figures, intake: Intake) -> Fig | None:
+    """Reporting-currency units for one unit of the share price's currency. 1 if they are the same."""
+    if intake.fx_to_reporting_currency:
+        return Fig(D(intake.fx_to_reporting_currency), notes=("Exchange rate given by the user",))
+    if intake.share_price_currency and figures.currency and intake.share_price_currency.upper() != figures.currency.upper():
+        return None
+    return Fig(ONE)
+
+
+def wacc(figures: Figures, base: Base, equity_cost: Fig | None, market_value: Fig | None) -> Fig | None:
+    if supplied := figures.get("wacc"):
+        return supplied
+    debt = base.borrowings
+    if not (equity_cost and market_value and debt):
+        return None
+    debt_cost, rate = figures.get("cost_of_debt"), tax_rate(figures)
+    if debt_cost is None and base.interest and debt.value > 0:
+        debt_cost = (base.interest / debt).noted("Cost of debt estimated as interest / total debt", estimate=True)
+    if debt_cost is None:
+        return equity_cost if debt.value == 0 else None
+    total = market_value + debt
+    after_tax = debt_cost * (ONE - rate.value) if rate else debt_cost.noted("Tax rate not found, so no tax benefit on debt is counted")
+    return market_value / total * equity_cost + debt / total * after_tax
+
+
+def equity_ratios(history: History, intake: Intake) -> list[Ratio]:
+    figures, before = history.current, history.before or Figures()
+    get, period = figures.get, figures.label
+    ratios: list[Ratio] = []
+
+    def add(code: str, value: Fig | None, **rest) -> None:
+        ratios.append(make_ratio(code, value, period=period, **rest))
+
+    # E1 is High only if it is below 1.0x in each of the last 3 years.
+    cash, profit = get("operating_cash_flow"), get("net_profit")
+    losing = profit is not None and profit.value <= 0
+    if losing:
+        add("E1", None, result=NOT_MEANINGFUL, inputs=profit.facts, notes=("Net profit is zero or negative",))
+    elif cash and profit:
+        quality = cash / profit
+        level = grade("E1", quality.value)
+        last = [quality.value]
+        for year in history.earlier[:2]:
+            old_cash, old_profit = year.get("operating_cash_flow"), year.get("net_profit")
+            if old_cash and old_profit and old_profit.value > 0:
+                last.append(old_cash.value / old_profit.value)
+        if len(last) == 3 and all(value < 1 for value in last):
+            level = "high"
+        add("E1", quality, level=level, notes=("Below 1.0x in each of the last 3 years",) if level == "high" else ())
+    else:
+        add("E1", None)
+
+    received, sold = growth(get("receivables"), before.get("receivables")), growth(get("revenue"), before.get("revenue"))
+    add("E2", received - sold if received and sold else None)
+    gains, before_tax = get("one_off_gains"), pre_tax_profit(figures)
+    if losing or (before_tax and before_tax.value <= 0):
+        add("E3", None, result=NOT_MEANINGFUL, notes=("Profit is zero or negative",))
+    else:
+        add("E3", gains / before_tax if gains and before_tax else None)
+        if gains and cash and profit:
+            losses = plus(get("impairment_losses"), get("one_off_losses"))
+            underlying = profit - gains + losses if losses else profit - gains
+            if grade("E3", (gains / before_tax).value) == "high" if before_tax else False:
+                if underlying.value > 0:
+                    add("E1", cash / underlying, variant="without one-offs", sets_level=False)
+                else:
+                    add("E1", None, result=NOT_MEANINGFUL, variant="without one-offs", sets_level=False, notes=("Without one-offs, the company made a loss",))
+
+    earned, paid = get("earnings_per_share"), get("dividend_per_share")
+    if paid and paid.value == 0:
+        add("E4", None, result=NOT_MEANINGFUL, notes=("No dividend was paid",))
+    elif earned and paid:
+        add("E4", earned / paid)
+    else:
+        add("E4", None)
+    dividends = get("dividends_paid")
+    free = cash - get("capital_spending") if cash and get("capital_spending") else None
+    if dividends and dividends.value == 0:
+        add("E5", None, result=NOT_MEANINGFUL, notes=("No dividend was paid",))
+    else:
+        add("E5", free / dividends if free and dividends else None)
+    add("E6", growth(get("shares_outstanding"), before.get("shares_outstanding")))
+    equity, goodwill = get("total_equity"), get("goodwill")
+    add("E7", goodwill / equity if goodwill and equity and equity.value > 0 else None)
+    held, pledged = get("controlling_holder_shares"), get("controlling_holder_pledged_shares")
+    add("E8", pledged / held if held and pledged and held.value > 0 else None)
+
+    base, old = clean_base(figures, history), clean_base(before)
+    price, count = share_price(figures, intake), get("shares_diluted") or get("shares_outstanding")
+    rate = exchange(figures, intake)
+    market = price * count * rate if price and count and rate else None
+    capital = wacc(figures, base, cost_of_equity(figures, intake), market)
+    rate = tax_rate(figures)
+    if base.ebit and rate and equity and base.net_debt and capital:
+        opening = before.get("total_equity") + old.net_debt if before.get("total_equity") and old.net_debt else None
+        invested = average(equity + base.net_debt, opening)
+        add("E9", (base.ebit * (ONE - rate.value)) / invested - capital if invested.value > 0 else None)
+    else:
+        add("E9", None)
+    for code, name, value, unit, formula in (
+        ("GROWTH", "Revenue growth", sold, "percent", "Revenue this year / revenue last year - 1"),
+        ("FCF", "Free cash flow", free, "currency", "Operating cash flow - capital spending"),
+        ("MARGIN", "EBITDA margin", base.ebitda / get("revenue") if base.ebitda and get("revenue") and get("revenue").value > 0 else None, "percent", "EBITDA / revenue"),
+    ):
+        if value:
+            ratios.append(make_ratio(code, value, name=name, unit=unit, formula=formula, period=period, sets_level=False))
+    return ratios
+
+
+# ------------------------------------------------------------------ valuation
+@dataclass
+class Method:
+    name: str
+    value: Decimal  # Per share, in the share price's currency
+    facts: tuple[str, ...] = ()
+    notes: tuple[str, ...] = ()
+
+
+@dataclass
+class Valuation:
+    price: Fig | None = None
+    expected_return: Decimal | None = None
+    bear_return: Decimal | None = None
+    required_return: Decimal | None = None
+    required_is_estimate: bool = False
+    source: str | None = None  # Which method set the expected return
+    methods: list[Method] = field(default_factory=list)
+    agree: bool = False
+    missing: list[str] = field(default_factory=list)
+    caps_confidence: list[str] = field(default_factory=list)
+    notes: list[str] = field(default_factory=list)
+    ratios: list[Ratio] = field(default_factory=list)
+
+
+def yearly_return(value: Decimal, price: Decimal, required: Decimal) -> Decimal:
+    """A4.7: the value grows at the required return while the price takes 3 years to reach it. Trading costs come off once."""
+    rule = config()["equity"]
+    if value <= 0:
+        return Decimal(-1)
+    share = value * (1 - rule["trading_cost"]) / price
+    return share ** (ONE / rule["dcf"]["years_to_value"]) * (1 + required) - 1
+
+
+def scenario_return(targets: list[tuple[Decimal, Decimal]], dividends: Decimal, price: Decimal, years: Decimal) -> Decimal:
+    """Probability-weighted total return, after trading costs, turned into a yearly figure."""
+    total = sum((probability * ((target + dividends) / price - 1) for target, probability in targets), ZERO)
+    return annualise(total - config()["equity"]["trading_cost"], years)
+
+
+def annualise(total: Decimal, years: Decimal) -> Decimal:
+    return Decimal(-1) if total <= -1 else (1 + total) ** (ONE / years) - 1
+
+
+def firm_value(cash: Decimal, first_growth: Decimal, rate: Decimal, long_run: Decimal | None = None) -> tuple[Decimal, Decimal]:
+    """The default recipe: growth fades in a straight line to 3% in year 10. Returns the value and the terminal share."""
+    rule = config()["equity"]["dcf"]
+    years, steady = rule["years"], rule["long_run_growth"] if long_run is None else long_run
+    if rate <= steady:
+        raise ValueError("the discount rate must be higher than long-run growth")
+    total, flow = ZERO, cash
+    for year in range(1, years + 1):
+        step = first_growth + (steady - first_growth) * (year - 1) / (years - 1)
+        flow = flow * (1 + step)
+        total += flow / (1 + rate) ** year
+    terminal = flow * (1 + steady) / (rate - steady) / (1 + rate) ** years
+    return total + terminal, terminal / (total + terminal) if total + terminal else ZERO
+
+
+def starting_cash(history: History) -> Fig | None:
+    """Free cash flow after leases, before interest and working capital. Averaged over 3 years if negative or unusual."""
+    rule = config()["equity"]["dcf"]
+
+    def one(figures: Figures) -> Fig | None:
+        cash, capex = figures.get("operating_cash_flow"), figures.get("capital_spending")
+        if not (cash and capex):
+            return None
+        free = cash - capex
+        free = free - figures.get("lease_payments") if figures.get("lease_payments") else free.noted("Lease payments not found, so not taken off", estimate=True)
+        free = free - figures.get("working_capital_change") if figures.get("working_capital_change") else free.noted("Working capital changes not found, so not taken out", estimate=True)
+        rate = tax_rate(figures)
+        keep = ONE - rate.value if rate else ONE
+        if paid := figures.get("interest_paid"):
+            free = free + paid * keep
+        if got := figures.get("interest_received"):
+            free = free - got * keep
+        return free
+
+    years = [one(figures) for figures in [history.current, *history.earlier]]
+    latest = years[0] if years else None
+    if latest is None:
+        return None
+    before = years[1] if len(years) > 1 else None
+    unusual = before is not None and before.value != 0 and abs(latest.value / before.value - 1) > rule["unusual_change"]
+    if latest.value > 0 and not unusual:
+        return latest
+    span = years[: rule["average_years"]]
+    if len(span) < rule["average_years"] or any(year is None for year in span):
+        return None
+    mean = (span[0] + span[1] + span[2]) / 3
+    return mean.noted("The latest year was negative or changed by more than 50%, so the 3-year average is used") if mean.value > 0 else None
+
+
+@dataclass
+class Bridge:
+    """From company value to value per share. Leases are left out, because their payments are already in the cash flow."""
+    net_debt: Decimal
+    others: Decimal  # Minority interests + preferred shares
+    shares: Decimal
+    rate: Decimal  # Reporting currency per unit of the share price's currency
+
+    def per_share(self, company: Decimal) -> Decimal:
+        return (company - self.net_debt - self.others) / self.shares / self.rate
+
+
+def dcf_method(history: History, intake: Intake, base: Base, price: Fig, equity_cost: Fig | None, required: Decimal, out: Valuation) -> tuple[Method, Decimal, Decimal] | None:
+    """Returns the method with its expected and bear-case yearly returns."""
+    figures, rule = history.current, config()["equity"]
+    recipe, floor = rule["dcf"], rule["minimum_rate"]
+    cash, rate = starting_cash(history), exchange(figures, intake)
+    shares = figures.get("shares_diluted") or figures.get("shares_outstanding")
+    sold = growth(figures.get("revenue"), history.before.get("revenue") if history.before else None)
+    if not (cash and shares and rate and base.borrowings and base.cash and sold) or shares.value <= 0:
+        out.notes.append("The default DCF recipe can't be used: positive cash flow, growth, debt, cash, share count or exchange rate is missing")
+        return None
+    net_debt = base.borrowings - base.cash
+    others = plus(figures.get("minority_interests"), figures.get("preferred_shares"))
+    if net_debt.value > 0:
+        capital = wacc(figures, base, equity_cost, price * shares * rate)
+        discount = max(capital.value, floor) if capital else required
+    else:
+        discount = required
+    bridge = Bridge(net_debt.value, others.value if others else ZERO, shares.value, rate.value)
+
+    def value(first: Decimal, at: Decimal = discount) -> Decimal:
+        return bridge.per_share(firm_value(cash.value, first, at)[0])
+
+    step, weights = recipe["bear_bull_points"], recipe["weights"]
+    cases = {"bear": value(sold.value - step), "base": value(sold.value), "bull": value(sold.value + step)}
+    weighted = sum((weights[name] * cases[name] for name in cases), ZERO)
+    expected, bear = yearly_return(weighted, price.value, required), yearly_return(cases["bear"], price.value, required)
+    facts = tuple(dict.fromkeys([*cash.facts, *net_debt.facts, *(others.facts if others else ()), *shares.facts, *sold.facts]))
+    notes = [*cash.notes, "Default DCF recipe (A4.7). All of it is our own judgement", f"Discount rate {(discount * 100).quantize(Decimal('0.1'))}%"]
+    if firm_value(cash.value, sold.value, discount)[1] > recipe["terminal_share_flag"]:
+        notes.append("More than 75% of the value comes after year 10")
+
+    def line(code: str, name: str, amount: Decimal, unit: str, formula: str, **rest) -> None:
+        out.ratios.append(make_ratio(code, Fig(amount, facts, cash.estimate), name=name, unit=unit, formula=formula, sets_level=False, period=figures.label, **rest))
+
+    for name, amount in cases.items():
+        line("DCF", "DCF value per share", amount, "currency", "Default DCF recipe", variant=f"{name} case")
+    if discount - recipe["rate_grid_points"] > recipe["long_run_growth"]:
+        line("DCF", "DCF value per share", value(sold.value, discount - recipe["rate_grid_points"]), "currency", "Default DCF recipe", variant="discount rate 1 point lower")
+    line("DCF", "DCF value per share", value(sold.value, discount + recipe["rate_grid_points"]), "currency", "Default DCF recipe", variant="discount rate 1 point higher")
+    if (implied := reverse_dcf(value, price.value)) is not None:
+        line("REVERSE_DCF", "First-year growth that today's price needs", implied, "percent", "Growth at which the DCF value equals the price", notes=(f"Last year's actual growth was {(sold.value * 100).quantize(Decimal('0.1'))}%",))
+    if abs(sold.value) > recipe["big_sales_change"]:
+        flat = yearly_return(value(ZERO), price.value, required)
+        line("DCF", "DCF value per share", value(ZERO), "currency", "Default DCF recipe", variant="first-year growth of 0%")
+        if band(flat, required) != band(expected, required):
+            out.caps_confidence.append("Sales changed by more than 10%, and a DCF with 0% first-year growth gives a different decision")
+    if associates := figures.get("associates"):
+        line("DCF", "DCF value per share", weighted + associates.value / shares.value / rate.value, "currency", "Default DCF recipe", variant="with stakes in other companies")
+    return Method("Discounted cash flow", weighted, facts, tuple(notes)), expected, bear
+
+
+def reverse_dcf(value, price: Decimal) -> Decimal | None:
+    low, high = Decimal("-0.5"), Decimal("1.5")
+    if value(low) > price or value(high) < price:
+        return None
+    for _ in range(40):
+        middle = (low + high) / 2
+        low, high = (middle, high) if value(middle) < price else (low, middle)
+    return (low + high) / 2
+
+
+def band(result: Decimal, required: Decimal) -> str:
+    if result < config()["equity"]["sell_below"]:
+        return "fail"
+    return "pass" if result >= required else "watch"
+
+
+def _usable_peers(history: History, item: str) -> dict[str, Fig]:
+    """Leaves out peers that made a loss or whose profit fell by more than half (A4.4)."""
+    fall = -config()["equity"]["collapsed_profit_fall"]
+    return {peer: values[item] for peer, values in history.peers.items() if item in values and values[item].value > 0
+            and not ("peer_net_profit_growth" in values and values["peer_net_profit_growth"].value < fall)}
+
+
+def peer_method(history: History, intake: Intake, base: Base, price: Fig, out: Valuation) -> Method | None:
+    """P/E and EV/EBITDA together count as one method. If they point in opposite directions, the methods disagree."""
+    figures, enough = history.current, config()["equity"]["minimum_peers"]
+    rate = exchange(figures, intake)
+    values: list[Decimal] = []
+    facts: list[str] = []
+    earned = figures.get("earnings_per_share")
+    ratios = _usable_peers(history, "peer_pe")
+    if len(ratios) >= enough and earned and earned.value > 0 and rate:
+        middle = median([peer.value for peer in ratios.values()])
+        values.append(middle * earned.value / rate.value)
+        facts += [fact for peer in ratios.values() for fact in peer.facts] + list(earned.facts)
+        out.ratios.append(make_ratio("PE", Fig(price.value * rate.value / earned.value, earned.facts), name="P/E", formula="Price / diluted EPS", sets_level=False, notes=(f"Median of {len(ratios)} peers: {middle.quantize(Decimal('0.1'))}x",)))
+    shares = figures.get("shares_diluted") or figures.get("shares_outstanding")
+    ratios = _usable_peers(history, "peer_ev_ebitda")
+    if len(ratios) >= enough and base.ebitda and base.ebitda.value > 0 and base.net_debt and shares and rate:
+        middle = median([peer.value for peer in ratios.values()])
+        others = plus(figures.get("minority_interests"), figures.get("preferred_shares"))
+        between = base.net_debt.value + (others.value if others else ZERO) - (figures.get("associates").value if figures.get("associates") else ZERO)
+        values.append((middle * base.ebitda.value - between) / shares.value / rate.value)
+        facts += [fact for peer in ratios.values() for fact in peer.facts] + list(base.ebitda.facts + base.net_debt.facts)
+        own = (price.value * shares.value * rate.value + between) / base.ebitda.value
+        out.ratios.append(make_ratio("EV_EBITDA", Fig(own, base.ebitda.facts + base.net_debt.facts), name="EV/EBITDA", formula="(Market cap + net debt + minority interests + preferred shares - associates) / EBITDA",
+                                     sets_level=False, notes=(f"Median of {len(ratios)} peers: {middle.quantize(Decimal('0.1'))}x",)))
+    if not values:
+        out.notes.append(f"Peer multiples can't be used: at least {enough} comparable peers are needed")
+        return None
+    if len(values) == 2 and (values[0] > price.value) != (values[1] > price.value):
+        out.caps_confidence.append("P/E and EV/EBITDA point in opposite directions")
+        out.agree = False
+    return Method("Peer multiples", sum(values, ZERO) / len(values), tuple(dict.fromkeys(facts)))
+
+
+def fair_price_to_book(history: History, equity_cost: Fig | None, out: Valuation) -> Method | None:
+    """Banks and insurers (A4.9): (ROE - g) / (cost of equity - g) x book value per share, with a 3-year average ROE."""
+    steady = config()["equity"]["fair_pb_growth"]
+    returns = [figures.get("return_on_equity") for figures in [history.current, *history.earlier[:2]]]
+    returns = [value for value in returns if value]
+    book = history.current.get("book_value_per_share")
+    if not (returns and book and equity_cost) or equity_cost.value <= steady:
+        return None
+    mean = sum((value.value for value in returns), ZERO) / len(returns)
+    if mean <= steady:
+        out.notes.append("Fair price-to-book can't be used, because ROE is 3% or less")
+        return None
+    fair = (mean - steady) / (equity_cost.value - steady)
+    return Method("Fair price-to-book", fair * book.value, tuple(fact for value in returns for fact in value.facts) + book.facts, () if len(returns) == 3 else ("Fewer than three years of ROE were found",))
+
+
+def peer_book_method(history: History) -> Method | None:
+    peers, book = _usable_peers(history, "peer_price_to_book"), history.current.get("book_value_per_share")
+    if len(peers) < config()["equity"]["minimum_peers"] or book is None:
+        return None
+    return Method("Peer price-to-book", median([peer.value for peer in peers.values()]) * book.value, tuple(fact for peer in peers.values() for fact in peer.facts) + book.facts)
+
+
+def value_shares(history: History, intake: Intake, *, financial: bool = False) -> Valuation:
+    figures, rule = history.current, config()["equity"]
+    out = Valuation(price=share_price(figures, intake), agree=True)
+    if out.price is None or out.price.value <= 0:
+        out.missing.append("Share price at the cut-off date")
+        out.price = None
+        return out
+    price, base, equity_cost = out.price, clean_base(figures, history), cost_of_equity(figures, intake)
+    floor = rule["minimum_rate"]
+    out.required_return = max(equity_cost.value, floor) if equity_cost else floor
+    out.required_is_estimate = equity_cost is None
+    if equity_cost is None:
+        out.notes.append(f"Cost of equity not found, so the {(floor * 100).normalize():f}% floor is used as an estimate")
+    required = out.required_return
+
+    candidates: list[tuple[Method, Decimal, Decimal | None]] = []
+    if intake.targets:
+        cases = {name: getattr(intake.targets, name) for name in ("bull", "base", "bear")}
+        pairs = [(D(case.price), D(case.probability)) for case in cases.values()]
+        dividends, years = D(intake.expected_dividends or "0"), D(intake.holding_years or "1")
+        expected = scenario_return(pairs, dividends, price.value, years)
+        bear = annualise((D(cases["bear"].price) + dividends) / price.value - 1 - rule["trading_cost"], years)
+        weighted = sum((target * chance for target, chance in pairs), ZERO)
+        notes = ["Target prices and probabilities are the user's own judgement"]
+        if intake.expected_dividends is None:
+            notes.append("No expected dividends were given, so none are included")
+        if intake.holding_years is None:
+            notes.append("No holding period was given, so one year is assumed")
+        candidates.append((Method("User target prices", weighted, price.facts, tuple(notes)), expected, bear))
+    if financial:
+        for method in (fair_price_to_book(history, equity_cost, out), peer_book_method(history)):
+            if method:
+                candidates.append((method, yearly_return(method.value, price.value, required), None))
+    else:
+        if found := dcf_method(history, intake, base, price, equity_cost, required, out):
+            candidates.append(found)
+        if peers := peer_method(history, intake, base, price, out):
+            candidates.append((peers, yearly_return(peers.value, price.value, required), None))
+
+    out.methods = [method for method, _, _ in candidates]
+    # Peer multiples are only ever the second check. They don't set the expected return by themselves.
+    leading = next((candidate for candidate in candidates if candidate[0].name in ("User target prices", "Discounted cash flow", "Fair price-to-book")), None)
+    if leading is None:
+        out.missing.append("Bull, base and bear target prices with probabilities, or the figures for the default DCF recipe")
+        return out
+    out.source, out.expected_return, out.bear_return = leading[0].name, leading[1], leading[2]
+    directions = {method.value > price.value for method in out.methods}
+    if len(directions) > 1:
+        out.agree = False
+        out.caps_confidence.append("The valuation methods disagree on whether the share is worth more than today's price")
+    if len(out.methods) < rule["minimum_methods"]:
+        out.agree = False
+    for method in out.methods:
+        out.ratios.append(make_ratio("VALUE", Fig(method.value, method.facts, False, method.notes), name=f"Value per share: {method.name.lower()}", unit="currency", formula=method.name, variant=method.name, sets_level=False))
+    out.ratios.append(make_ratio("RETURN", Fig(out.expected_return, leading[0].facts, False, leading[0].notes), name="Expected yearly return after trading costs", unit="percent", formula=f"{leading[0].name}, less 0.217% for buying and selling", sets_level=False))
+    out.ratios.append(make_ratio("REQUIRED_RETURN", Fig(required, equity_cost.facts if equity_cost else (), equity_cost is None, equity_cost.notes if equity_cost else ()), name="Required yearly return", unit="percent", formula="Cost of equity, never below 8%", sets_level=False))
+    if out.bear_return is not None:
+        out.ratios.append(make_ratio("BEAR_RETURN", Fig(out.bear_return, leading[0].facts), name="Bear-case yearly return", unit="percent", formula=leading[0].name, sets_level=False))
+    return out

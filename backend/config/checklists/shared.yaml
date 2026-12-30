@@ -1,0 +1,8 @@
+# Shared by all goals (TECH_SPEC 5). Critical flags and numbers follow Finance Reference A2.3.
+# COM-4 is part of question 5 for a lender and a listed share. A2.3 doesn't list it for a start-up, so it doesn't count there.
+questions:
+  - {id: COM-1, text: "Who is the legal entity, what is the group structure, and who owns it?", researcher: legal, critical: true, critical_number: 1}
+  - {id: COM-2, text: "Who are the directors and key managers, and has anyone left suddenly or been disqualified?", researcher: legal, critical: false}
+  - {id: COM-3, text: "What does it sell, to whom, against which competitors, and how is the industry doing?", researcher: business, critical: false, figures: [revenue, largest_customer_revenue]}
+  - {id: COM-4, text: "Are there missed payments, lawsuits, regulatory actions, winding-up petitions or other warning events (A3.6, A11)?", researcher: legal, critical: true, critical_goals: [lender, equity], critical_number: 5}
+  - {id: COM-5, text: "What has happened since the last accounts? Use the news check (A2.5)", researcher: business, critical: false}

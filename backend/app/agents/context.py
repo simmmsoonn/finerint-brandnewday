@@ -1,0 +1,146 @@
+"""What one run carries: the owner's store, the search index, outside services, limits and progress."""
+from __future__ import annotations
+
+import copy
+import threading
+import time
+from collections import defaultdict
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from typing import Any
+
+from ..data.net import WebReader
+from ..data.search_index import CaseIndex
+from ..data.store import OwnerStore
+from ..schemas import Case
+from ..settings import config
+from ..tools.services import Edgar, Gleif, SearchHit, Tavily
+
+
+class Stopped(Exception):
+    """The user stopped the run. Partial results are kept."""
+
+
+class Progress:
+    """Live events for the progress screen. Kept in memory only, because messages can name companies."""
+
+    def __init__(self, keep: int = 400):
+        self._events: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
+        self._numbers: dict[tuple[str, str], int] = defaultdict(int)
+        self._changed = threading.Condition()
+        self._keep = keep
+
+    def add(self, key: tuple[str, str], event: dict[str, Any]) -> None:
+        with self._changed:
+            self._numbers[key] += 1
+            events = self._events[key]
+            events.append({"id": self._numbers[key], **event})
+            del events[: -self._keep]
+            self._changed.notify_all()
+
+    def since(self, key: tuple[str, str], after: int) -> list[dict[str, Any]]:
+        with self._changed:
+            return [event for event in self._events.get(key, []) if event["id"] > after]
+
+    def wait(self, key: tuple[str, str], after: int, seconds: float) -> list[dict[str, Any]]:
+        with self._changed:
+            self._changed.wait_for(lambda: self._numbers.get(key, 0) > after, timeout=seconds)
+        return self.since(key, after)
+
+    def forget(self, key: tuple[str, str]) -> None:
+        with self._changed:
+            self._events.pop(key, None)
+
+
+@dataclass
+class Services:
+    """Outside services, shared by all runs. Tests pass their own."""
+    edgar: Any = field(default_factory=Edgar)
+    gleif: Any = field(default_factory=Gleif)
+    search: Any = field(default_factory=Tavily)
+    web: Any = field(default_factory=WebReader)
+    models: Any = None
+
+    def __post_init__(self) -> None:
+        if self.models is None:
+            from .models import Models
+            self.models = Models()
+
+
+@dataclass
+class Assignment:
+    researcher: str
+    question_ids: list[str]
+    focus: str = ""
+    second_look: bool = False  # Sent after figures that the decision turns on
+
+
+class Context:
+    def __init__(self, store: OwnerStore, case_id: str, stop: threading.Event | None = None, services: Services | None = None, progress: Progress | None = None, owner_id: str = ""):
+        self.store, self.case_id = store, case_id
+        self.stop = stop or threading.Event()
+        self.services = services or Services()
+        self.progress = progress or Progress()
+        self.key = (owner_id, case_id)
+        self.run_id: str | None = None
+        self.round = 1
+        self.assignments: list[Assignment] = []
+        self.finished_reason: str | None = None
+        self.inbox: dict[str, Any] = {}  # Results handed in by submit_decision, for one agent at a time
+        self.search_hits: dict[str, SearchHit] = {}
+        self.deadline = time.monotonic() + config()["limits"]["run_minutes"] * 60
+        self._searches: dict[tuple[int, str], int] = defaultdict(int)
+        self._lock = threading.Lock()
+        self._index: CaseIndex | None = None
+
+    @property
+    def case(self) -> Case:
+        return self.store.get_case(self.case_id)
+
+    @property
+    def index(self) -> CaseIndex:
+        with self._lock:
+            if self._index is None:
+                self._index = CaseIndex(self.store, self.case_id)
+            return self._index
+
+    def child(self) -> "Context":
+        """For an agent working at the same time as others: shared evidence and limits, but its own inbox."""
+        self.index  # Opened once, before it is shared
+        other = copy.copy(self)
+        other.inbox = {}
+        return other
+
+    def out_of_time(self) -> bool:
+        return time.monotonic() > self.deadline
+
+    def private_pages(self) -> set[str]:
+        """Pages of files the user uploaded. Their words and figures never go into a web search."""
+        uploads = {document.id for document in self.store.documents(self.case_id) if document.kind == "upload"}
+        return {page.id for page in self.store.pages(self.case_id) if page.document_id in uploads} if uploads else set()
+
+    def check_stop(self) -> None:
+        if self.stop.is_set():
+            raise Stopped("The run was stopped")
+
+    def say(self, agent: str, message: str) -> None:
+        self.progress.add(self.key, {"time": datetime.now(UTC).isoformat(timespec="seconds"), "stage": self.case.stage, "agent": agent, "message": message, "counts": self.store.counts(self.case_id)})
+
+    def use_search(self, agent: str) -> int:
+        """Counts one web search. Returns how many are left, or -1 if the limit was already reached."""
+        limit = config()["limits"]["searches_per_researcher"]
+        with self._lock:
+            key = (self.round, agent)
+            if self._searches[key] >= limit:
+                return -1
+            self._searches[key] += 1
+            return limit - self._searches[key]
+
+    def searches_left(self, agent: str) -> int:
+        return config()["limits"]["searches_per_researcher"] - self._searches[(self.round, agent)]
+
+    def close(self) -> None:
+        with self._lock:
+            if self._index is not None:
+                self._index.close()
+                self._index = None

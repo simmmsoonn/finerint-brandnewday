@@ -1,0 +1,134 @@
+from __future__ import annotations
+
+import base64
+from datetime import date
+from typing import Annotated, Any
+
+from anyio import to_thread
+from fastapi import APIRouter, Query, Request
+from pydantic import BaseModel, ConfigDict, Field
+from starlette.formparsers import MultiPartException, MultiPartParser
+
+from ..agents.context import Context
+from ..agents.models import ModelFailed
+from ..data.quotes import find_quote
+from ..data.reader import Unreadable, Unsupported, read_file
+from ..data.sessions import Owner
+from ..rules.sources import TIERS, origin_of, tier_for
+from ..schemas import Document, Page
+from ..settings import config
+from .deps import CurrentOwner
+from .errors import ApiError
+
+router = APIRouter(prefix="/api/cases/{case_id}", tags=["documents"])
+_LIMIT = config()["limits"]["upload_mb"] * 1024 * 1024
+_SPARE = 64 * 1024  # Room for the other form fields
+
+
+class InMemoryParser(MultiPartParser):
+    """The standard parser writes files above 1 MB to an unencrypted temporary file. This one keeps them in memory."""
+    spool_max_size = _LIMIT + _SPARE + 1
+
+
+class UploadDetails(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    document_type: str = Field(description="Such as audited_accounts, loan_application or pitch_deck. Code uses it to set the tier")
+    published_on: date | None = None
+    title: str | None = Field(default=None, max_length=300)
+    publisher: str | None = Field(default=None, max_length=200)
+    signed_and_complete: bool = False
+    from_bank: bool = False
+    agrees_with_statements: bool = False
+
+
+_FORM = {"requestBody": {"required": True, "content": {"multipart/form-data": {"schema": {"type": "object", "required": ["file", "document_type"], "properties": {
+    "file": {"type": "string", "format": "binary", "description": "PDF, DOCX, XLSX or PPTX, up to 50 MB"}, "document_type": {"type": "string", "enum": sorted(TIERS)}, "published_on": {"type": "string", "format": "date"},
+    "title": {"type": "string"}, "publisher": {"type": "string"}, "signed_and_complete": {"type": "boolean"}, "from_bank": {"type": "boolean"}, "agrees_with_statements": {"type": "boolean"}}}}}}}
+
+
+async def _limited(request: Request):
+    size = 0
+    async for part in request.stream():
+        size += len(part)
+        if size > _LIMIT + _SPARE:
+            raise ApiError(413, f"This file is larger than {config()['limits']['upload_mb']} MB")
+        yield part
+
+
+async def _read_form(request: Request) -> tuple[bytes, str, dict[str, Any]]:
+    if not request.headers.get("content-type", "").lower().startswith("multipart/form-data"):
+        raise ApiError(415, "Send the file as multipart/form-data")
+    try:
+        form = await InMemoryParser(request.headers, _limited(request), max_files=1, max_fields=10).parse()
+    except MultiPartException as error:
+        raise ApiError(400, "The upload couldn't be read. Try again") from error
+    try:
+        upload = form.get("file")
+        if upload is None or isinstance(upload, str):
+            raise ApiError(422, "Choose a file to upload")
+        content = await upload.read()
+        return content, upload.filename or "Uploaded file", {name: value for name, value in form.items() if name != "file" and value != ""}
+    finally:
+        await form.close()
+
+
+@router.post("/documents", status_code=201, openapi_extra=_FORM)
+async def upload_document(case_id: str, owner: CurrentOwner, request: Request) -> Document:
+    await to_thread.run_sync(owner.store.get_case, case_id)
+    content, name, fields = await _read_form(request)
+    details = UploadDetails(**fields)
+    if details.document_type not in TIERS:
+        raise ApiError(422, f"Choose one of these document types: {', '.join(sorted(TIERS))}")
+    if len(content) > _LIMIT:
+        raise ApiError(413, f"This file is larger than {config()['limits']['upload_mb']} MB")
+    return await to_thread.run_sync(_import, request.app.state.jobs, owner, case_id, content, name, details)
+
+
+def _import(jobs: Any, owner: Owner, case_id: str, content: bytes, name: str, details: UploadDetails) -> Document:
+    case = owner.store.get_case(case_id)
+    owner.store.check_date(case, details.published_on)
+    ctx = Context(owner.store, case_id, services=jobs.services, progress=jobs.progress, owner_id=owner.user_id)
+
+    def transcribe(image: bytes) -> str:
+        try:
+            return jobs.services.models.transcribe(ctx, image)
+        except ModelFailed:
+            return ""  # The page keeps its picture, and the list shows that its words are missing
+
+    pages, problem = [], None
+    try:
+        result = read_file(content, transcribe)
+        pages, problem = [page.as_row() for page in result.pages], result.problem
+    except Unsupported as error:
+        raise ApiError(415, str(error)) from error
+    except Unreadable as error:
+        problem = str(error)
+    tier = tier_for(details.document_type, case.borrower_type, signed_and_complete=details.signed_and_complete, from_bank=details.from_bank, agrees_with_statements=details.agrees_with_statements)
+    return owner.store.add_document(case_id, title=details.title or name, kind="upload", document_type=details.document_type, tier=tier, content=content, pages=pages, published_on=details.published_on, publisher=details.publisher,
+                                    file_name=name, problem=problem, origin=origin_of(details.document_type, details.publisher, None))
+
+
+@router.get("/documents")
+def list_documents(case_id: str, owner: CurrentOwner) -> list[Document]:
+    owner.store.get_case(case_id)
+    return owner.store.documents(case_id)
+
+
+class PageView(BaseModel):
+    page: Page
+    document: Document
+    image: str | None = Field(default=None, description="A data address, for scanned pages")
+    quote: str | None = None
+    quote_start: int | None = None
+    quote_end: int | None = None
+
+
+@router.get("/pages/{page_id}")
+def get_page(case_id: str, page_id: str, owner: CurrentOwner, fact_id: Annotated[str | None, Query(description="Finds this fact's quote on the page")] = None, quote: Annotated[str | None, Query(max_length=3000)] = None) -> PageView:
+    page = owner.store.page(case_id, page_id)
+    if fact_id:
+        quote = next((fact.quote for fact in owner.store.facts(case_id) if fact.id == fact_id and fact.page_id == page_id), None)
+    place = find_quote(page.text, quote) if quote else None
+    image = owner.store.page_image(case_id, page_id)
+    return PageView(page=page, document=owner.store.document(case_id, page.document_id), image="data:image/png;base64," + base64.b64encode(image).decode() if image else None, quote=quote,
+                    quote_start=place[0] if place else None, quote_end=place[1] if place else None)

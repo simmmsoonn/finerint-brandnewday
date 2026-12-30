@@ -1,0 +1,49 @@
+"""Starts the server: uvicorn app.main:app --port 8000"""
+from __future__ import annotations
+
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from .agents.context import Services
+from .agents.jobs import Jobs
+from .api import auth, cases, documents, reports, reviews, runs
+from .api.errors import add_error_handlers
+from .data.accounts import AccountStore
+from .data.sessions import SessionStore
+from .settings import Secrets, config, secrets
+
+
+def create_app(keys: Secrets | None = None, services: Services | None = None) -> FastAPI:
+    keys = keys or secrets()
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        yield
+        app.state.jobs.close()
+        app.state.sessions.close_all()
+
+    app = FastAPI(title="Goal-Based Due Diligence Agent", version="1.0.0", lifespan=lifespan)
+    app.state.accounts = AccountStore(keys.data_dir, keys.master_key)
+    app.state.sessions = SessionStore(keys.master_key, config()["limits"]["session_hours"])
+    app.state.throttle = auth.Throttle()
+    app.state.jobs = Jobs(app.state.sessions, services)
+    app.add_middleware(CORSMiddleware, allow_origins=[keys.frontend_origin], allow_credentials=True, allow_methods=["*"], allow_headers=["*"], expose_headers=["Content-Disposition"])
+    add_error_handlers(app)
+    for part in (auth, cases, documents, runs, reports, reviews):
+        app.include_router(part.router)
+
+    @app.get("/api/health", tags=["health"])
+    def health() -> dict[str, str]:
+        return {"status": "ok"}
+
+    return app
+
+
+def __getattr__(name: str):
+    # Built on first use, so importing this module in a test never needs real secrets.
+    if name == "app":
+        globals()["app"] = create_app()
+        return globals()["app"]
+    raise AttributeError(name)

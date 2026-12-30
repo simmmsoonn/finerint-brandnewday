@@ -1,0 +1,142 @@
+"""The run order as a LangGraph state machine. The stage is saved after every step, so a restart continues from it."""
+from __future__ import annotations
+
+import logging
+import threading
+from typing import TypedDict
+
+from langgraph.graph import END, START, StateGraph
+
+from ..rules.verdict import VerdictInputs
+from ..settings import config
+from .checking import run_cross_check, worth_another_round
+from .context import Context, Stopped
+from .deciding import run_calculation, run_decision
+from .intake import OUT_OF_SCOPE, run_intake
+from .models import ModelFailed
+from .research import run_research
+from .writing import WritingFailed, run_verification, run_writing
+
+log = logging.getLogger("finerint")
+WORKING = ("intake", "researching", "cross_checking", "calculating", "deciding", "writing", "verifying")
+
+
+class RunState(TypedDict):
+    stage: str
+    rewrites: int
+
+
+def _saved(ctx: Context) -> dict:
+    run = ctx.store.latest_run(ctx.case_id)
+    return dict(run["state"]) if run else {}
+
+
+def _save(ctx: Context, **changes: object) -> None:
+    """The checkpoint. It is encrypted with the rest of the owner's data, never written by LangGraph itself."""
+    ctx.store.save_run(ctx.run_id, state={**_saved(ctx), "round": ctx.round, **changes})
+
+
+def _inputs(ctx: Context) -> VerdictInputs:
+    return VerdictInputs(**_saved(ctx)["verdict_inputs"])
+
+
+def build_graph(ctx: Context):
+    def move(stage: str, reason: str | None = None, **changes: object) -> dict:
+        _save(ctx, **changes)
+        ctx.store.set_stage(ctx.case_id, stage, reason)
+        return {"stage": stage}
+
+    def intake(state: RunState) -> dict:
+        stage = run_intake(ctx)
+        # Still "intake" means the run waits for the user's answer.
+        return {"stage": "waiting"} if stage == "intake" else move(stage, OUT_OF_SCOPE if stage == "out_of_scope" else None)
+
+    def researching(state: RunState) -> dict:
+        if run_research(ctx):
+            return move("cross_checking")
+        move("cross_checking", research_finished=True)
+        return {"stage": "cross_checking"}
+
+    def cross_checking(state: RunState) -> dict:
+        run_cross_check(ctx)
+        if not _saved(ctx).get("research_finished") and worth_another_round(ctx):
+            ctx.round += 1
+            return move("researching")
+        return move("calculating", research_finished=True)
+
+    def calculating(state: RunState) -> dict:
+        results = run_calculation(ctx)
+        return move("deciding", verdict_inputs=results.inputs.model_dump(mode="json"))
+
+    def deciding(state: RunState) -> dict:
+        stage = run_decision(ctx, _inputs(ctx))
+        return move(stage, ctx.inbox.get("needs_person"))
+
+    def writing(state: RunState) -> dict:
+        rewrites = _saved(ctx).get("rewrites", 0)
+        run_writing(ctx, _inputs(ctx), rewrite=rewrites > 0)
+        return move("verifying")
+
+    def verifying(state: RunState) -> dict:
+        weak, rewrites = run_verification(ctx), _saved(ctx).get("rewrites", 0)
+        if weak and rewrites < config()["limits"]["report_rewrites"]:
+            return move("writing", rewrites=rewrites + 1)
+        # Whatever is still unsupported stays visibly marked for the reviewer.
+        return move("awaiting_review", unsupported=len(weak))
+
+    steps = {"intake": intake, "researching": researching, "cross_checking": cross_checking, "calculating": calculating, "deciding": deciding, "writing": writing, "verifying": verifying}
+    graph = StateGraph(RunState)
+
+    def guarded(step):
+        def run(state: RunState) -> dict:
+            ctx.check_stop()
+            return step(state)
+        return run
+
+    def where(state: RunState) -> str:
+        return state["stage"] if state["stage"] in steps else END
+
+    for name, step in steps.items():
+        graph.add_node(name, guarded(step))
+        graph.add_conditional_edges(name, where, [*steps, END])
+    graph.add_conditional_edges(START, where, [*steps, END])
+    return graph.compile()
+
+
+def run_case(ctx: Context) -> None:
+    """Runs a case from its saved stage until it pauses or ends. Partial results are always kept."""
+    try:
+        case = ctx.case
+        if case.stage not in WORKING:
+            return
+        run = ctx.store.latest_run(ctx.case_id)
+        if run is None or run["ended_at"]:
+            limits = {name: str(value) for name, value in config()["limits"].items()}
+            ctx.run_id = ctx.store.start_run(ctx.case_id, dict(config()["models"]), {"rule_version": config()["rule_version"], "limits": limits, "as_of_date": str(case.as_of_date)}, {})
+        else:
+            ctx.run_id, ctx.round = run["id"], run["state"].get("round", 1)
+        final = build_graph(ctx).invoke({"stage": case.stage, "rewrites": 0}, {"recursion_limit": 60})
+        stage = ctx.case.stage
+        if stage in ("out_of_scope", "awaiting_review"):
+            ctx.store.save_run(ctx.run_id, ended=True)
+        ctx.say("system", {"awaiting_approval": "The plan is ready for you to approve", "needs_person": "Waiting for your decision", "awaiting_review": "The draft report is ready for your review", "out_of_scope": OUT_OF_SCOPE}.get(stage, "Waiting for your answer" if final["stage"] == "waiting" else stage))
+    except Stopped:
+        _end(ctx, "stopped", "You stopped this run. Everything found so far is kept.")
+    except (WritingFailed, ModelFailed) as error:
+        _end(ctx, "failed", f"{error}. All facts, ratios and any verdict are kept.")
+    except Exception as error:  # noqa: BLE001 - the run must end in a visible state, whatever happened
+        log.error("run failed: %s", type(error).__name__)  # Never the message: it could hold document text
+        _end(ctx, "failed", f"The run stopped because of an unexpected problem ({type(error).__name__}). Everything found so far is kept.")
+    finally:
+        ctx.close()
+
+
+def _end(ctx: Context, stage: str, reason: str) -> None:
+    try:
+        ctx.stop = threading.Event()  # So the last update can be saved
+        if ctx.run_id:
+            ctx.store.save_run(ctx.run_id, error=reason, ended=True)
+        ctx.store.set_stage(ctx.case_id, stage, reason)
+        ctx.say("system", reason)
+    except Exception as error:  # noqa: BLE001
+        log.error("couldn't save the end of a run: %s", type(error).__name__)

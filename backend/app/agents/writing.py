@@ -1,0 +1,248 @@
+"""Stages writing and verifying: the report from stored facts, then a check of every factual sentence."""
+from __future__ import annotations
+
+import re
+from concurrent.futures import ThreadPoolExecutor
+from decimal import ROUND_HALF_UP, Decimal
+from typing import TYPE_CHECKING, Any
+
+from ..data.quotes import find_quote
+from ..data.store import new_id
+from ..rules.figures import SCALES, D, fact_amount
+from ..rules.verdict import VerdictInputs, best_verdict, label, step
+from ..schemas import Conflict, Fact, Ratio, Section, Sentence
+from ..settings import config
+from ..tools.records import describe_fact, page_sources
+from .common import as_json, case_facts, prompt
+from .deciding import final_decision
+from .models import ModelFailed, run_agent
+
+if TYPE_CHECKING:
+    from .context import Context
+
+WRITTEN = {
+    "decision_summary": "One page, 12 sentences at most: the three strongest reasons for the verdict, the three largest risks, the confidence and why, what is missing, and what would change the verdict. Code adds the verdict itself, so don't state it.",
+    "company_snapshot": "Who the company is, what it does, who owns it, and the assumptions from the intake.",
+    "analysis": "The analysis for this goal, question by question. Give the main ratios with their level and what they mean, and the Downside case. Show estimates as estimates.",
+    "contradictions": "Each conflict, most serious first: what both passages say, the likely explanation and the action that would settle it. If there are none, say that no contradiction was found in the stored sources.",
+    "risks_and_changes": "The risks that matter for this goal, with likelihood, impact and date. Then the events after the last accounts, listed separately.",
+    "actions": "Three to eight follow-up actions, each tied to a finding ID or a question ID. Include every condition you are given.",
+}
+
+
+class WritingFailed(Exception):
+    pass
+
+
+def _material(ctx: "Context", inputs: VerdictInputs) -> dict[str, Any]:
+    decision, sources = final_decision(ctx.store, ctx.case_id), page_sources(ctx)
+    findings = ctx.store.findings(ctx.case_id)
+    allowed = best_verdict(inputs, findings)
+    ratios = [ratio for ratio in ctx.store.ratios(ctx.case_id) if ratio.result != "not_found"]
+    facts = [{name: value for name, value in describe_fact(fact, sources).items() if name not in ("page_id", "origin", "question_id")} for fact in ctx.store.facts(ctx.case_id)]
+    return {**case_facts(ctx), "verdict": label(inputs.goal, decision.final_draft_verdict), "step": step(inputs.goal, decision.final_draft_verdict, decision.missing_information), "missing_information": decision.missing_information, "rule_used": decision.rule_used, "rule_reasons": allowed.reasons, "conditions": allowed.conditions,
+            "decided_by": decision.decided_by, "confidence": f"{decision.confidence}: {decision.confidence_reason}", "reasons_for": decision.reasons_for, "reasons_against": decision.reasons_against, "would_change_verdict": decision.would_change_verdict,
+            "findings": [{"finding_id": finding.id, "code": finding.code, "severity": finding.severity_after, "summary": finding.summary} for finding in findings],
+            "ratios": [{name: value for name, value in {"ratio_id": ratio.id, "code": ratio.code, "name": ratio.name, "case": ratio.case_name, "variant": ratio.variant if ratio.variant != "main" else None, "value": ratio.display, "level": ratio.level, "sector_level": ratio.sector_level,
+                                                        "estimate": ratio.estimate or None, "notes": ratio.notes or None}.items() if value is not None} for ratio in ratios],
+            "facts": facts[:130], "conflicts": [conflict.model_dump(exclude={"harmless_causes_checked"}) for conflict in ctx.store.conflicts(ctx.case_id)],
+            "gaps": [{"question_id": gap.question_id, "item": gap.item, "reason": gap.reason, "request": gap.request} for gap in ctx.store.gaps(ctx.case_id)][:40],
+            "questions": [{"id": question.id, "text": question.text, "status": question.status} for question in ctx.store.questions(ctx.case_id)]}
+
+
+def run_writing(ctx: "Context", inputs: VerdictInputs, rewrite: bool = False) -> None:
+    material = _material(ctx, inputs)
+    if rewrite:
+        _rewrite(ctx, material)
+        return
+    report = ctx.store.start_report(ctx.case_id)
+    ctx.say("writer", "Writing the report from stored facts")
+    with ThreadPoolExecutor(config()["limits"]["sections_at_once"], thread_name_prefix="writer") as pool:
+        jobs = {key: pool.submit(_write_section, ctx.child(), key, material) for key in WRITTEN}
+        for job in jobs.values():
+            job.result()
+    if missing := [key for key in WRITTEN if key not in {section.key for section in ctx.store.report(ctx.case_id).sections}]:
+        raise WritingFailed(f"The report writer couldn't finish: {', '.join(missing)}")
+    _add_verdict(ctx, inputs, report.id)
+    for section in (_coverage(ctx), _sources(ctx)):
+        ctx.store.save_section(ctx.case_id, report.id, section)
+    ctx.say("writer", "All eight sections are written")
+
+
+def _written(ctx: "Context", key: str) -> bool:
+    report = ctx.store.report(ctx.case_id)
+    return report is not None and any(section.key == key and (section.sentences or section.actions) for section in report.sections)
+
+
+def _write_section(ctx: "Context", key: str, material: dict[str, Any]) -> None:
+    user = as_json({"section": key, "what_it_needs": WRITTEN[key], **material})
+    for attempt in range(2):
+        try:
+            run_agent(ctx, "writer", "write", prompt("report_writer"), user, steps=5, finished=lambda: _written(ctx, key), unfinished=lambda: f"Call submit_section with key {key}.", name=f"writer_{key}")
+        except ModelFailed as error:
+            if attempt:
+                raise WritingFailed(str(error)) from error
+        if _written(ctx, key):
+            return
+
+
+def _add_verdict(ctx: "Context", inputs: VerdictInputs, report_id: str) -> None:
+    """The verdict line is written by code, so the writer can't change it."""
+    decision, ratios = final_decision(ctx.store, ctx.case_id), ctx.store.ratios(ctx.case_id)
+    allowed = best_verdict(inputs, ctx.store.findings(ctx.case_id))
+    section = next(section for section in ctx.store.report(ctx.case_id).sections if section.key == "decision_summary")
+    who = "a person, after a split or unclear result" if decision.decided_by == "person" else "the Decision agent, inside the coded limits"
+    waiting = " Information is missing, so this can change once it arrives." if decision.missing_information else ""
+    lines = [f"Draft verdict: {label(inputs.goal, decision.final_draft_verdict)}.{waiting} {config()['labels']['verdict']}",
+             f"Rule used: {decision.rule_used}. {'. '.join(allowed.reasons)}." if allowed.reasons else f"Rule used: {decision.rule_used}.",
+             f"Confidence: {decision.confidence}. {decision.confidence_reason}. Decided by {who}.", f"{config()['labels']['review_status']}."]
+    basis = {"lender": {"bank": ("K1", "K6", "K7"), "insurer": ("N1", "N2", "N3")}.get(inputs.company_type, ("L1", "L16", "L17")), "equity": ("RETURN", "REQUIRED_RETURN", "E1"), "startup": ("S1", "S2", "S7")}[inputs.goal]
+    shown = [ratio for ratio in ratios if ratio.code in basis and ratio.case_name == "base" and ratio.variant == "main" and ratio.result == "ok"]
+    # Three numbers at least (A2.7): then the ratios that are High, one for each family, because they caused the result.
+    named, known = {ratio.family for ratio in shown}, {ratio.id: ratio for ratio in ratios}
+    for finding in ctx.store.findings(ctx.case_id):
+        cause = known.get(finding.source_id)
+        if len(shown) < 3 and cause and finding.severity_after in ("critical", "high") and cause.result == "ok" and cause.family not in named:
+            shown.append(cause)
+            named.add(cause.family)
+    sentences = [Sentence(id=new_id("sent"), text=text, kind="judgement", ratio_ids=[ratio.id for ratio in shown]) for text in lines]
+    if shown:
+        sentences.insert(1, Sentence(id=new_id("sent"), text="The numbers behind it: " + "; ".join(f"{ratio.name} ({ratio.code}) {ratio.display}{', an estimate' if ratio.estimate else ''}" for ratio in shown) + ".", kind="fact", ratio_ids=[ratio.id for ratio in shown], citation_result="supported", citation_reason="Copied by code from the ratio table"))
+    ctx.store.save_section(ctx.case_id, report_id, Section(key="decision_summary", sentences=[*sentences, *section.sentences], actions=section.actions))
+
+
+_STATUS = {"verified": "Verified", "single_source": "Single source", "conflicting": "Conflicting", "not_found": "Not found", "no_access": "No access", "open": "Open"}
+
+
+def _coverage(ctx: "Context") -> Section:
+    """Every checklist question and its status, copied by code so nothing is left out."""
+    facts, gaps, sentences = ctx.store.facts(ctx.case_id), ctx.store.gaps(ctx.case_id), []
+    for question in ctx.store.questions(ctx.case_id):
+        used = [fact.id for fact in facts if fact.question_id == question.id][:6]
+        asked = [f"Missing: {gap.item}. Ask for: {gap.request}" for gap in gaps if gap.question_id == question.id][:3]
+        sentences.append(Sentence(id=new_id("sent"), text=f"{question.id}{' (critical)' if question.critical else ''}: {question.text} {_STATUS[question.status]}. {' '.join(asked)}".strip(), kind="fact" if used else "judgement", fact_ids=used,
+                                  citation_result="supported" if used else None, citation_reason="Copied by code from the coverage table" if used else None))
+    return Section(key="coverage", sentences=sentences)
+
+
+def _sources(ctx: "Context") -> Section:
+    sources, facts, sentences = page_sources(ctx), ctx.store.facts(ctx.case_id), []
+    for document in ctx.store.documents(ctx.case_id):
+        used = [fact for fact in facts if sources[fact.page_id][0].id == document.id]
+        if not used:
+            continue
+        numbers = ", ".join(str(number) for number in sorted({sources[fact.page_id][1] for fact in used}))
+        sentences.append(Sentence(id=new_id("sent"), text=f"{document.title}. Publisher: {document.publisher or 'not stated'}. Published {document.published_on or 'on an unknown date'}. Tier {document.tier}. Pages used: {numbers}. "
+                                                          f"{'Link: ' + document.url if document.url else 'Uploaded file'}. Retrieved {document.retrieved_at:%Y-%m-%d %H:%M} UTC.", kind="fact", fact_ids=[fact.id for fact in used][:12], citation_result="supported", citation_reason="Copied by code from the source list"))
+    return Section(key="sources", sentences=sentences or [Sentence(id=new_id("sent"), text="No source supported a stored fact.", kind="judgement")])
+
+
+# ------------------------------------------------------------------ citation checks
+_NUMBER = re.compile(r"(?<![\w.])\(?-?(?:RMB|HK\$|US\$|HKD|USD|\$)?\s?(\d[\d,]*(?:\.\d+)?)\)?\s*(%|x\b|billion|million|thousand|bn\b|mn\b|m\b|k\b)?", re.I)
+# Names that hold digits but aren't figures: forms, standards, ratio IDs, quarters, rule numbers, question IDs and dates.
+_NAMES = re.compile(r"\b(?:20-F|40-F|10-K|10-Q|6-K|8-K|F-\d|S-\d|(?:HK)?[IF]?FRS \d+|HKAS \d+|[LTESMKN]\d{1,2}|[QH][1-4]|[1-4][QH]\d{2,4}|FY\d{2,4}|(?:COM|LEN|EQ|STA|USER)-\d+|Rules? \d+[\d.]*[A-Z]?|Series [A-Z]\d?|Form \S+|[Pp]ages? \d+(?:(?:-| to | and )\d+)?|\d{4}-\d{2}-\d{2}|\d{4,5}\.HK)(?![\w,.]*\d)")
+_WORDS = {"billion": "billion", "bn": "billion", "million": "million", "mn": "million", "m": "million", "thousand": "thousand", "k": "thousand"}
+
+
+def unproven_numbers(text: str, facts: list[Fact], ratios: list[Ratio], extra: str) -> list[str]:
+    """Figures in a sentence that aren't in its cited evidence, allowing for rounding and a change of unit. Done by code, not by a model."""
+    known = [abs(fact_amount(fact)) for fact in facts if fact.value is not None] + [abs(D(fact.value)) for fact in facts if fact.value is not None] + [abs(D(ratio.value)) for ratio in ratios if ratio.value is not None]
+    printed = " ".join([*(fact.quote for fact in facts), *(fact.text_value or "" for fact in facts), *(f"{ratio.display} {' '.join(ratio.notes)} {ratio.name} {ratio.formula} {ratio.period}" for ratio in ratios), extra])
+    plain = {number.replace(",", "").rstrip("0").rstrip(".") if "." in number else number.replace(",", "") for number in re.findall(r"\d[\d,]*(?:\.\d+)?", printed)}
+    printed_values = [D(number) for number in plain if number]
+    missing = []
+    for match in _NUMBER.finditer(_NAMES.sub(" ", text)):
+        number, unit = match.group(1).replace(",", ""), (match.group(2) or "").lower()
+        value = D(number)
+        if not unit and "." not in number and (value <= 31 or 1990 <= value <= 2100):
+            continue  # Dates, years and small counts
+        places = Decimal(1).scaleb(value.as_tuple().exponent)
+        factor = SCALES[_WORDS[unit]] if unit in _WORDS else Decimal("0.01") if unit == "%" else None
+        candidates = [amount / factor for amount in known] if factor else [amount / scale for amount in known for scale in SCALES.values()]
+        candidates += printed_values
+        if factor and unit in _WORDS:  # A page that counts in thousands, written in millions or billions
+            candidates += [amount / Decimal(1000) ** power for amount in printed_values for power in (1, 2, 3)]
+        if not any(abs(candidate).quantize(places, ROUND_HALF_UP) == value for candidate in candidates if abs(candidate) < Decimal(10) ** 20):
+            missing.append(match.group(0).strip())
+    return missing
+
+
+def _passages(ctx: "Context", sentence: Sentence, facts: dict[str, Fact], ratios: dict[str, Ratio], conflicts: dict[str, Conflict], sources: dict[str, Any]) -> tuple[dict[str, Any], list[Fact], list[Ratio], str]:
+    used = [facts[fact_id] for fact_id in sentence.fact_ids if fact_id in facts]
+    counted = [ratios[ratio_id] for ratio_id in sentence.ratio_ids if ratio_id in ratios]
+    fights = [conflicts[conflict_id] for conflict_id in sentence.conflict_ids if conflict_id in conflicts]
+    used += [facts[fact_id] for conflict in fights for fact_id in conflict.fact_ids if fact_id in facts and facts[fact_id] not in used]
+    inputs = [facts[fact_id] for ratio in counted for fact_id in ratio.input_fact_ids if fact_id in facts and facts[fact_id] not in used]
+    shown, around = [], []
+    for fact in used:
+        text = ctx.store.page(ctx.case_id, fact.page_id).text
+        place = find_quote(text, fact.quote) or (0, 0)
+        nearby = text[max(0, place[0] - 500): place[1] + 300]
+        around.append(nearby)
+        shown.append({**describe_fact(fact, sources), "text_around_the_quote": nearby})
+    evidence = {"facts": shown, "ratios": [ratio.model_dump(include={"code", "name", "display", "formula", "level", "sector_level", "case_name", "variant", "estimate", "notes", "period"}) for ratio in counted],
+                "inputs_of_these_ratios": [describe_fact(fact, sources) for fact in inputs], "conflicts": [conflict.model_dump(include={"type", "likely_explanation", "settling_action", "state", "severity"}) for conflict in fights]}
+    return evidence, [*used, *inputs], counted, " ".join([*around, *(f"{conflict.likely_explanation} {conflict.settling_action}" for conflict in fights)])
+
+
+def _check_sentence(ctx: "Context", sentence: Sentence, facts: dict, ratios: dict, conflicts: dict, sources: dict) -> None:
+    evidence, used, counted, extra = _passages(ctx, sentence, facts, ratios, conflicts, sources)
+    if wrong := unproven_numbers(sentence.text, used, counted, extra):
+        ctx.store.update_sentence(ctx.case_id, sentence.id, citation_result="unsupported", citation_reason=f"These figures aren't in the cited evidence: {', '.join(wrong)}")
+        return
+    marked = lambda: next((item.citation_result for section in ctx.store.report(ctx.case_id).sections for item in section.sentences if item.id == sentence.id), None) is not None  # noqa: E731
+    user = as_json({"sentence_id": sentence.id, "sentence": sentence.text, "as_of_date": str(ctx.case.as_of_date), "cited_evidence": evidence})
+    for attempt in range(2):
+        try:
+            run_agent(ctx, "citation_checker", "check", prompt("citation_checker"), user, steps=4, finished=marked, unfinished=lambda: f"Call mark_citation for {sentence.id}.")
+        except ModelFailed as error:
+            if attempt:
+                raise WritingFailed(f"The citation checker failed twice: {error}") from error
+        if marked():
+            return
+    ctx.store.update_sentence(ctx.case_id, sentence.id, citation_result="unsupported", citation_reason="The citation checker gave no answer")
+
+
+def run_verification(ctx: "Context") -> list[Sentence]:
+    """Checks each factual sentence against its passages, one at a time. Returns the ones that aren't fully supported."""
+    facts, ratios = {fact.id: fact for fact in ctx.store.facts(ctx.case_id)}, {ratio.id: ratio for ratio in ctx.store.ratios(ctx.case_id)}
+    conflicts, sources = {conflict.id: conflict for conflict in ctx.store.conflicts(ctx.case_id)}, page_sources(ctx)
+    waiting = [sentence for section in ctx.store.report(ctx.case_id).sections for sentence in section.sentences if sentence.kind == "fact" and sentence.citation_result is None]
+    if waiting:
+        ctx.say("citation_checker", f"Checking {len(waiting)} factual sentences against their sources")
+        with ThreadPoolExecutor(config()["limits"]["citation_checks_at_once"], thread_name_prefix="citations") as pool:
+            for job in [pool.submit(_check_sentence, ctx.child(), sentence, facts, ratios, conflicts, sources) for sentence in waiting]:
+                job.result()
+    weak = [sentence for section in ctx.store.report(ctx.case_id).sections for sentence in section.sentences if sentence.kind == "fact" and sentence.citation_result != "supported"]
+    ctx.say("citation_checker", f"{len(weak)} sentences aren't fully supported" if weak else "Every factual sentence is supported")
+    return weak
+
+
+def _rewrite(ctx: "Context", material: dict[str, Any]) -> None:
+    """One rewrite of the weak sentences only. The supported ones stay as they are."""
+    report = ctx.store.report(ctx.case_id)
+    sections = [section for section in report.sections if any(sentence.kind == "fact" and sentence.citation_result != "supported" for sentence in section.sentences)]
+    ctx.say("writer", f"Rewriting unsupported sentences in {len(sections)} sections")
+    with ThreadPoolExecutor(config()["limits"]["sections_at_once"], thread_name_prefix="writer") as pool:
+        for job in [pool.submit(_rewrite_section, ctx.child(), report.id, section, material) for section in sections]:
+            job.result()
+
+
+def _rewrite_section(ctx: "Context", report_id: str, section: Section, material: dict[str, Any]) -> None:
+    weak = [sentence for sentence in section.sentences if sentence.kind == "fact" and sentence.citation_result != "supported"]
+    user = as_json({"section": section.key, "task": "Rewrite only these sentences so their cited evidence fully supports them. Leave out what can't be supported, without saying that you left it out. Submit only the corrected sentences.",
+                    "sentences_to_fix": [{"text": sentence.text, "fact_ids": sentence.fact_ids, "ratio_ids": sentence.ratio_ids, "conflict_ids": sentence.conflict_ids, "problem": sentence.citation_reason} for sentence in weak], **material})
+    kept = {sentence.id for sentence in section.sentences}
+    changed = lambda: not kept & {sentence.id for item in ctx.store.report(ctx.case_id).sections if item.key == section.key for sentence in item.sentences}  # noqa: E731
+    try:
+        run_agent(ctx, "writer", "write", prompt("report_writer"), user, steps=4, finished=changed, unfinished=lambda: f"Call submit_section with key {section.key}.", name=f"writer_{section.key}")
+    except ModelFailed as error:
+        ctx.say("writer", f"{error}. The unsupported sentences stay marked")
+    if not changed():
+        return
+    new = next(item for item in ctx.store.report(ctx.case_id).sections if item.key == section.key).sentences
+    # The corrected sentences take the place of the first weak one, and the rest of the section returns unchanged.
+    position = section.sentences.index(weak[0])
+    rest = [sentence for sentence in section.sentences if sentence not in weak]
+    before = sum(1 for sentence in section.sentences[:position] if sentence not in weak)
+    ctx.store.save_section(ctx.case_id, report_id, Section(key=section.key, sentences=[*rest[:before], *new, *rest[before:]], actions=section.actions))

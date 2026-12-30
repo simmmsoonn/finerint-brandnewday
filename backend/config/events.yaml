@@ -1,0 +1,53 @@
+# Warning events that can be named in a fact's event_rule (A2.5, A3.6, A3.7, A5.4, A11).
+# family: rules_governance or recent_events. One fact counts only once (A2.2).
+# words: the quote must hold one of these, in English or Chinese. A live run tagged aircraft pledged as security, which is normal, as a breached loan.
+# rating_action: a rating agency can confirm this event itself, because it is the agency's own action (A2.5).
+events:
+  A3.6-1: {severity: critical, words: "breach|default|waive|accelerat|demand\\w* (immediate |early )?(re)?pay|违约|違約|豁免|提前偿还|提前償還", text: "Breach of a significant loan with no waiver"}
+  A3.6-2: {severity: critical, words: "wind(ing)?[- ]?up|wound up|receiver|liquidat|bankrupt|insolven|administrat(or|ion)|清盘|清盤|清算|破产|破產|接管", text: "Winding-up petition, receiver or liquidator"}
+  A3.6-3: {severity: critical, words: "adverse|disclaim|否定意见|否定意見|无法表示|無法表示", text: "Adverse opinion or disclaimer from the auditor"}
+  A3.6-4: {severity: critical, words: "charge|pledg|mortgag|secur|encumb|lien|抵押|质押|質押", text: "Asset offered as security is already charged and this wasn't disclosed", goals: [lender]}
+  A3.6-5: {severity: critical, words: "miss|fail|overdue|default|non-?payment|unpaid|arrears|逾期|违约|違約|未能", text: "Missed payment to any lender"}
+  "13.19": {severity: critical, words: "breach|default|waive|accelerat|demand\\w* (immediate |early )?(re)?pay|违约|違約|豁免|提前偿还|提前償還", text: "Breach of a significant loan, lender can demand repayment, no waiver"}
+  "13.25": {severity: critical, words: "wind(ing)?[- ]?up|wound up|receiver|liquidat|bankrupt|insolven|administrat(or|ion)|清盘|清盤|清算|破产|破產|接管", text: "Winding-up petition, receiver or similar for the company, its holding company or a major subsidiary"}
+  "13.50": {severity: critical, words: "suspen|halt|停牌", text: "Trading suspended because results are late"}
+  13.50A: {severity: critical, words: "adverse|disclaim|否定意见|否定意見|无法表示|無法表示", text: "Disclaimer or adverse audit opinion, not only about going concern"}
+  13.24A: {severity: critical, words: "suspen|halt|停牌", text: "Trading is suspended"}
+  float_significant_shortfall: {severity: critical, words: "float|public hands|公众|公眾", text: "Significant shortfall in the public float (A11.4)"}
+  accounts_misstated: {severity: critical, words: "misstat|restat|false|fraud|inflat|虚假|虛假|错报|錯報|造假|舞弊", text: "Regulator or court found that audited accounts were materially misstated"}
+  13.49-1: {severity: high, family: rules_governance, text: "Annual results later than 3 months after the year end"}
+  13.49-6: {severity: high, family: rules_governance, text: "Interim results later than 2 months after the half-year"}
+  13.51-4: {severity: high, family: rules_governance, text: "Auditor changed after a dispute or unpaid fees"}
+  "13.09": {severity: high, family: rules_governance, text: "Inside information late or missing"}
+  "13.13": {severity: high, family: rules_governance, text: "Advance to one entity above 8% of total assets"}
+  "13.16": {severity: high, family: rules_governance, text: "Financial help and guarantees for affiliated companies above 8% of assets"}
+  "13.17": {severity: high, family: rules_governance, text: "Controlling holder pledged shares to secure the issuer's own debts"}
+  13.18-close: {severity: high, family: rules_governance, text: "Loan condition on the controlling holder is close to breach"}
+  float_shortfall: {severity: high, family: rules_governance, text: "Too few shares in public hands (A11.4)"}
+  audit_going_concern: {severity: high, words: "going concern|material uncertaint|持续经营|持續經營", family: rules_governance, text: "Going-concern paragraph or material uncertainty in the audit report"}
+  audit_qualified: {severity: high, family: rules_governance, text: "Qualified audit opinion"}
+  auditor_resigned: {severity: high, words: "resign|辞任|辭任|离任|離任", family: rules_governance, text: "Auditor resigned"}
+  charge_not_registered: {severity: high, family: rules_governance, goals: [lender], text: "Charge registered late or not at all (A3.7)"}
+  founder_deal: {severity: high, family: rules_governance, goals: [startup, equity], text: "Deal between the company and a founder, not shown to be fair (A5.4)"}
+  ip_not_assigned: {severity: high, family: rules_governance, goals: [startup, equity], text: "IP owned by a founder or university with no signed assignment (A5.4)"}
+  waiver_request: {severity: high, words: "waive|exten|restructur|standstill|豁免|展期|重组|重組", family: recent_events, text: "Asked lenders for a waiver, extension or restructuring"}
+  large_withdrawals: {severity: high, family: recent_events, text: "Large deposit or fund withdrawals, or limits on them"}
+  investigation: {severity: high, family: recent_events, text: "Regulator or criminal investigation"}
+  fraud_claim: {severity: high, family: recent_events, text: "Fraud claim with evidence"}
+  boycott: {severity: high, family: recent_events, text: "Confirmed consumer boycott, or products removed from sale, in a main market"}
+  executive_exit: {severity: high, family: recent_events, text: "CEO or CFO left suddenly"}
+  rating_cut_junk: {severity: high, family: recent_events, rating_action: true, text: "Rating cut below BBB-"}
+  rating_review_junk: {severity: high, family: recent_events, rating_action: true, text: "Rating at BBB- or Baa3 placed on review for a downgrade, also called CreditWatch negative or Rating Watch Negative"}
+  coupon_deferred: {severity: high, words: "defer|suspend|递延|遞延", family: recent_events, text: "Coupon deferred as the terms allow"}
+  main_loss: {severity: high, family: recent_events, text: "Lost a main customer or licence"}
+  regulator_action_main_business: {severity: high, family: recent_events, goals: [startup], text: "Regulator took confirmed action against the main business, such as a fine or ban"}
+  "13.46": {severity: medium, text: "Annual report later than 4 months after the year end"}
+  "13.48": {severity: medium, text: "Interim report later than 3 months after the half-year"}
+  "13.18": {severity: medium, text: "A loan sets conditions on the controlling holder"}
+  profit_warning: {severity: medium, text: "Profit warning"}
+  rating_cut: {severity: medium, rating_action: true, text: "One-notch rating cut"}
+  lawsuit: {severity: medium, text: "Ordinary lawsuit"}
+  management_change: {severity: medium, text: "Planned management change"}
+  cross_default: {severity: medium, goals: [lender], text: "Another loan can force ours into default"}
+  change_of_owner: {severity: medium, goals: [lender], text: "Change of owner triggers early repayment"}
+  business_stopped: {severity: high, family: recent_events, text: "A shutdown means last year can't be repeated. EBITDA is set to zero until there is a current figure (A3.2)"}

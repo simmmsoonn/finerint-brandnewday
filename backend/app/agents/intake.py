@@ -1,0 +1,91 @@
+"""Stage intake: confirms the company, checks the Hong Kong scope and drafts the plan."""
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+from ..schemas import Case, Question
+from ..settings import checklist, config
+from ..tools import call_tool
+from ..tools.records import adopt_match
+from .common import as_json, case_facts, prompt
+from .models import ModelFailed, run_agent
+from .scope import hkex_code, in_scope
+
+if TYPE_CHECKING:
+    from .context import Context
+
+# Unknown answers that matter, and the assumption each becomes (PRD section 4).
+ASSUMPTIONS = {
+    "lender": {"facility_type": "The facility type isn't known, so a general loan is assumed if an amount is given.", "amount": "The loan amount isn't known, so the decision covers the borrower and not a particular loan.",
+               "tenor_months": "The loan period isn't known, so the longest period we offer is assumed.", "purpose": "The loan's purpose isn't known.", "repayment_source": "The repayment source isn't known, so operating cash flow is assumed.",
+               "collateral": "No security was named, so the loan is treated as unsecured.", "guarantor": "No guarantor was named.", "ratio_limits": "The bank's own ratio limits weren't given, so the draft levels are used."},
+    "equity": {"share_price": "The share price wasn't given, so it has to be found.", "targets": "No target prices were given, so the default DCF recipe is used if its figures can be found.", "expected_dividends": "Expected dividends weren't given, so none are assumed.",
+               "holding_years": "The holding period wasn't given, so one year is assumed for target prices.", "peers": "No peers were named.", "cost_of_equity": "The cost of equity wasn't given, so it has to be found."},
+    "startup": {"round_stage": "The stage of the round isn't known.", "proposed_amount": "The proposed amount isn't known.", "pre_money_valuation": "The valuation isn't known.", "pitch_claims": "No pitch claims were listed, so they are taken from the documents.",
+                "must_have_conditions": "No must-have conditions were given."},
+}
+
+
+def stated_assumptions(case: Case) -> list[str]:
+    """One sentence for every unknown answer, written by code so none is missed."""
+    return [text for name, text in ASSUMPTIONS[case.goal].items() if getattr(case.intake, name) in (None, [], {})]
+
+
+def run_intake(ctx: "Context") -> str:
+    """Returns the next stage: intake (waiting for an answer), awaiting_approval or out_of_scope."""
+    case = ctx.case
+    ctx.say("intake", f"Looking up {case.company.legal_name}")
+    ctx.store.update_case(ctx.case_id, assumptions=list(dict.fromkeys([*stated_assumptions(case), *case.assumptions])))
+    questions = checklist(case.goal)
+    files = [{"document_id": document.id, "title": document.title, "type": document.document_type, "pages": document.page_count} for document in ctx.store.documents(ctx.case_id)]
+    user = as_json({**case_facts(ctx), "uploaded_files": files, "checklist": [{"id": rule["id"], "text": rule["text"], "critical": rule["critical"]} for rule in questions]})
+    done = lambda: bool(ctx.inbox.get("plan_saved")) or ctx.case.pending_question is not None  # noqa: E731
+    try:
+        run_agent(ctx, "intake", "research", prompt("intake"), user, steps=config()["limits"]["intake_steps"], finished=done, unfinished=lambda: "The plan isn't saved yet. Call save_plan with every checklist question.")
+    except ModelFailed as error:
+        ctx.say("intake", f"{error}. The standard checklist is used")
+    case = ctx.case
+    if case.pending_question is not None:
+        ctx.say("intake", case.pending_question["question"])
+        return "intake"
+    if not ctx.inbox.get("plan_saved"):
+        _standard_plan(ctx)
+    return _scope(ctx)
+
+
+def _standard_plan(ctx: "Context") -> None:
+    """The checklist in its own order, if the agent didn't save a plan."""
+    case = ctx.case
+    if not case.company_matches:
+        call_tool(ctx, "intake", "find_company", {"name": case.company.legal_name, "stock_code": case.company.stock_code})
+        case = ctx.case
+    if case.company_matches:
+        match = next((company for company in case.company_matches if in_scope(company)), case.company_matches[0])
+        adopt_match(ctx, match)
+    ctx.store.set_questions(ctx.case_id, [Question(id=rule["id"], text=rule["text"], order=index, researcher=rule["researcher"], critical=rule["critical"]) for index, rule in enumerate(checklist(case.goal))])
+
+
+def _scope(ctx: "Context") -> str:
+    """The rule is applied by code. A company is refused only if its records show that it is neither listed nor registered in Hong Kong."""
+    case = ctx.case
+    company = case.company
+    if in_scope(company):
+        why = "is listed on HKEX" if company.listed_on_hkex else "is registered in Hong Kong"
+        ctx.say("intake", f"{company.legal_name} {why}, so it is in scope. Confirm the company and the plan")
+        return "awaiting_approval"
+    if other := next((match for match in case.company_matches if in_scope(match)), None):
+        adopt_match(ctx, other)  # The user still confirms it, or picks it from the matches
+        return "awaiting_approval"
+    if hkex_code(company.stock_code):
+        note = f"The Hong Kong stock code {hkex_code(company.stock_code)} couldn't be checked automatically. Confirm it before research starts."
+    elif company.place_of_registration or company.cik:
+        ctx.say("intake", f"{company.legal_name} isn't a Hong Kong company")
+        return "out_of_scope"
+    else:
+        note = "No public record shows where this company is registered. Confirm that it is registered in Hong Kong before research starts."
+    ctx.store.update_case(ctx.case_id, assumptions=list(dict.fromkeys([*case.assumptions, note])))
+    ctx.say("intake", note)
+    return "awaiting_approval"
+
+
+OUT_OF_SCOPE = "This company isn't listed on HKEX and isn't registered in Hong Kong. Version 1 covers Hong Kong companies only."
