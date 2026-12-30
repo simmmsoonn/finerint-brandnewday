@@ -1,0 +1,42 @@
+/* plan: from the approved canvas design. Every rule applies only inside .pg-plan */
+.pg-plan {
+  .app .btn.stop{color:var(--bad);border-color:var(--bad)}.app .btn.sq.stop{color:var(--bad);background:var(--bad-soft);border-color:var(--bad)}.app .btn.sq.stop:hover{background:#f1c5bf}.t .req{display:inline;margin-left:-9px;font-size:inherit}
+  .t thead th:has(.info){position:relative}
+  .app .info{display:inline-grid;place-items:center;width:24px;height:24px;min-height:0;margin:-4px 0 -4px 1px;padding:0;color:var(--soft);vertical-align:middle;background:none;border:0;border-radius:50%;cursor:help}
+  .app .info:is(:hover,:focus-visible){color:#b8410f;background:var(--accent-soft)}
+  .infotip{position:absolute;top:calc(100% - 2px);left:0;z-index:6;display:grid;gap:10px;width:270px;padding:13px 15px;font-size:13px;line-height:1.45;white-space:normal;color:var(--ground);background:var(--ink);border-radius:8px;opacity:0;visibility:hidden;pointer-events:none}
+  .infotip b{display:block;font-weight:700;color:var(--marker)}.infotip .last{padding-top:9px;border-top:1px solid #4a463b}
+  .info:is(:hover,:focus-visible)~.infotip{opacity:1;visibility:visible;transition:opacity .12s .1s,visibility 0s .1s}
+  .case{margin-left:-5px;font-family:var(--head);font-size:22px}
+  .app .bul{padding-left:36px;list-style:disc}.bul li{padding:3px 0;list-style:disc}
+  .app .frows{margin:0 -10px}
+  .frow{display:flex;gap:12px;align-items:center;padding:6px 4px 6px 10px;border-radius:6px}
+  .frow:hover{background:var(--accent-soft)}
+  .frow .fname{flex:1;min-width:0;font-weight:600;overflow-wrap:anywhere}
+  .ficon{flex:none;fill:none;stroke:var(--ink);stroke-width:1.5;stroke-linejoin:round}
+  .ficon text{font-size:8px;font-weight:700;text-anchor:middle;fill:#b8410f;stroke:none}
+  .fx{flex:none;display:grid;place-items:center;width:44px;height:44px;padding:0;color:var(--soft);background:none;border:0;border-radius:6px;cursor:pointer}
+  .fx:hover{color:var(--bad);background:var(--bad-soft)}
+  .frow{position:relative}.frow .fname{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .fullname{position:absolute;top:calc(100% - 4px);left:36px;right:4px;z-index:5;padding:7px 11px;font-size:13px;font-weight:600;line-height:1.35;overflow-wrap:anywhere;color:var(--ground);background:var(--ink);border-radius:8px;opacity:0;visibility:hidden;pointer-events:none}
+  .file:is(:hover,:focus-visible)~.fullname,.frow:is(:hover,:focus-within) .fullname{opacity:1;visibility:visible;transition:opacity .12s .25s,visibility 0s .25s}
+  /* added for the working app */
+  .app .msg{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:12px 16px;background:var(--raised);border-radius:6px}
+  .app .msg.good{color:var(--good);background:var(--good-soft)}
+  .app .msg .btn{min-height:40px;padding:6px 14px;color:var(--ink);white-space:normal}
+  .app .msg .grow{flex:1 1 260px;margin-right:auto;overflow-wrap:anywhere}
+  .app .msg .btn[aria-pressed=true]{font-weight:600;background:var(--good-soft);border-color:var(--good)}
+  .bul li,.t th{overflow-wrap:anywhere}.t thead th{overflow-wrap:normal}
+  .scroll{position:relative;min-height:230px}
+  .edit{gap:10px;padding:4px 0}
+  .edit.new{margin-bottom:14px;padding:16px;background:#fff;border:1px solid var(--line);border-radius:8px}
+  .edit label{display:flex;flex-direction:column;gap:6px;font-weight:600}.edit .field{font-weight:400}.edit select{max-width:260px}
+  .fproblem{display:block;font-weight:400;white-space:normal;color:var(--warn)}
+  .app .adds{display:grid;gap:18px}.addname{margin-bottom:8px!important;font-weight:600;overflow-wrap:anywhere}.adds .note{margin-top:10px}.adds .hint:empty{display:none}
+  @media(max-width:760px){.t{min-width:600px} }
+  /* the small window over the screen */
+  .app .dlg{width:min(480px,calc(100vw - 32px));max-height:calc(100vh - 48px);padding:26px 28px;overflow-y:auto;color:var(--ink);background:var(--ground);border:1px solid var(--line);border-radius:14px;box-shadow:0 18px 50px rgb(22 20 15/25%)}
+  .app .dlg::backdrop{background:rgb(22 20 15/38%)}
+  .app .dlg>h2{margin-bottom:10px}.app .dlg>p{margin-bottom:20px}
+}
+

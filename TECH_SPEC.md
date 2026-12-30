@@ -33,7 +33,7 @@ The PRD says **what** to build. The [finance reference](due_diligence_agent_fina
 | **Export** | `reportlab` (PDF), `python-docx` (Word) |
 | **Login** | Google, or an email address and a password. `google-auth` checks Google's signed token, `argon2-cffi` hashes passwords. `cryptography` locks the owner keys |
 | **Backend tests** | `pytest` |
-| **Frontend (not started)** | React, TypeScript, Vite, React Router |
+| **Frontend** | Next.js 16, React 19, TypeScript, TanStack Query. See the [frontend README](frontend/README.md) |
 | **Shared types** | `openapi-typescript` can generate `frontend/src/api/types.ts` from <http://localhost:8000/openapi.json> |
 
 The backend runs on `http://localhost:8000` and the frontend on `http://localhost:5173`.
@@ -249,7 +249,8 @@ All addresses start with `/api`. Every request except `GET /health`, `/auth/goog
 | Request | Purpose | Screen | File |
 |---|---|---|---|
 | `GET /cases` | List the owner's cases | CaseList | `cases.py` |
-| `POST /cases` | Create a case from goal, company name and intake answers | NewCase | `cases.py` |
+| `GET /companies/lookup?name=&stock_code=` | Find a company in public records before a case exists. Each match has `company`, `proof` and `in_scope` | NewCase | `companies.py` |
+| `POST /cases` | Create a case from goal, company name and intake answers. Send the match the user confirmed as `company` | NewCase | `cases.py` |
 | `GET /cases/{id}` | Case, stage and assumptions | All | `cases.py` |
 | `DELETE /cases/{id}` | Delete a case and everything in it | CaseList | `cases.py` |
 | `GET /cases/{id}/plan` | Company matches and draft questions | PlanApproval | `cases.py` |
@@ -257,12 +258,17 @@ All addresses start with `/api`. Every request except `GET /health`, `/auth/goog
 | `POST /cases/{id}/plan/approve` | Approve and start research | PlanApproval | `cases.py` |
 | `POST /cases/{id}/documents` | Upload a file with its type and date | NewCase, PlanApproval | `documents.py` |
 | `GET /cases/{id}/documents` | List documents and any that couldn't be read | NewCase, Report | `documents.py` |
-| `GET /cases/{id}/pages/{page_id}` | Page text, image and quote position | Report | `documents.py` |
+| `DELETE /cases/{id}/documents/{document_id}` | Remove an uploaded file before the research starts | PlanApproval | `documents.py` |
+| `GET /cases/{id}/documents/{document_id}/first-page` | Open a source from the list, without a fact | Report | `documents.py` |
+| `GET /cases/{id}/pages/{page_id}` | Page text, image, quote position, and the previous and next page | Source | `documents.py` |
 | `POST /cases/{id}/runs` | Start the intake step. After a run has ended, start a new one on the same documents and facts | NewCase | `runs.py` |
 | `GET /cases/{id}/progress` | Live progress as a stream | Progress | `runs.py` |
 | `POST /cases/{id}/stop` | Stop and keep partial results | Progress | `runs.py` |
 | `GET /cases/{id}/report` | Report, verdict, decisions, ratios, findings, conflicts, claims, gaps, coverage, facts, sources, `citations`, `source_labels` and models. Works before the report is finished | Report | `reports.py` |
 | `GET /cases/{id}/export?format=pdf` | Download as `pdf` or `docx`. Works at `finished` | Report | `reports.py` |
+| `GET`, `PUT`, `DELETE /cases/{id}/report/document` | The report as editable sheets. `PUT` saves the person's own copy, `DELETE` goes back to the agents' report, which never changes | Editor | `editor.py` |
+| `GET /cases/{id}/report/document/pdf` | The person's copy as a PDF if there is one, otherwise the agents' report | Report, Editor | `editor.py` |
+| `GET`, `POST`, `DELETE /cases/{id}/chat` | The chat about one case. Rules: [CHATBOT_RESPONSE_GUIDE.md](CHATBOT_RESPONSE_GUIDE.md) | Report | `chat.py` |
 | `GET /auth/google` | The Google client ID and a one-time code (`nonce`), for Google's button | Login | `auth.py` |
 | `POST /auth/google` | Sign in with what the button gives back. The first time, this makes the account | Login | `auth.py` |
 | `POST /auth/login` | Sign in with `email` and `password` | Login | `auth.py` |
@@ -272,7 +278,7 @@ All addresses start with `/api`. Every request except `GET /health`, `/auth/goog
 | `POST /auth/logout`, `GET /auth/me` | Log out, and the person's `name` and `email` | All | `auth.py` |
 | `GET /health` | Whether the server runs | None | `main.py` |
 
-**Progress stream:** server-sent events. Each event has `time`, `stage`, `agent`, `message` and `counts` (`questions_answered`, `questions_total`, `sources_read`, `conflicts`, `gaps`).
+**Progress stream:** server-sent events. Each event has `time`, `stage`, `agent`, `message`, `event` (`started`, `finished` or null), `round` and `counts` (`questions_answered`, `questions_total`, `sources_read`, `conflicts`, `gaps`).
 
 Each event has a number. After a lost connection, send the last one as `Last-Event-ID`, and the stream goes on from there.
 

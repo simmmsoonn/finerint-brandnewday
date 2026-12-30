@@ -1,0 +1,42 @@
+/* login: from the approved canvas design. Every rule applies only inside .pg-login */
+.pg-login {
+  .app .btn.stop{color:var(--bad);border-color:var(--bad)}
+  .case{padding-left:16px;border-left:1px solid var(--edge);font-size:18px}
+  .app .bul{padding-left:18px;list-style:disc}.bul li{padding:3px 0;list-style:disc}
+  .app.login{align-items:center;justify-content:center;padding:28px;background:#d9b99b}
+  .lform{display:flex;flex-direction:column;justify-content:space-between;gap:28px;padding:24px 36px;text-align:center}
+  .app .login .brand,.app .lform .brand{justify-content:center}
+  .lmid{display:flex;flex-direction:column;gap:14px;width:100%;max-width:370px;margin:0 auto}
+  .app .lmid h1{font-size:46px}.app .lsub{font-size:17px}
+  .app .btn.lgo{min-height:56px;margin-top:14px;font-size:17px;border-radius:10px;box-shadow:0 10px 24px rgb(22 20 15/22%)}
+  .gbox{display:grid;place-items:center;width:32px;height:32px;margin-right:4px;background:#fff;border-radius:6px}
+  @media(prefers-reduced-motion:reduce){.seek{animation:none} }
+  .lform{justify-content:flex-start;gap:18px}.lmid{flex:1;justify-content:center;gap:10px}
+  .app .lmid h1{font-size:38px}.app .lsub{margin-bottom:6px;font-size:16px}
+  .box{position:relative;display:block}.box .field{padding-right:50px}
+  .lfields{display:flex;flex-direction:column;gap:12px;text-align:left}
+  .lf{display:flex;flex-direction:column;gap:5px;font-size:14px;font-weight:600}.lf .field{min-height:48px;font-size:16px;font-weight:400;border-color:#a9a391;border-radius:10px}
+  .eye{position:absolute;top:2px;right:2px;display:grid;place-items:center;width:44px;height:44px;color:var(--soft);background:none;border:0;border-radius:8px;cursor:pointer}
+  .link{padding:8px 2px;color:var(--ink);background:none;border:0;cursor:pointer;text-decoration:underline 2px var(--accent);text-underline-offset:3px}
+  .link.right{align-self:flex-end;margin:-8px 0 -4px;font-size:14px}
+  .app .btn.lgo{min-height:50px;margin-top:0;font-size:16px}
+  .or{display:flex;gap:14px;align-items:center;margin-top:10px;font-size:14px;color:var(--soft)}.or::before,.or::after{flex:1;height:1px;content:'';background:var(--line)}
+  .app .gicon{display:grid;place-items:center;align-self:center;width:64px;height:52px;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 5px 14px rgb(22 20 15/14%)}
+  .app .gicon:hover{border-color:var(--edge)}
+  .lcard{width:100%;max-width:520px;padding:26px 32px 22px;background:var(--ground);border-radius:28px;box-shadow:0 18px 50px rgb(90 42 18/28%)}
+  .app .lform{padding:0;gap:10px}.app .lmid{gap:8px}.app .lmid h1{font-size:34px}.app .lsub{margin:0}
+  .app .lfields{position:relative;margin-top:22px}
+  .seek{position:absolute;top:-28px;right:-8px;z-index:1;width:92px;height:66px;background:url(/ducks/detective.png) 0 0/3128px 66px no-repeat;image-rendering:pixelated;animation:seek 5530ms steps(1) infinite;pointer-events:none}
+  .seek.onbtn{top:-54px}.app .lfields:has(.onbtn){margin-top:52px}.app .lfields{gap:10px}
+  .link.right{align-self:center;margin:-6px 0 -4px}.or{margin-top:4px}
+  .lbox{display:flex;flex-direction:column;gap:5px}.app .lerr{font-size:14px;line-height:1.4;color:var(--bad);text-align:left;text-wrap:pretty}
+  .lf .field[aria-invalid=true]{border-color:var(--bad)}
+  .app .lgo:disabled{opacity:.75}
+  /* Google's real button lies unseen over ours */
+  .gwrap{position:relative;align-self:center;width:64px;height:52px}.gwrap .gicon{padding:0;cursor:pointer}
+  .greal{position:absolute;inset:0;overflow:hidden;opacity:.01}.greal:empty{display:none}.greal>*{transform:scaleY(1.4);transform-origin:0 0}
+  .gwrap:hover .gicon{border-color:var(--edge)}.gwrap:has(.greal :focus,.greal :focus-within) .gicon{outline:3px solid var(--ink);outline-offset:2px}
+  .gwrap+.lerr{text-align:center}
+  @media(max-width:480px){.app.login{padding:14px}.lcard{padding:22px 20px 18px}.app .lmid h1{font-size:29px}.seek{right:-2px} }
+}
+@keyframes seek{0.00%{background-position-x:0px}5.79%{background-position-x:-92px}8.50%{background-position-x:-184px}11.21%{background-position-x:-276px}13.92%{background-position-x:0px}18.63%{background-position-x:-368px}19.89%{background-position-x:-460px}21.16%{background-position-x:-552px}22.42%{background-position-x:-644px}23.69%{background-position-x:-736px}24.95%{background-position-x:-828px}26.22%{background-position-x:-920px}27.49%{background-position-x:-1012px}33.27%{background-position-x:-1104px}35.99%{background-position-x:-1196px}38.70%{background-position-x:-1288px}41.41%{background-position-x:-1012px}46.11%{background-position-x:-1380px}47.38%{background-position-x:-1472px}48.64%{background-position-x:-1564px}49.91%{background-position-x:-1656px}51.18%{background-position-x:-1748px}52.44%{background-position-x:-1840px}68.72%{background-position-x:-1932px}69.98%{background-position-x:-2024px}71.25%{background-position-x:-2116px}72.51%{background-position-x:-2208px}73.78%{background-position-x:-2300px}75.05%{background-position-x:-2392px}80.83%{background-position-x:-2484px}83.54%{background-position-x:-2392px}86.26%{background-position-x:-2576px}88.97%{background-position-x:-2392px}93.67%{background-position-x:-2668px}94.94%{background-position-x:-2760px}96.20%{background-position-x:-2852px}97.47%{background-position-x:-2944px}98.73%{background-position-x:-3036px} }

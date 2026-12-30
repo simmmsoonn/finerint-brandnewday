@@ -1,0 +1,101 @@
+"use client";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useApprovePlan, useCase, useEditPlan, usePlan } from "@/api/hooks";
+import type { Case, Plan } from "@/api/types";
+import { ErrorNote, Loading, Problem } from "@/components/Page";
+import { Shell } from "@/components/Shell";
+import { mustChoose, nameAndCode } from "@/lib/company";
+import { withoutRules } from "@/lib/progress";
+import { plain } from "@/lib/report";
+import "@/styles/plan.css";
+import "@/styles/state.css";
+import { CompanyCheck } from "./PlanCompany";
+import { PlanFiles } from "./PlanFiles";
+import { Questions } from "./PlanQuestions";
+import { MakingPlan } from "./MakingPlan";
+import { NotHongKong } from "./NotHongKong";
+
+/** One address, three screens: the stage of the case decides. */
+export function PlanScreen({ id }: { id: string }) {
+  const found = useCase(id);
+  const stage = found.data?.stage;
+  const ready = stage !== undefined && stage !== "intake" && stage !== "out_of_scope";
+  const plan = usePlan(id, ready);
+
+  if (found.data && stage === "intake") return <MakingPlan current={found.data} />;
+  if (found.data && stage === "out_of_scope") return <NotHongKong current={found.data} />;
+  if (found.data && plan.data && ready) return <PlanView current={found.data} plan={plan.data} />;
+  const error = found.error ?? plan.error;
+  return (
+    <Shell page="plan" current={found.data} step={found.data && "plan"}>
+      {error ? <Problem error={error} retry={() => void (found.error ? found.refetch() : plan.refetch())} /> : <Loading />}
+    </Shell>
+  );
+}
+
+function PlanView({ current, plan }: { current: Case; plan: Plan }) {
+  const router = useRouter();
+  const edit = useEditPlan(current.id);
+  const approve = useApprovePlan(current.id);
+  const open = current.stage === "awaiting_approval";
+  const busy = edit.isPending || approve.isPending;
+
+  const choose = mustChoose(plan.company, plan.company_matches);
+
+  const start = async () => {
+    try {
+      if (!plan.company.confirmed_by_user) await edit.mutateAsync({ company: plan.company });
+      const next = await approve.mutateAsync();
+      if (next.stage !== "out_of_scope") router.push(`/cases/${current.id}/research`);
+    } catch {} // The error stands under the title
+  };
+
+  return (
+    <Shell page="plan" current={current} step="plan">
+      <main className="home stack">
+        <div className="row">
+          <div className="grow">
+            <h1>{open ? "Approve the plan" : "The plan"}</h1>
+            <p className="hint" style={{ marginTop: 8, fontSize: 16 }}>
+              For <b>{nameAndCode(plan.company)}</b>. {open ? "After you approve, the agents work through to the final report." : plan.questions.length ? "It can't be changed after the research has started." : "The run ended before the plan was ready."}
+            </p>
+          </div>
+          {open ? (
+            <button className="btn main" type="button" disabled={busy || choose || !plan.questions.length} title={choose ? "Choose the company first" : undefined} onClick={() => void start()}>
+              {approve.isPending ? "Starting…" : "Approve and start"}
+            </button>
+          ) : current.stage === "finished" ? (
+            <Link className="btn main" href={`/cases/${current.id}/report`}>
+              See the report
+            </Link>
+          ) : (
+            <Link className="btn main" href={`/cases/${current.id}/research`}>
+              See the research
+            </Link>
+          )}
+        </div>
+        <ErrorNote error={approve.error ?? edit.error} />
+        {open && <CompanyCheck plan={plan} busy={busy} onConfirm={(company) => edit.mutate({ company })} />}
+        <div className="split">
+          <div className="stack" style={{ gap: 12 }}>
+            <section className="panel stack">
+              <h2>What we assumed</h2>
+              {plan.assumptions.length ? (
+                <ul className="bul">
+                  {plan.assumptions.map((text) => (
+                    <li key={text}>{plain(withoutRules(text), [])}</li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="hint">Nothing. You answered everything.</p>
+              )}
+            </section>
+            <PlanFiles current={current} open={open} />
+          </div>
+          <Questions questions={plan.questions} open={open} busy={busy} onChange={(questions) => edit.mutateAsync({ questions })} />
+        </div>
+      </main>
+    </Shell>
+  );
+}
