@@ -4,6 +4,8 @@ The Fine Print web app: Next.js 16, React 19 and TypeScript. It follows the [app
 
 ## Run it
 
+**Quick way:** `./run_app.sh` in the main folder starts the backend and the finished app together. The steps below are for working on it.
+
 1. **Start the backend first.** See the [backend README](../backend/README.md). It runs on `http://localhost:8000`.
 2. In this folder, run `npm install` once, then `npm run dev`.
 3. Open <http://localhost:5173>.

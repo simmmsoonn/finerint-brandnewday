@@ -56,7 +56,7 @@ To let only some people in, list their addresses in `ALLOWED_EMAILS`. They then 
 1. Turn on 2-Step Verification, then make an app password at <https://myaccount.google.com/apppasswords>.
 2. Fill in `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` and `MAIL_FROM` in `backend/.env`. The lines are in `.env.example`.
 
-The link in the email opens `/reset-password` on the web app (`FRONTEND_ORIGIN`). Until the web app has that page, set `FRONTEND_ORIGIN=http://localhost:8000` to use the plain one.
+The link in the email opens `/reset-password` on the web app (`FRONTEND_ORIGIN`).
 
 Accounts from the Google-only build carry over. Accounts from the first builds, with a username, can't be opened any more, and their files are left alone.
 

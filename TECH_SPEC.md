@@ -34,7 +34,7 @@ The PRD says **what** to build. The [finance reference](due_diligence_agent_fina
 | **Login** | Google, or an email address and a password. `google-auth` checks Google's signed token, `argon2-cffi` hashes passwords. `cryptography` locks the owner keys |
 | **Backend tests** | `pytest` |
 | **Frontend** | Next.js 16, React 19, TypeScript, TanStack Query. See the [frontend README](frontend/README.md) |
-| **Shared types** | `openapi-typescript` can generate `frontend/src/api/types.ts` from <http://localhost:8000/openapi.json> |
+| **Shared types** | `openapi-typescript` generates `frontend/src/api/schema.d.ts` from <http://localhost:8000/openapi.json> |
 
 The backend runs on `http://localhost:8000` and the frontend on `http://localhost:5173`.
 
@@ -284,22 +284,17 @@ Each event has a number. After a lost connection, send the last one as `Last-Eve
 
 **What to show as the verdict:** `verdict.headline` from the report. It is the label, plus "covers the borrower only, not a specific loan" if nobody asked for a loan. Show `verdict.notice` and `verdict.review_status` beside it. `verdict.label` is the short form. If `verdict.settled_because` has text, show it too: it says that the decision runs disagreed, and what was used.
 
-### Changes the web app design needs
+### What each screen calls
 
-The [current design](https://claude.ai/artifact/3YJZi3de6hrXdDRKWGaiw3#page-dcb81aee8d83) has eight screens. The backend has no requests for two of them.
-
-| Screen in the design | Keep it? | Backend |
-|---|---|---|
-| **1. My cases** | Yes | `GET /cases`. Each case has `stage` and `draft_verdict_label` |
-| **2. New case** | Yes | `POST /cases`, then `POST /cases/{id}/documents` for files, then `POST /cases/{id}/runs`. The loan part is optional |
-| **3. Approve the plan** | Yes. **The only step where the user confirms something** | `GET` and `PUT /cases/{id}/plan`, then `POST /cases/{id}/plan/approve` |
-| **4. Watch the research** | Yes. At `finished`, go straight to screen 6 | `GET /cases/{id}/progress`, `POST /cases/{id}/stop` |
-| **5. When a person must decide** | **Remove** | Code settles it. Show `verdict.settled_because` on screen 6 |
-| **6. Report** | Yes. This is the last step. Replace the review button with the PDF and Word downloads | `GET /cases/{id}/report`, `GET /cases/{id}/export` |
-| **7. Open a source** | Yes | `GET /cases/{id}/pages/{page_id}?fact_id=...` gives the page and where the quote is |
-| **8. Review and finish** | **Remove** | No accept, edit, reject or finish request exists |
-
-**Also change:** take the steps for screens 5 and 8 out of the bar at the top. The **login** screen has two ways in: email and password, or Google. The section below says what each part calls. A lender plan without a loan request has 9 questions. Bank reports show K ratios, not L ratios, so build the ratio table from the `ratios` list and not from fixed names.
+| Screen | Requests |
+|---|---|
+| **My cases** | `GET /cases`, `DELETE /cases/{id}` |
+| **New case** | `GET /companies/lookup`, then `POST /cases`, `POST /cases/{id}/documents` for each file, and `POST /cases/{id}/runs`. The loan part is optional |
+| **Approve the plan** | `GET` and `PUT /cases/{id}/plan`, then `POST /cases/{id}/plan/approve`. **The only step where the user confirms something.** A lender plan without a loan request has 9 questions |
+| **Watch the research** | `GET /cases/{id}/progress`, `POST /cases/{id}/stop`. At `finished` it opens the report |
+| **Report** | `GET /cases/{id}/report`, the chat requests, and the PDF. If code settled a tie, `verdict.settled_because` says how. Banks have K ratios and not L ratios, so the ratio table is built from the `ratios` list and not from fixed names |
+| **Editor** | The four `/cases/{id}/report/document` requests |
+| **Source** | `GET /cases/{id}/pages/{page_id}?fact_id=...` gives the page and where the quote is |
 
 ### Show sources as short links
 
