@@ -1271,3 +1271,447 @@ Links recorded by the testers. They include pages used only for the later outcom
 | TSL | [1](https://www.tslj.com/en-hk/dynamicGoldPrice), [2](https://www.tslj.com/en-hk/gifts/gold-bars), [3](https://www.hkgoldrate.com/en/rate.php?c=0&t=0&b=3&u=tta), [4](https://fred.stlouisfed.org/series/CPIAUCNS) |
 | Starwood Real Estate Income Trust | [1](https://www.sec.gov/Archives/edgar/data/1711929/000119312526499130/ck0001711929-20261216.htm), [2](https://www.sec.gov/Archives/edgar/data/1711929/000119312526457735/ck0001711929-20260930.htm), [3](https://www.sec.gov/Archives/edgar/data/1711929/000119312526192168/ck0001711929-20260429.htm), [4](https://www.sec.gov/Archives/edgar/data/1711929/000119312526332741/ck0001711929-20260803.htm), [5](https://www.sec.gov/Archives/edgar/data/1711929/000119312526117060/ck0001711929-20251231.htm), [6](https://www.sec.gov/Archives/edgar/data/1711929/000095017025043128/ck0001711929-20241231.htm), [7](https://www.sec.gov/Archives/edgar/data/1711929/000095017024034645/ck0001711929-20231231.htm) |
 | Sunlight REIT | [1](https://www.sunlightreit.com/wp-content/uploads/2026/08/e00435_Interim-Report-24-Aug-26.pdf), [2](https://www.sunlightreit.com/wp-content/uploads/2026/10/e00435_Operational-Statistics-30-Sep-26-14-Oct-26.pdf), [3](https://www.sunlightreit.com/wp-content/uploads/2026/12/e0435_Ann_payment-of-mgr-fee_20261210.pdf) |
+
+# Rule version 8 (30 December 2026)
+
+Hans approved the version 8 list and said that Dixon approves too: questions 56 and 59, proposals 95 to 111, 16 wording corrections, and new items 112 to 118. C1 of the reference lists them. Two AI reviews, one as a lender and one as an investor, found 11 unclear spots, which were corrected before the freeze. **Frozen as version 8 (SHA-256 `dbf8c8d6454101f1...`).** After the freeze, only status and result sections change, not rules.
+
+## Rerun of earlier cases under version 8
+
+**This rerun doesn't prove the rules,** because these cases were used to write them. Only cases that a change can reach were rerun. It uses the figures already in this log, and share prices and dividends from Yahoo Finance.
+
+### Decisions that changed
+
+| Entity | Version 7 | Version 8 | Main reason |
+|---|---|---|---|
+| **Public Bank (Hong Kong)** | No lend | **Lend with conditions** | Fix 95. One loss counts once |
+| **China CITIC Bank International** | Lend with conditions | **Lend** | Fix 99. The fine is closed. K4 and K6 are Warnings in two families |
+| **CK Hutchison bond** | Hold | **Buy** | Fix 99. A merger review is Medium |
+| **VSTECS** | No lend for now | **No lend for now** | Same decision, new reason. Questions 4 and 6 are open (fix 97) |
+| **Boqii** | Invest with conditions | **Don't invest** | Operating loss, so interest cover and return on capital are High, beside S8. High in three families |
+
+### Same decision, checked again
+
+| Entity | What changed |
+|---|---|
+| **Cre8** | Lend with conditions, now with a condition on the tax it owes |
+| **Uptrend, Hang Feng, ChowChow Cloud, Acco** | Lend with conditions. The conditions now name the income that may not last |
+| **K. Wah, Pacific Basin, Sun Hung Kai, Johnson Electric, MTR bond** | Debt due, leases and pre-sale cash follow one definition. No level moves enough to change a decision |
+| **New World** | No lend. L16 is 0.40x and L17 0.74x. L16 would need HK$3.3bn more EBITDA to reach 1.00x, and L17 fails anyway |
+| **Kerry Properties** | Lend with conditions. Interest on drawn lines lowers T3 from 3.10x, but the margin is wide. An estimate, not a full rerun |
+| **Melco bond** | Sell. Its waiver ended less than 12 months before the sale |
+| **Instacart** | Invest with conditions. It now has a beta, but no peers were fixed in advance |
+| **Yatsen, Allbirds** | Don't invest. High in two or more families, whatever the beta |
+| **Oddity, Futu, Duolingo, Smart Share, GigaCloud** | Invest with conditions. A beta is now available, but not a second method |
+| **Starwood, Sunlight** | No change |
+
+### Target prices for shares tested earlier
+
+| Share and date | Price | Target | Decision | Price about one year later |
+|---|---|---|---|---|
+| **Bank of Communications**, 31 March 2025 | HK$6.96 | **HK$7.09**, from the lower peer value | Buy | HK$7.04 |
+| **Crystal International**, 28 March 2024 | HK$3.20 | **HK$4.31**, from the lower DCF value | Hold, documents missing | HK$6.18 |
+| **Budweiser APAC**, 28 March 2024 | HK$11.52 | Range HK$11.94 to HK$13.45 | Hold | HK$9.49 |
+| **BOC Hong Kong**, 31 March 2025 | HK$31.40 | Range HK$29.96 to HK$36.94 | Hold | HK$42.80 |
+| **Pop Mart**, 28 March 2024 | HK$28.75 | **HK$29.66**, from the DCF | Hold | HK$153.20 |
+| **ASMPT**, 28 March 2024 | HK$98.40 | **HK$76.21** from the DCF if its lower peer value decides, otherwise a range | Sell | HK$56.85 |
+| **Man Wah**, 31 July 2023 | HK$6.72 | Range HK$3.85 to HK$7.97 | Sell | HK$4.42 |
+| **Tencent, Li Ning, Techtronic, Vitasoy, Fairwood, Stella, Samsonite, Lenovo** | n/a | **No target price:** only one method | As before | n/a |
+| **SITC**, 31 March 2025 | HK$21.15 | Range. The top end rests on a DCF of HK$132, which isn't believable | Hold | HK$34.08 |
+
+**What this shows:** the target follows the decision, but it isn't an accurate forecast. Of the four shares with a single target, two ended close to it or moved the same way, and Pop Mart missed by a very wide margin. **Not looked up:** the latest 12 months of fund 2828.
+
+# Round 6
+
+## Fixed before looking at figures (30 December 2026, rule version 8)
+
+**How they were chosen.** None was tested before, although Agricultural Bank was once a peer. Names were kept only if their own reports, or an official register, open without being blocked. Some weak names were added on purpose: Wynn Macau in 2022, Metro Bank in 2023, Rivian and Rakuten. The three SMEs are the next most recent first-time US listings of companies based in Hong Kong. Grande Group was skipped, because it is a licensed financial firm.
+
+| Goal | Entity | Test date | Invented request |
+|---|---|---|---|
+| **Corporate borrower** | Henderson Land (0012) | 30 April 2025 | HK$1,000m, 5 years, 5%, general use |
+| **Corporate borrower** | KLN Logistics, formerly Kerry Logistics (0636) | 30 April 2025 | Same |
+| **Corporate borrower** | Wynn Macau (1128) | 29 April 2022 | HK$500m, 5 years, 8%, general use |
+| **SME borrower** | Pitanium | Final prospectus, 2025. Treated as still unlisted | HK$3m, 5 years, 6%, monthly, general use |
+| **SME borrower** | OFA Group | Final prospectus, 2025. Same | Same |
+| **SME borrower** | Phoenix Asia Holdings | Final prospectus, 2025. Same | Same |
+| **Bank borrower** | CMB Wing Lung Bank | 30 April 2025 | n/a |
+| **Bank borrower** | Metro Bank (UK) | 30 September 2023 | n/a |
+| **Insurer borrower** | Beazley (UK) | 31 March 2026 | n/a |
+| **Shares** | China Mobile (0941) | 30 April 2025 | n/a |
+| **Shares** | Geely Automobile (0175) | 30 April 2025 | n/a |
+| **Shares** | Anta Sports (2020) | 30 April 2025 | n/a |
+| **Shares** | Galaxy Entertainment (0027) | 30 April 2025 | n/a |
+| **Shares** | Hutchison Telecommunications Hong Kong (0215) | 30 April 2025 | n/a |
+| **Shares** | Luk Fook (0590) | 31 July 2025 | n/a |
+| **Shares, bank** | Agricultural Bank of China (1288) | 30 April 2025 | n/a |
+| **Shares, insurer** | AXA (France) | 31 March 2026 | n/a |
+| **Start-up** | Klaviyo, US$30 offer price | September 2023 | n/a |
+| **Start-up** | Rivian, US$78 offer price | November 2021 | n/a |
+| **Start-up** | Figma, US$33 offer price | July 2025 | n/a |
+| **Bond** | Alibaba 4.875% US dollar bond due 2030, sold in November 2024 | Issue date | Professional investor, held to maturity |
+| **Bond** | Rakuten 11.25% US dollar bond due 2027, sold in early 2024 | Issue date | Same |
+| **ETF** | Hang Seng TECH Index ETF (3032) | Latest factsheet | n/a |
+| **Active fund** | Value Partners High-Dividend Stocks Fund | Latest factsheet | n/a |
+| **Cash** | Airstar Bank, 3 months | December 2026 | HK$1,000,000, full protection not needed |
+| **Cash** | Ant Bank (Hong Kong), 3 months | December 2026 | Same |
+| **Gold** | HSBC Gold Token | December 2026 | HK$100,000 of a HK$2,000,000 portfolio, 5% target |
+| **Gold** | King Fook gold, 1 tael | December 2026 | Same |
+| **Private fund, never closes** | Cliffwater Corporate Lending Fund | Latest report | Professional investor |
+| **REIT** | Champion REIT (2778) | 30 December 2026 | Same |
+
+**Peers, fixed now**
+
+| Company | Peers |
+|---|---|
+| **China Mobile** | China Telecom (0728), China Unicom (0762), HKT, Singtel, KDDI, Verizon |
+| **Geely** | BYD, Great Wall Motor, GAC, SAIC, Toyota, Hyundai Motor |
+| **Anta** | Li Ning, Xtep, Nike, adidas, Puma, Asics |
+| **Galaxy** | Sands China, Wynn Macau, MGM China, SJM, Las Vegas Sands, Wynn Resorts |
+| **Hutchison Telecom** | SmarTone, HKT, HKBN, Far EasTone, Taiwan Mobile, Spark New Zealand |
+| **Luk Fook** | Chow Tai Fook, Chow Sang Sang, Lao Feng Xiang, Signet, Pandora, Titan |
+| **Agricultural Bank** | ICBC, China Construction Bank, Bank of China, Bank of Communications, China Merchants Bank, Postal Savings Bank, all Hong Kong shares |
+| **AXA** | Allianz, Zurich, Generali, Ageas, Aviva |
+| **Klaviyo** | HubSpot, Braze, Twilio, Shopify, Sprinklr |
+| **Rivian** | Tesla, Lucid, NIO, XPeng, Li Auto |
+| **Figma** | Adobe, Atlassian, HubSpot, Datadog, Snowflake, Autodesk |
+
+**Rules for this round**
+- It is judged by the pass standard in C5: every full test has its crucial figures, at least 25 of 30 are full tests, no wrong decision is caused by a rule, and two separate checks agree on at least 27 of 30.
+- A company is replaced only if its documents can't be opened at all.
+- Problems are logged. No rule changes until the round ends.
+- HKEX sites and mirror copies aren't opened.
+
+**Limits known in advance:** the later history of Metro Bank, Wynn Macau, Klaviyo, Rivian, Figma and Rakuten is partly known. CMB Wing Lung Bank's 2024 profit appeared in a search result before this list was written. Nothing has been pushed to GitHub, so this plan isn't published. Its fingerprint and time are below.
+
+**Plan fixed:** 30 December 2026, 18:50, Hong Kong time. SHA-256 of the plan text: `bde708f2ad0d9dd0ee8dcde60d324f7858c89cf35e92d72cdbe9e69e73032e89`.
+
+## Round 6 results (rule version 8, no rule changed)
+
+**Round 6 did not pass.** The count of passed rounds stays at zero.
+
+| Pass standard (C5) | Result | Met? |
+|---|---|---|
+| At least 25 of 30 are full tests | **21.** Not full: Henderson Land, the three SMEs, Klaviyo, Figma, the Rakuten bond, fund 3032 and Ant Bank | **No** |
+| Every full test has its crucial figures, or ends in Hold or "for now" | Yes, for the 21 full tests | Yes |
+| No wrong decision caused by a rule | **Galaxy is a Sell because of a rule,** and the shares then rose about 22% | **No** |
+| Two separate checks agree in at least 27 of 30 | **22 of 30 at most.** They differ on China Mobile, AXA, Metro Bank, Pitanium, Phoenix Asia, Klaviyo, Figma and Cliffwater. For some funds, deposits and gold, the first check gave only an expected result | **No** |
+
+**How it was done.** One AI did both checks. The first check took the figures from the documents and reached a decision. The second read the rules again line by line, and recalculated the eight share values with separately written code. All eight values matched. The second check didn't reread every figure in the documents. The tables show the result after the second check.
+
+### Lending
+
+| Entity | Main numbers | Decision | What happened next | Looks right? |
+|---|---|---|---|---|
+| **Henderson Land** | L16 1.03x (Downside 0.63x). L17 0.63x without bank lines. The company says it has "abundant" committed lines but gives no figure. L3 about 15x: High | **No lend for now.** Ask for the undrawn committed amount | Not checked | Not a full test |
+| **KLN Logistics** | L16 5.1x (Downside 3.2x). L17 1.8x without lines. L8 31%. T3 about 1.8x. L19 about 3%: sales to the S.F. group of HK$1,858m | **Lend** | Not checked | Can't be judged |
+| **Wynn Macau** | L16 -0.18x. L17 4.75x. L3 and L8: High. T3 passes for 1 and 2 years (at least 3.15x, using cash held) and fails from 3 years (0.75x, or 0.98x with the bank line). Gaming licence due to end on 26 June 2022 | **Lend with conditions:** 2 years at most, and a signed new or extended licence first | It got a new licence and is still operating (from memory, not checked) | Yes |
+| **Pitanium** | L16 12.1x on the tax charge, but 0.37x on tax paid, because about HK$11.7m of older tax was settled in the year (our estimate). L17 4.2x, or 1.2x if the bank calls its loans. T3 passes only with cash held. **Audit opinion not read** | **No lend for now.** With a clean audit opinion: Lend with conditions | Too recent | Not a full test |
+| **OFA Group** | Loss of US$0.7m on sales of US$0.2m. L16 and L17 both below 1.00x, so it fails whatever the auditor says. Audit opinion not read | **No lend** | Too recent | Not a full test |
+| **Phoenix Asia** | L17 10.7x. T3 11.7x. No bank loans found. Largest customer about 38%: Warning. Chairman holds 80.5%. **Audit opinion not read** | **No lend for now.** With a clean audit opinion: Lend with conditions, for the owner's guarantee | Too recent | Not a full test |
+
+### Banks and insurers (lender goal)
+
+| Entity | Main numbers | Decision | What happened next | Looks right? |
+|---|---|---|---|---|
+| **CMB Wing Lung Bank** | CET1 14.6% against 7.5%. LCR 141%. NSFR 139%. Impaired exposures HK$3,749m, about 1.5% of its loans and bank placements. Hidden bond losses about 0% of CET1. ROE about 4%: Warning | **Lend** | Not checked | Can't be judged |
+| **Metro Bank** | CET1 10.4% against 8.2%. Loss for 2022: K7 High. Three more families at Warning: bad loans 2.86%, hidden bond losses about 40% of CET1, cost-to-income about 90%. Three Warnings make a second High | **No lend** | A rescue nine days later. Some bondholders took a loss | Yes |
+| **Beazley** | Solvency 281%. Combined ratio 81%. ROE 19%. Auditor reports a going concern uncertainty, only because Zurich's takeover offer could change its plans: High | **Lend with conditions:** Zurich confirms its support | The takeover closed in October 2026 and ratings rose | Too strict |
+
+### Shares
+
+| Share | Price | Main numbers | Decision | Target | Later | Looks right? |
+|---|---|---|---|---|---|---|
+| **China Mobile** | HK$81.05 | DCF HK$149.97 (32.5% a year), P/E HK$95.18 (13.9%). The US regulator opened an investigation on 21 March 2025 into whether nine Chinese companies, including its US unit, were avoiding a ban: High | **Hold** | HK$87.28 (83.78 to 92.76) | HK$84.60 plus HK$5.24 | Too cautious. Without the investigation it is a Buy |
+| **Geely** | HK$16.36 | Average cash flow is negative, so there is no DCF and only one method | **Hold** | No target price | HK$22.90 plus HK$0.33 | Too cautious |
+| **Anta** | HK$91.95 | DCF HK$126.32. Peers HK$79.70 and HK$85.40. The methods disagree | **Hold** | HK$92.61 to 108.36 | HK$81.15 plus HK$2.55 | Yes |
+| **Galaxy** | HK$28.20 | Cash flow HK$ -6,556m, 2,943m and 6,252m in 2022 to 2024. The 3-year average gives HK$11.59 (-18.9% a year). Without 2022 it is HK$42.10 (24.7%). Peers HK$31.28 and HK$28.60 | **Sell** | HK$22.37 to 30.41 | HK$33.16 plus HK$1.20 | **No. Caused by a rule** |
+| **Hutchison Telecom** | HK$1.01 | DCF HK$1.74 after licence fees owed. P/E and EV/EBITDA point in opposite directions. Dividends above profit: High | **Hold** | Range only, unreliable | HK$1.16 plus HK$0.075 | Too cautious |
+| **Luk Fook** | HK$20.55 | DCF HK$28.52 (20.4%, bear 10.8%). P/E HK$30.67, EV/EBITDA HK$30.34. No High | **Buy** | HK$23.55 (21.58 to 25.42) | HK$24.64 plus HK$1.10 | Yes |
+| **Agricultural Bank** | HK$4.74 | Fair P/B HK$12.45. Peers HK$4.10. The methods disagree. K8 not found | **Hold** | HK$4.50 to 6.68 | HK$6.08 plus HK$0.269 | Too cautious |
+| **AXA** | EUR 39.24 | Fair P/B EUR 50.48 (17.4%). Peers EUR 39.24 (7.9%, just below the required 8%) | **Hold** | EUR 40.03 (39.27 to 43.60) | EUR 49.07 plus EUR 2.32 | Too cautious, and two readings |
+
+"Later" is about one year after the test date, or the latest price for AXA.
+
+### Start-ups
+
+| Entity | Main numbers | Decision | What happened next | Looks right? |
+|---|---|---|---|---|
+| **Klaviyo**, US$30 | Sales +51%, makes cash, 119% net retention. Operating loss of US$55m in 2022: High in Interest cover and in Use of capital, although it has no loans. Section on legal cases not read | **Don't invest** | About US$33.50 a year later, +12% | Too strict. Not a full test |
+| **Rivian**, US$78 | Almost no sales. Operating loss of US$1.0bn in 2020, with US$1.25bn of new secured notes: High in several families. No valuation possible | **Don't invest** | About US$33, -58% | Yes |
+| **Figma**, US$33 | Sales +46%. Operating loss of US$877m in 2024, mostly one-time share pay: High in two families. The peer sales multiple gives about US$20 | **Don't invest** | US$24.32, -26% | Yes, but not a full test: the prospectus was too large to open |
+
+### Bonds, funds, cash, gold and alternatives
+
+| Entity | Main numbers | Decision | What happened next |
+|---|---|---|---|
+| **Alibaba 4.875% 2030** | Spread about 0.66 points. B1 about 21x at an A rating | **Buy** | Not checked |
+| **Rakuten 11.25% 2027** | Spread about 8.2 points: below the 10-point distress line. B1 7.1x at BB. L16 is below 1.00x. L17 not found, because cash of the bank and of the rest of the group isn't shown apart | **Hold**, information missing | Not a full test. Its outlook was later raised |
+| **Hang Seng TECH ETF (3032)** | F1 -0.36 points over one year (-1.02 in 2025, below the High line of twice the charge). Charge 0.66%. Size above HK$4bn. **F4 not settled:** sources disagree on what similar funds charge (0.25% to 1.49%). F2 not checked | **Hold,** information missing | Not a full test |
+| **Value Partners High-Dividend** | Five years +27.1% against +42.4% for the index (+86.1% for the high-dividend index): F6 High. Largest holding 9.7%. Charge 1.47%, below two similar funds (1.55% and 1.85%). With its 2025 performance fee, the cost was 5.17% | **Hold:** compare with a cheaper index fund | Too recent |
+| **Airstar Bank, now EleBank**, HK$1m | 2.90% for 3 months, close to similar offers. HK$200,000 above the protection limit | **Deposit with conditions:** split between banks | Too recent |
+| **Ant Bank**, HK$1m | 3-month rate not found | **Don't deposit for now** | Not a full test |
+| **HSBC Gold Token** | Margin at most 2% in trading hours, 5% outside. Allocated gold, but no delivery. G3 1.44x | **Buy**, in trading hours only | Too recent |
+| **King Fook gold, 1 tael** | HK$36,120 against a spot value of HK$33,576. G1 +7.6%: High. 9.7% lost on selling back. G3 1.44x | **Hold:** find a cheaper product | Too recent |
+| **Cliffwater Corporate Lending** | Withdrawals limited in all four quarters of 2026, with 14% to 17% asked for: High. About 9.4% a year since launch, to February 2026. Borrowing about 22% of net assets in September 2026 (a finance blog): Warning. S&P gave about 25%. Above 30% would be a second High, and Don't invest | **Invest with conditions:** proof of the borrowing figure from the fund's own report | Too recent |
+| **Champion REIT** | Price 66% below NAV: High. Borrowing 25.4% of assets. Valuations six months old: Warning | **Invest with conditions:** a written reason for the discount, and the next independent valuation | Too recent |
+
+### Did the rules work?
+
+- **30 cases.** 5 look right, plus Figma. 1 is wrong because of a rule. 7 look too cautious. 16 can't be judged.
+- **The failing names were caught:** Metro Bank, Rivian, and Wynn Macau's loan cut to 2 years.
+- **The rules lean cautious.** Six of the eight shares were Hold and only one was Buy. Seven of the eight then rose. That is one rising market, so it isn't proof that the levels are too strict.
+- **Missing documents cost nine full tests.** That is a problem of access, not of the rules, but the agent will meet it too.
+- **The three-Warnings rule worked.** It turned Metro Bank from "Lend with conditions" into "No lend". The first check missed it.
+
+### Proposed rule changes, not applied
+
+| # | Problem | Text to add or replace | Effect |
+|---|---|---|---|
+| **119**, must fix. **Reworded** | **A year in which the authorities closed the business distorts the 3-year average.** Seen in: Galaxy | Add to A4.7, "Unusual" cash flow: "If an official source shows that the authorities closed or limited the main business in one of the three years, that the limit has ended, and that sales in that year were less than half of the latest year's, also work out the average without that year. Show both. If the two give different decisions, the decision is Hold. If they give the same one, it stands." The half is a new number of our own | Galaxy: Hold. No other logged case changes |
+| **120**, must fix. **Reworded** | **A value almost equal to the price counts as a second method in favour.** Seen in: AXA | Add to A4.7: "A method says the share is worth more only if its value is above the price after trading costs (value x 0.99783)." | AXA: the methods disagree, so Hold, one reading. No other logged case changes |
+| **121**, **withdrawn** | **An investigation into a small unit blocks a Buy.** Seen in: China Mobile only | None. A 1% limit would be a new number resting on one company | Known limit |
+| **122**, **withdrawn** | **A going concern note caused only by a takeover offer.** Seen in: Beazley only | None until a second case is found | Known limit |
+| **123**, can wait | **No risk-free rate for euro and pound shares.** Seen in: AXA | Add to A4.5: "For other currencies, use the 10-year government yield of that currency. For the euro, use Germany's." | None. AXA was tested this way |
+
+### Are the fixes one-sided? Checked against other companies
+
+Hans asked for this before any rule changes. No rule has changed.
+
+**119, on 18 companies in travel, gambling, hotels, restaurants and shops.** Test date 30 April 2025, Yahoo Finance figures, one flat 9% rate. This is a rough screen, not full tests. The 3-year average is used for only five of them:
+
+| Company | 2022 sales / 2024 sales | Return with 2022 | Without 2022 | Next year |
+|---|---|---|---|---|
+| **Galaxy** | 26% | -14% | 28% | +22% |
+| **SJM** | 23% | No DCF, average negative | 41% | -5% |
+| **Melco** | 29% | No DCF, average negative | -42% | +12% |
+| **Hongkong and Shanghai Hotels** | 41% | No DCF | No DCF | +10% |
+| **Miramar** | 48% | 42% | 46% | +26% |
+
+- The first wording always capped the result at Hold. That would have blocked Miramar, where both averages agree, so the cap now applies only when they differ.
+- Without the "less than half" test, the fix could also reach ordinary weak years. Li Ning and Vitasoy were correctly rated Sell, and neither is touched by the new wording: Li Ning uses its latest year, and Vitasoy's sales didn't halve (from general knowledge, not rechecked).
+
+**120, on eight logged shares.** The first wording, "the lower of the two values decides", was wrong:
+- It would have turned **Pop Mart** from Hold into Sell (-0.2% a year on its peer value). The share then rose 433%.
+- **Correction:** an earlier version of this log said that Bank of Communications would probably become Hold. It wouldn't. Its lower value still gives 10.6% a year, or 8.6% after its new shares, against 8% required.
+- The new wording changes only values up to 0.22% above the price.
+
+**121 and 122** each rest on one company, so they are withdrawn. **123** changes no decision and applies to every share in those currencies.
+
+### Known limits, no fix proposed
+
+- **An investigation into a small unit** counts as High for the whole company (China Mobile).
+- **A going concern note caused only by a takeover offer** counts as High (Beazley).
+- **Operating losses count twice for a company with no loans** (Klaviyo, Figma). Interest cover and Use of capital both turn High. A fix would also loosen Allbirds, which later lost 80%, so it needs more tests first.
+- **Settling old tax bills lowers L16 for one year** (Pitanium). The decision stays reasonable.
+- **Bank lines without a figure** (Henderson Land) end in "No lend for now", even for a large company. That is what the rules intend.
+- **A P/E above 100x** makes the peer range useless (Hutchison Telecom).
+
+### Limits of this round
+
+- **One AI chose the cases, tested them and checked them.** It is the same AI that wrote version 8. No person has checked the figures.
+- **Documents dated after the test date:** OFA Group's figures come from a filing of September 2025, later than its first listing.
+- **Not taken from the main document:** Figma (articles and Yahoo Finance), Cliffwater (news and rating notes), Alibaba's ratings (search extracts), and parts of Pitanium, Phoenix Asia and Klaviyo (automatic summaries of the prospectus). **The auditors' reports of the three SMEs weren't read:** the page reader cuts off before the end of these long filings. A person can open them in a browser.
+- **Unverified:** the Chinese and German 10-year yields, and AXA's 2023 ROE.
+- **News checks were thin.** Only some names had their own news search, and few were searched in Chinese. Later events weren't searched for the cases marked "Not checked".
+- **Not fully blind.** The later history of Metro Bank, Wynn Macau, Klaviyo, Rivian, Figma and Rakuten was partly known.
+
+### Sources
+
+- **Company reports:** Henderson Land, KLN Logistics, Wynn Macau, CMB Wing Lung Bank, Metro Bank, Beazley, China Mobile, Geely, Anta, Galaxy, Hutchison Telecom, Luk Fook, Agricultural Bank, AXA, Rakuten (third quarter of 2023) and Champion REIT (interim report 2026), from their own websites.
+- **Prospectuses and filings:** [Pitanium](https://www.sec.gov/Archives/edgar/data/2046573/000164117225012990/form424b4.htm), [OFA Group](https://www.sec.gov/Archives/edgar/data/2036307/000149315225015721/formf-1a.htm), [Phoenix Asia](https://www.sec.gov/Archives/edgar/data/2035709/000164117225006129/form424b3.htm), [Klaviyo](https://www.sec.gov/Archives/edgar/data/1835830/000162828023032570/klaviyoincfinalprospectus.htm), [Rivian](https://www.sec.gov/Archives/edgar/data/1874178/000119312521328239/d157488d424b4.htm).
+- **Figma:** [Tomasz Tunguz](https://tomtunguz.com/figma-s1-analysis/), [CJ Gustafson](https://cjgustafson.substack.com/p/figma-ipo-s1-breakdown), [Sacra](https://sacra.com/c/figma/).
+- **Bonds:** [Alibaba](https://www.businesswire.com/news/home/20241119897976/en), [Rakuten](https://global.rakuten.com/corp/news/press/2024/0131_02.html).
+- **Funds, cash and gold:** [3032 key facts](https://www.hangsenginvestment.com/cms/ivp/hsvm/document/3032_kfs_listed_e.pdf), [Value Partners factsheet, November 2026](https://www.valuepartners-group.com/ftp/files/reports/vphy/001_fact_sheet/eng/vphy_fact_sheet_2026-11-01_en.pdf), [EleBank rates](https://www.elebank.com/en-hk/hkprime.html), HSBC Gold Token brochure, King Fook price page. US inflation comes from the Bureau of Labor Statistics.
+- **Cliffwater:** [withdrawal limits](https://stockanalysis.com/news/cliffwater-caps-fund-withdrawals-q4-2026/), [borrowing, S&P](https://www.spglobal.com/ratings/en/regulatory/article/-/view/sourceId/101658392), [return to February 2026](https://missionwealth.com/wp-content/uploads/2026/03/CCLFX-Fact-Page-Feb-2026.pdf).
+- **News:** [US regulator and China Mobile](https://www.skadden.com/insights/publications/2025/04/fcc-council-on-national-security-launches-investigation), [Metro Bank](https://www.skadden.com/insights/publications/2023/10/the-implications-of-metro-bank), [Beazley](https://www.insurancebusinessmag.com/us/news/breaking-news/beazley-credit-ratings-lifted-as-zurich-integration-gets-underway-598753.aspx).
+- **Prices and peer figures:** Yahoo Finance. **Risk premiums and betas:** Damodaran.
+
+
+# Round 7
+
+## Fixed before looking at ratios (30 December 2026, rule version 9)
+
+**How they were chosen.** None was a test case before. The main documents were checked first, so that a round isn't lost to closed files. This favours companies with open reports, and that is a limit. Weak names were added on purpose: Regal Hotels, Echo, Rongzun, Co-operative Bank in 2017, Made.com and Vedanta. **Genting Singapore and Singapore Airlines** each had a year limited by the authorities in their last three, so they test change 119 in two sectors. JD Sports and the two Singapore shares test change 123.
+
+| Goal | Entity | Test date | Invented request |
+|---|---|---|---|
+| **Corporate borrower** | CK Infrastructure (1038) | 30 April 2025 | HK$1,000m, 5 years, 5%, general use |
+| **Corporate borrower** | Regal Hotels International (0078) | 30 April 2025 | Same |
+| **Corporate borrower** | Tsui Wah (1314) | 31 July 2024 | HK$50m, 5 years, 6%, monthly, general use |
+| **SME borrower** | Echo International (8218) | 29 August 2025 | HK$3m, 5 years, 6%, monthly, general use |
+| **SME borrower** | Rongzun International | 31 July 2025 | Same |
+| **SME borrower** | Kinetix Systems (IT services) | 30 April 2026 | Same |
+| **Bank borrower** | Shanghai Commercial Bank | 30 April 2025 | n/a |
+| **Bank borrower** | The Co-operative Bank (UK) | 28 April 2017 | n/a |
+| **Insurer borrower** | Hiscox (Bermuda) | 31 March 2026 | n/a |
+| **Shares** | Genting Singapore (G13) | 30 April 2024 | n/a |
+| **Shares** | Singapore Airlines (C6L) | 28 June 2024 | n/a |
+| **Shares** | JD Sports (UK) | 30 May 2025 | n/a |
+| **Shares** | CK Hutchison (0001) | 30 April 2025 | n/a |
+| **Shares** | CNOOC (0883) | 30 April 2025 | n/a |
+| **Shares** | Midea (0300) | 30 April 2026 | n/a |
+| **Shares, bank** | China Construction Bank (0939) | 30 April 2025 | n/a |
+| **Shares, insurer** | AIA (1299) | 30 April 2025 | n/a |
+| **Start-up** | Oxford Nanopore, 425p offer price | September 2021 | n/a |
+| **Start-up** | Made.com, 200p offer price | June 2021 | n/a |
+| **Start-up** | Raspberry Pi, offer price in the prospectus | June 2024 | n/a |
+| **Bond** | Meituan 4.5% US dollar bond due 2028 | Issue, September 2024 | Professional investor, held to maturity |
+| **Bond** | Vedanta Resources 10.875% US dollar bond due 2029 | Issue, September 2024 | Same |
+| **ETF** | Global X China Electric Vehicle and Battery ETF (2845) | December 2026 | n/a |
+| **Active fund** | Schroder Asian Asset Income Fund | Latest factsheet | n/a |
+| **Cash** | livi bank, 3 months | December 2026 | HK$1,000,000, full protection not needed |
+| **Cash** | Shanghai Commercial Bank, 3 months | December 2026 | Same |
+| **Gold** | Hang Seng Gold ETF (3170) | December 2026 | HK$100,000 of a HK$2,000,000 portfolio, 5% target |
+| **Gold** | CMB Wing Lung Bank gold passbook | December 2026 | Same |
+| **Private fund, never closes** | Blue Owl Credit Income | Latest report | Professional investor |
+| **REIT** | Prosperity REIT (0808) | 30 December 2026 | Same |
+
+**Peers, fixed now**
+
+| Company | Peers |
+|---|---|
+| **Genting Singapore** | Las Vegas Sands, Sands China, Galaxy, MGM China, Wynn Macau, MGM Resorts, Genting Malaysia |
+| **Singapore Airlines** | Cathay Pacific, Qantas, ANA, Japan Airlines, Lufthansa, IAG |
+| **JD Sports** | Dick's, Foot Locker, Frasers, Next, Nike, adidas |
+| **CK Hutchison** | Jardine Matheson, Swire Pacific, CITIC, Fosun, Itochu, Samsung C&T |
+| **CNOOC** | PetroChina, Sinopec, ConocoPhillips, Woodside, EOG, Inpex |
+| **Midea** | Haier Smart Home, Gree, Hisense Home Appliances, Whirlpool, Electrolux, LG Electronics |
+| **China Construction Bank** | ICBC, Agricultural Bank, Bank of China, Bank of Communications, China Merchants Bank, Postal Savings Bank, all Hong Kong shares |
+| **AIA** | Prudential, China Life, Ping An, Manulife, Sun Life, China Pacific Insurance |
+| **Oxford Nanopore** | Illumina, Pacific Biosciences, 10x Genomics, Bio-Techne, Quanterix |
+| **Made.com** | Wayfair, Westwing, home24, Zalando, ASOS |
+| **Raspberry Pi** | Nordic Semiconductor, Logitech, Garmin, Lattice, Ambarella |
+
+**Rules for this round**
+- It is judged by the pass standard in C5.
+- A separate AI agent does the second check from the same documents and rules. It isn't told the first answer. It is the same kind of AI, so it isn't independent in the way a person would be.
+- A company is replaced only if its documents can't be opened at all. No rule changes until the round ends. HKEX sites and mirror copies aren't opened.
+
+**Limits known in advance:** the later history of Made.com, Co-operative Bank, Oxford Nanopore and Raspberry Pi is partly known. Search results showed a few headline figures before this list was written: revenue for the three SMEs, the net loss for Regal, capital and liquidity for Shanghai Commercial Bank, debt for Vedanta, and gearing for Prosperity REIT. The plan isn't published.
+
+**Fingerprint (SHA-256) of this plan:** `15e3de4f5bfcb4746db12086a13c979d840721e1dbeda9caee71b2a4696e650e`, recorded 2026-12-30 19:35 HKT.
+
+**Correction, recorded 2026-12-30 19:36 HKT, before any ratios were worked out.** Echo, Rongzun and Kinetix are listed, and A3.10 says an SME isn't listed. For this test, treat them as unlisted, as round 6 did with companies about to list. Their staff numbers and sales then decide if they are SMEs or large companies. The loan stays the same.
+
+## Checks finished before round 7
+
+- **Rule 119 on a wider list:** it applies to 10 of 38 companies screened, and changes only Galaxy (Sell to Hold).
+- **Rule 120 on 18 share values:** it changes only AXA, where the two methods now disagree (Hold). **Rule 123** changes no decision.
+- **Version 9 file check:** no undefined checks, table errors or long dashes. Source [A119] is listed but not used.
+
+## Round 7 results (rule version 9, no rule changed)
+
+**Round 7 did not pass.** The count of passed rounds stays at zero. Only round 8 is left, so two passed rounds are no longer possible under C5. Testing stops here.
+
+| Pass standard (C5) | Result | Met? |
+|---|---|---|
+| At least 25 of 30 are full tests | **26 on a strict count.** Not full: Schroder (F6), CK Hutchison (no second valuation method), Co-operative Bank (K3), 2845 (F4 rests on one fund). The second check counted 29 | Yes |
+| A case with a missing crucial figure ends in Hold or "for now" | **Two didn't.** Co-operative Bank is No lend without K3. My first check gave Schroder a Buy with an estimated F6, which C5 doesn't allow | **No, read strictly** |
+| No wrong decision caused by a rule | **CK Infrastructure is a No lend because of a rule.** AIA is probably a wrong Sell because of a rule | **No** |
+| Two separate checks agree in at least 27 of 30 | **29 of 30.** Only Schroder differs | Yes |
+
+**How it was done.** The first check was finished and locked before the second was read (SHA-256 `f62b9be0abf60eda7b64533800016da89ab5052639a8931e2d31c0b0974763e7`). A separate AI agent did the second check from the same documents and rules, in a folder without the first answers. It is the same kind of AI, so shared mistakes are possible.
+
+### Decisions
+
+| Case | First check | Second check | Main reason |
+|---|---|---|---|
+| **CK Infrastructure** | No lend | No lend | L16 and L17 below 1.00x without joint venture and associate income |
+| **Regal Hotels** | No lend | No lend | L16 0.31x to 0.36x, L17 0.08x |
+| **Tsui Wah** | Lend | Lend | L16 12.1x, lowest T3 1.07x |
+| **Echo** | No lend | No lend | Negative EBITDA, L17 0.46x |
+| **Rongzun** | Lend with conditions | Lend with conditions | L16 below 1.00x, L17 above 9x, L18 High |
+| **Kinetix** | Lend with conditions | Lend with conditions | L9 74% High, L16 11.9x to 13.8x |
+| **Shanghai Commercial Bank** | Lend with conditions | Lend with conditions | K4 4.79% High, K1 25.1% |
+| **Co-operative Bank** | No lend | No lend | Capital guidance not met, £477m loss, going concern uncertainty. K2 213.5%, K3 not found |
+| **Hiscox** | Lend | Lend | N1 233%, N2 87.8%, N3 17.1% |
+| **Genting Singapore** | Hold | Hold | The December 2023 fine isn't shown to be fixed |
+| **Singapore Airlines** | Hold | Hold | The two methods disagree |
+| **JD Sports** | Buy | Buy | DCF about 138p against 84.12p, peers agree |
+| **CK Hutchison** | Hold | Hold | Only three valid peers |
+| **CNOOC** | Buy | Buy | DCF about HK$43 against HK$16.76, peers agree |
+| **China Construction Bank** | Hold | Hold | The two methods disagree |
+| **AIA** | Sell | Sell | Both methods well below HK$58.10 |
+| **Midea** | Hold | Hold | The two methods disagree |
+| **Oxford Nanopore** | Don't invest | Don't invest | Operating loss, High in two or more families |
+| **Made.com** | Don't invest | Don't invest | Operating loss, L9 99% |
+| **Raspberry Pi** | Invest with conditions | Invest with conditions | Only three valid peers |
+| **Meituan bond** | Buy | Buy | Baa2/BBB+/BBB, B1 8.7x |
+| **Vedanta bond** | Sell | Sell | Distressed exchange, January 2024 |
+| **Global X 2845** | Hold | Hold | BYD is 20.49% across two share lines |
+| **Schroder Asian Asset Income** | **Buy** | **Hold** | F6 not found. **Hold is right under C5** |
+| **livi deposit** | Deposit with conditions | Deposit with conditions | HK$200,000 above the protection limit |
+| **Shanghai Commercial deposit** | Deposit with conditions | Deposit with conditions | Same |
+| **Hang Seng Gold ETF** | Buy | Buy | G3 1.44x, 5% is on target |
+| **CMB Wing Lung gold** | Buy | Buy | Same |
+| **Blue Owl Credit Income** | Don't invest | Don't invest | Net debt 0.88x of NAV, withdrawals capped |
+| **Prosperity REIT** | Invest with conditions | Invest with conditions | 67% discount to NAV |
+
+### Did the rules work?
+
+- **CK Infrastructure (A3.2): wrong because of a rule.** EBITDA leaves out associates and joint ventures, where this company earns most of its money. It received HK$5,448m of cash dividends from them, against HK$19,241m of borrowings, and was rated A/Stable. With those dividends, L16 is about 6.5x to 7.2x and L17 about 1.13x to 1.15x: Lend, or Lend with conditions. A3.2 says to show this second figure, but not that it can change the decision.
+- **AIA (A4.9): probably wrong because of a rule.** The fair P/B method uses past accounting profit and book value, and leaves out future profit on policies already sold. The share traded at about 1.12x embedded value. On operating profit, the first method gives a return of about 6% a year: Hold.
+- **Oxford Nanopore: strict, not counted as wrong.** The second check doubted it, because an operating loss sets off two families. Earlier loss-making offers were treated the same way.
+- **The weak names were caught:** Regal, Echo, Co-operative Bank, Made.com, Vedanta and Blue Owl.
+
+### Differences in figures that changed no decision
+
+- **CK Hutchison:** the second check's DCF (HK$43) left out interest paid, which A4.7 says to add back. The first check's value is about HK$86.
+- **CK Infrastructure:** the checks found different own EBITDA (about HK$0.5bn and -HK$0.2bn), partly from how loan interest income is taken out. Not resolved. Both fail the core test.
+- **Vedanta's L17** wasn't worked out in either check. Added after comparing them: about 0.83x, from (1,959 + 4,718 - 351 - 1,840) / (3,378 + 2,019) in US$ million, without undrawn lines. It doesn't change the Sell.
+
+### Share prices afterwards
+
+Price only, to 30 December 2026. This doesn't decide if a result was right.
+
+| Share | Decision | From | To | Dividends per share |
+|---|---|---|---|---|
+| **Genting Singapore** | Hold | S$0.915 | S$0.55 | 0.12 |
+| **Singapore Airlines** | Hold | S$6.90 | S$6.81 | 1.22 |
+| **JD Sports** | Buy | 84.12p | 78.20p | 2.27p |
+| **CK Hutchison** | Hold | HK$43.80 | HK$64.85 | 4.57 |
+| **CNOOC** | Buy | HK$16.76 | HK$22.44 | 2.88 |
+| **China Construction Bank** | Hold | HK$6.38 | HK$10.67 | 0.90 |
+| **AIA** | Sell | HK$58.10 | HK$73.75 | 3.78 |
+| **Midea** | Hold | HK$89.70 | HK$105.00 | 4.95 |
+| **Oxford Nanopore** | Don't invest | 425p offer | 222.8p | 0 |
+| **Raspberry Pi** | Invest with conditions | 280p offer | 584.5p | 0 |
+
+### Known limits after seven rounds
+
+No rule was changed. Each line says what the agent should show a person until the team decides.
+
+| # | Limit | Where | What to do for now |
+|---|---|---|---|
+| **1** | **Holding companies** that earn through associates and joint ventures can get a wrong No lend, and an unstable DCF | A3.2, A4.7 | Show the figure with cash dividends beside it, and send the case to a person |
+| **2** | **Life insurers** can get a wrong Sell, because future profit on policies already sold is left out | A4.9 | Show price to embedded value and operating ROE, and send any Sell to a person |
+| **3** | **Loss-making growth companies** nearly always get Don't invest, even with no loans | A2.2, A5.4 | Say that an operating loss is the cause |
+| **4** | **An active fund whose benchmark isn't published clearly** can't be judged | A8.2, F6 | Hold |
+| **5** | **One company held through two share lines:** F3 doesn't say to add them | A8.2, F3 | Add them, and say so |
+| **6** | **Former managers under investigation:** A2.5 doesn't say if they count (CNOOC, CCB). CNOOC would become Hold | A2.5 | Show the event and both results |
+| **7** | **A finished distressed exchange** has no date after which it stops being Critical | A7.5 | Critical, with the date shown |
+| **8** | **A small regulator's fine** can hold a share at Hold | A2.5 | Look for an official statement that the fault is fixed |
+| **9** | **Private credit funds and Hong Kong REITs** may often be High on borrowing or discount, because of how these markets work. Two cases, so not proven | A10.2 | Say that it may be common for the type |
+| **10** | **Paper gold** is a claim on the bank and isn't covered by deposit protection. No level catches this | A9 | State it as a risk |
+| **11** | **Customer advances** count as liabilities in L9 (Kinetix) | A3.3 | Show L9 with and without them |
+
+The limits listed after rounds 5 and 6 still apply.
+
+### Limits of this round
+
+- **The same kind of AI wrote the rules and did both checks.** 29 of 30 shows that the rules give a repeatable answer, not that the answers are right. No person has checked the figures.
+- **Easy documents.** Companies were chosen partly because their reports are open, which favours large ones.
+- **Not fully blind.** The later history of some names was partly known, and a script printed later prices before the first check was final.
+- **The second check was started twice.** The first run was stopped early and isn't used.
+- **Estimates:** the Singapore 10-year yields, part of Raspberry Pi's cash flow, and October 2025 US inflation, which wasn't published.
+- **Thin news checks** for funds, deposits and gold. Some news items come from search extracts only.
+- **Details added while writing version 9** that weren't in the approved wording: an audited report counts as proof, only one closed year is left out, and a negative average means Hold. Rule 119 wasn't triggered in this round, so it has no fresh test.
+
+### Sources
+
+- **Company documents:** [CK Infrastructure](https://www.cki.com.hk/english/PDF_file/annualReport/2024/cki_ar24_full.pdf), [Regal](https://www.regal.com.hk/regal/annual/2024/E_78_24AR.pdf), [Tsui Wah](https://www.tsuiwah.com/images/report/eng_report/annual/2024_annual.pdf), [Echo](http://www.echogroup.com.hk/pdf/20250822224933E.pdf), [Rongzun](https://api.aconnect.com.hk/Attachment/Web/0acc9b76-c0f2-4e5b-8139-69ef404951be), [Kinetix](https://www.kinetix.com.hk/ir_files/2026/0421/2026042100269.pdf), [Shanghai Commercial Bank](https://vpr.hkma.gov.hk/statics/assets/doc/100074/ar_24/ar_24_eng.pdf), [Co-operative Bank](https://www.co-operativebank.co.uk/pdfs/bank/investorrelations/annualreports/2016-Annual-Report.pdf), [Hiscox](https://cdn.bma.bm/documents/2026-07-16-21-20-40-Hiscox-Ltd-2025-Financial-Statement-Group.pdf), [Genting Singapore](https://gentingsingapore.listedcompany.com/newsroom/20240327_061002_G13_82KNL3FSP6IJY2HS.1.pdf), [Singapore Airlines](https://www.singaporeair.com/content/dam/sia/web-assets/pdfs/about-us/information-for-investors/financial-results/AuditedFS-fy2324.pdf), [JD Sports](https://www.jdplc.com/wp-content/uploads/2026/07/24467_JD_Sports_AR25_Web.pdf), [CK Hutchison](https://www.ckh.com.hk/upload/attachments/en/pr/e_CKHH_AR_2024_full_20250320.pdf), [CNOOC](https://www.cnoocltd.com/english/investorrelations/reports/annualreport/202504/P020250408585333246566.pdf), [China Construction Bank](https://en.ccb.com/eng/attachDir/2025/04/2025042816375133571.pdf), and the annual reports of AIA (2024) and Midea (2025) from their own websites.
+- **Offers and bonds:** [Oxford Nanopore](https://nanoporetech.com/api/assets/f/196663/x/6a2805c20b/prospectus.pdf), [Made.com](https://lexismarkettracker.lexisnexis.com/documents/0035/35688/169381/MT_Made.com%20Group_prospectus_16%20June%202021.pdf), [Raspberry Pi](https://data.fca.org.uk/artefacts/NSM/Portal/NI-000098822/NI-000098822.pdf), [Meituan](https://media-meituan.todayir.com/20241003121601732511393121_en.pdf), [Vedanta report](https://vedantaresources.com/uploads/investor-overview/financial-results/Vedanta_Resource_Integrated_Annual_Report_Final_Website_Version.pdf), [Vedanta prospectus](https://links.sgx.com/1.0.0/prospectus-circulars/53248).
+- **Funds, cash, gold and alternatives:** [2845](https://www.globalxetfs.com.hk/funds/china-electric-vehicle-etf/), [Schroder](https://api.schroders.com/document-store/HKUT-Asian-Asset-Income-Fund-PKFSAPAC-HKEN.pdf), [livi](https://www.livibank.com/pdf/Annual-Report-English.pdf), [deposit rates](https://www.stashaway.hk/r/best-hkd-time-deposit-interest-rates-and-offers), [Hang Seng Gold ETF](https://fsm.global/sg/fsm/admin/etf/factsheet/factsheet_HKEX_3170.pdf), [CMB Wing Lung gold](https://www.cmbwinglungbank.com/wlb_corporate/files/UserFiles/File/pdf/En/EnProductKeyFactsStatement.pdf), [Blue Owl](https://www.sec.gov/Archives/edgar/data/0001812554/000119312526411315/d136475dex991.htm), [Prosperity REIT](https://prosperityreit.com/storage/media/5317/e-Interim-Results-Announcement-2026.pdf).
+- **News:** [Genting's fine](https://www.ggrasia.com/gra-cancels-an-rws-employee-licence-fines-op-us1-7mln/), [Vedanta's selective default](https://www.bloomberg.com/news/articles/2024-01-12/vedanta-cut-to-selective-default-by-s-p-after-debt-extension), [Co-operative Bank sale](https://www.rte.ie/news/business/2017/0213/852204-co-operative-bank-for-sale/), [Panama and CK Hutchison](https://www.yahoo.com/news/panamas-attorney-general-opens-investigation-194621018.html), [CNOOC's former manager](https://m.jiemian.com/article/10922440.html).
+- **Prices and peer figures:** Yahoo Finance. **Risk premiums and betas:** Damodaran. **UK yield:** Bank of England, 4.59% on 30 May 2025. **US inflation:** [Bureau of Labor Statistics](https://www.bls.gov/news.release/cpi.t01.htm).

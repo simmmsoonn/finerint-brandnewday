@@ -1,6 +1,6 @@
 # Finance review pack
 
-**30 December 2026 · Rule version 7, after round 5 · For the two finance reviewers**
+**30 December 2026 · Rule version 9, after round 7 · For the two finance reviewers**
 
 This prepares the sign-off in sections C2 and C3 of the [finance reference](due_diligence_agent_finance_reference_1.md). An AI assistant wrote it. **It isn't a review by a qualified person, and nothing here is signed.** The numbers behind it are in the [test log](test_log.md).
 
@@ -10,15 +10,47 @@ This prepares the sign-off in sections C2 and C3 of the [finance reference](due_
 
 | What is missing | Where it stands | Who |
 |---|---|---|
-| **Two clean test rounds in a row** | Zero after five rounds | Tests, after the 17 decisions below |
+| **Two passed test rounds under the standard in C5** | Zero after seven rounds. Two are no longer possible under C5 | The team, see section 0 |
 | **Two qualified reviewers' signatures** | An AI review is recorded in C2. No person has signed | Reviewer 1: a qualified person is still needed. Reviewer 2: Dixon |
 | **The Listing Rules check** | Not started | A person, by hand. HKEX's terms don't allow automated access |
 
 **Reviewer 1:** Dixon asked the AI assistant to do the first review. Its decisions are in C2 and are marked as an AI review. They don't replace a qualified person, such as a finance lecturer or a bank credit analyst.
 
-**Order of work:** decide the 17 changes, write version 8, rerun the earlier cases, then run rounds 6 and 7. Sign only if both are clean. If one isn't, the count starts again. Signing first means signing rules that will change.
+**Order of work:** decide on the two main limits in section 0, then have qualified people review the rules. Signing first means signing rules that may change.
 
-## 1. Seventeen decisions from round 5
+## 0. Update after round 7
+
+**Read this first.** Round 7 tested version 9 on 30 new cases and **did not pass**. Testing has stopped.
+
+| Pass standard | Result | Met? |
+|---|---|---|
+| At least 25 full tests | 26, on a strict count | Yes |
+| A missing crucial figure ends in Hold or "for now" | Two cases didn't | **No, read strictly** |
+| No wrong decision caused by a rule | CK Infrastructure is wrong, AIA is probably wrong | **No** |
+| Two checks agree on at least 27 | 29 | Yes |
+
+**Two limits need a decision.** All 11 are in the [test log](test_log.md), under "Known limits after seven rounds".
+
+| Limit | What happens | Your decision |
+|---|---|---|
+| **Holding companies** (A3.2) | Income from associates and joint ventures is left out, so a strong borrower can get No lend | |
+| **Life insurers** (A4.9) | Future profit on policies already sold is left out, so a fairly priced share can get Sell | |
+
+Both rest on one company each so far. Any fix must first be tested on other companies, healthy and troubled.
+
+## 0b. Update after round 6 (done, in version 9)
+
+This section is kept only as a record. Hans approved 119, 120 and 123, and told us that Dixon approves too. Version 8 contains the 17 decisions in section 1, so that section is kept only as a record. Hans approved version 8, and told us that Dixon approves too. Round 6 then tested 30 new cases and **did not pass**: a rule gave a wrong Sell on Galaxy Entertainment, only 21 of 30 cases were full tests instead of 25, and two AI checks agreed on 22 of 30 at most instead of 27. The exact wording of each proposal is in the [test log](test_log.md), under "Round 6 results".
+
+| # | Decision | Recommendation | Effect | Your decision |
+|---|---|---|---|---|
+| **119** | When the authorities closed the business in one of the three years, and sales were less than half of the latest year's, show the average with and without that year. If the decisions differ: Hold | **Approve.** The half is our own number | Galaxy: Sell becomes Hold. No other logged case changes | |
+| **120** | A method counts in favour only if its value is above the price after trading costs | **Approve** | AXA: Hold, one reading. No other logged case changes | |
+| **121** | An investigation into a small unit | **Withdrawn.** It rests on one company | Known limit | n/a |
+| **122** | A going concern note caused only by a takeover offer | **Withdrawn.** It rests on one company | Known limit | n/a |
+| **123** | Risk-free rates for euro and pound shares | **Approve** | None | |
+
+## 1. Seventeen decisions from round 5 (done, in version 8)
 
 Approve or reject them together, because **every rule change means that testing starts again.** The exact wording is in the [test log](test_log.md), under "Proposed rule changes, not applied". Numbers 95 to 102 matter most: without them, the same case can get two answers, or a wrong one. In the table, "None" means that no round 5 decision changes and no earlier change is known. For 104, 108, 109 and 110, some earlier cases weren't recalculated.
 
@@ -119,7 +151,7 @@ Dixon approved the five fixes. These details were chosen while writing them, and
 
 ## 7. Sign-off
 
-Sign only after two clean rounds in a row under the same version.
+Sign only after two passed rounds under the standard in C5.
 
 | | Reviewer 1 | Reviewer 2 |
 |---|---|---|
