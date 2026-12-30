@@ -156,7 +156,7 @@ The technical specification changed too: the verdict names (`no_lend_for_now`, `
 
 `tests/test_v6_rules.py` checks these rules against the real cases in the team's [test log](../test_log.md). The inputs for WellChange and Masonglory come from their SEC filings.
 
-**Version 7 isn't built.** The finance reference in this repository is already version 7, with 27 changes (68 to 94). This code still follows version 6. Dixon's list of the code changes is on the branch `docs/version-7`. Two of the changes are prepared for:
+**Version 7 isn't built.** The finance reference in this repository is already version 7, with 27 changes (68 to 94). This code still follows version 6. The [list of code changes for version 9](../RULES_V9_CODE_CHANGES.md) also covers version 7. Two of the changes are prepared for:
 - **68, stress on a loss:** set `stress.losses_grow` to `true` in `settings.yaml`.
 - **69 and 72, changes to T3:** all of T3 is in `_check_cover` and the two short functions above it, in `app/rules/loans.py`.
 

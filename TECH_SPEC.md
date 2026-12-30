@@ -27,7 +27,7 @@ The PRD says **what** to build. The [finance reference](due_diligence_agent_fina
 | **Backend** | Python 3.13, FastAPI, Pydantic for formats, LangGraph for the run order |
 | **Database** | SQLite, through Python's built-in `sqlite3` |
 | **Encryption** | AES-256-GCM from the `cryptography` package, applied by our own code before saving (PRD 7.7) |
-| **Document reading** | `pdfplumber` and `pypdfium2` (PDF), `python-docx`, `openpyxl`, `python-pptx` |
+| **Document reading** | `pdfplumber` and `pypdfium2` (PDF), `python-docx`, `openpyxl`, `python-pptx`, `beautifulsoup4` with `lxml` (HTML, such as SEC EDGAR filings) |
 | **Web requests** | `httpx`, with the system's own certificates through `truststore`. Tavily for search |
 | **Models** | One OpenAI-compatible client in `agents/models.py` |
 | **Export** | `reportlab` (PDF), `python-docx` (Word) |
@@ -360,6 +360,8 @@ All four answer like Google sign-in: they set the cookie and give `name` and `em
 
 These become the files in `backend/config/checklists`. Each goal uses the shared questions plus its own. **Critical** marks the questions that decide confidence (A2.3).
 
+**A2.3 number:** confidence counts how many of the numbered questions in A2.3 are open, not how many rows. Rows that share a number count once. `COM-1` and `LEN-7` share lender question 1. `EQ-5` and `COM-4` share equity question 5. `COM-4` has no number for a start-up.
+
 ### Shared by all goals
 
 | ID | Question | Researcher | Critical |
@@ -367,7 +369,7 @@ These become the files in `backend/config/checklists`. Each goal uses the shared
 | `COM-1` | Who is the legal entity, what is the group structure, and who owns it? | Legal | Yes |
 | `COM-2` | Who are the directors and key managers, and has anyone left suddenly or been disqualified? | Legal | No |
 | `COM-3` | What does it sell, to whom, against which competitors, and how is the industry doing? | Business | No |
-| `COM-4` | Are there lawsuits, regulatory actions, winding-up petitions or other warning events (A3.6, A11)? | Legal | Yes |
+| `COM-4` | Are there lawsuits, regulatory actions, winding-up petitions or other warning events (A3.6, A11)? | Legal | Yes, except for a start-up |
 | `COM-5` | What has happened since the last accounts? Use the news check (A2.5) | Business | No |
 
 ### Lender
@@ -427,7 +429,9 @@ Agents save figures under exactly these names. **The full list, with a descripti
 | Name | Formula |
 |---|---|
 | `total_debt` | `short_term_debt` + `long_term_debt` |
+| `total_debt` with leases | `total_debt` + `lease_liabilities`. Used in L4 |
 | `net_debt` | `total_debt` + `lease_liabilities` - `cash_unrestricted` |
+| `cost_of_equity`, `wacc` | From A4.5, if they aren't supplied. The 8% floor applies to the DCF recipe and the required return, not to K6 or N3 |
 | `ebitda` (unadjusted) | `operating_profit` + `depreciation_amortisation` - `interest_income`, if it is inside operating profit |
 | `interest_expense` | Always includes `interest_capitalised` (A3.2) |
 | `free_cash_flow` | `operating_cash_flow` - `capital_spending` |
@@ -435,10 +439,13 @@ Agents save figures under exactly these names. **The full list, with a descripti
 **Special cases**
 
 - **Leases missing:** calculate without them and add a note. If they are reported, include them. Under US accounting rules, add operating leases too (A2.1). The A13.1 figures include them.
+- **Count leases once:** `lease_liabilities` holds only leases that aren't already inside reported debt. For GDS that is the 1,313.6 of operating leases.
 - **Restricted cash not separated:** use total cash and add a note.
 - **Undrawn credit lines:** calculate L5 and L17 with and without them. If the report doesn't say they are committed, ask for proof (A2.1 rule 14).
 - **`principal_due_12m` missing:** use total short-term debt and label the ratio an **estimate** (note on L1).
 - **`maintenance_capex` missing:** use depreciation, but never more than total capital spending, and label the ratio an **estimate** (A2.1 rule 13).
+- **`cash_tax` missing:** use `income_tax_expense` and label the ratio an **estimate**.
+- **`capex_next_12m` missing:** use last year's `capital_spending` and label the ratio an **estimate** (note on L17).
 - **Loans the bank can call back at any time:** use the agreed schedule for L1, L5, L17 and T3, and show L17 again with the full amount (A3.3).
 - **Prior-year figures** use the same name with an earlier period.
 - **Banks, newest date first:** K1 to K4 use the newest date, with the year-end figure in the notes. K5 and K6 use full years where they are known.
@@ -458,7 +465,7 @@ Show both. **Adjusted EBITDA sets the level** only if the company published a fu
 
 | Case | EBITDA | Interest |
 |---|---|---|
-| **Base** | Last 12 months | Last 12 months |
+| **Base** | Last 12 months. After a confirmed shutdown, zero, labelled an estimate (A3.2) | Last 12 months |
 | **Downside** | Down 20% | Plus 1 point on floating-rate debt |
 | **Severe** | Down 35%, then less the largest customer's share of gross profit | Plus 2 points on floating-rate debt |
 
@@ -471,11 +478,11 @@ Show both. **Adjusted EBITDA sets the level** only if the company published a fu
 
 Use the family table in A2.2. **Each family gives one finding,** at the level of its worst ratio.
 
-- **Warnings in three or more families count as one High.** Warnings with an asterisk don't count.
+- **Warnings in three or more families count as one High.** Warnings with an asterisk don't count, except K4 and K8.
 - **High in two or more families** gives the worst verdict for equity, start-ups, banks and insurers. It doesn't apply to loans to ordinary borrowers.
 - **An asterisk level is capped at Warning,** except the five exceptions in A2.2.
 - **Rules and governance** is one family for every High finding that comes from a rule, not a ratio. One fact counts only once.
-- **A low L1 is a Warning, not High,** if the refinancing or strong borrower exception applies.
+- **A low L1 is a Warning, not High,** if the refinancing or strong borrower exception applies. The strong borrower exception also covers L17 in the Downside case (7.6).
 
 ### 7.4 Severity of conflicts and events
 
@@ -483,14 +490,20 @@ Use the family table in A2.2. **Each family gives one finding,** at the level of
 |---|---|
 | Event listed as Critical in A3.6 or A11, confirmed by a Tier A or B source | Critical |
 | The same event reported only by Tier C sources | "Possible" critical event: `no_lend_for_now`, `hold` or `dont_invest_for_now`. Tier D reports are ignored (A2.5) |
+| CET1 ratio below 4.5%, or insurer solvency below 100% (A4.9) | Critical |
+| High event in A2.5 or A11, confirmed by a Tier A or B source | High, in its A2.2 family |
+| High event not confirmed | `no_lend_for_now`, `hold` or `dont_invest_for_now`. It doesn't count towards two High families |
+| Medium event in A2.5 or A11 | Medium. Listed as a risk, with no effect by itself |
 | Open conflict on a figure used in a ratio, or on a critical question | Medium |
 | Open conflict that would change the verdict if the other source is right | High |
 | Any other open conflict | Low |
 | Explained conflict | None. It is still listed in the report |
 
+A rating agency confirms its own rating action, although it is Tier C (A2.5).
+
 ### 7.5 Confidence
 
-Follow A2.3. A question is **answered** when its status is `verified` or `single_source`. It is **open** when its status is `conflicting`, `not_found` or `no_access`.
+Follow A2.3, and count open A2.3 numbers (section 5). A question is **answered** when its status is `verified` or `single_source`. It is **open** when its status is `conflicting`, `not_found` or `no_access`.
 
 - Any critical question that is `single_source` makes confidence Medium.
 - `verified` needs two independent sources, or one Tier A source with nothing against it. A conflict with a weaker source counts against it, even if it is explained.
@@ -505,18 +518,20 @@ Follow A2.3. A question is **answered** when its status is `verified` or `single
 5. Code reads table A2.4 from the top and sets the **best verdict allowed**.
 6. If the proposed verdict is more positive, the agent gets one retry with the reason. If it fails again, that run is left out. If no run is left, the best verdict allowed becomes the verdict, and `decided_by` is `rules`.
 
-**"The downside case fails"** means L16 or L17 below 1.00x in the Downside case for a lender (A3.5), and a yearly return below 0% in the bear case for equity (A2.4). L1 alone never triggers it.
+**"The downside case fails"** means L16 or L17 below 1.00x in the Downside case for a lender (A3.5), and a yearly return below 0% in the bear case for equity (A2.4). L1 alone never triggers it. For a borrower that meets the strong borrower exception (A2.2), only L16 counts.
 
-**The lender core test** fails if L16 **and** L17 are both below 1.00x in the base case, if T3 fails on every allowed schedule, or if the loan type isn't offered (A3.10). Test shorter loans before saying that T3 fails.
+**The lender core test** fails if L16 **and** L17 are both below 1.00x in the base case, if T3 fails on every allowed schedule, or if the loan type isn't offered (A3.10). The code tries the requested period, then the longest one allowed.
 
-> **Rule version 7 changes some of these rules,** among them T3 and the stress test for loss-making companies. **The finance reference in this repository is already version 7, and the backend still follows version 6.** Dixon's list of the code changes is on the branch `docs/version-7`.
+**For banks and insurers,** the lender core test fails if K1, K2, K3 or N1 is below its legal minimum. L16, L17 and T1 to T4 don't apply. If K7 is High, the best verdict is `lend_with_conditions` (A2.4).
+
+> **Newer rule versions change some of these rules,** among them T3 and the stress test for loss-making companies. **The backend still follows version 6.** The [list of code changes for version 9](RULES_V9_CODE_CHANGES.md) shows what the code must do differently. Keep T3 easy to edit: it is still the least proven rule.
 
 ### 7.7 Expected return for listed equity
 
 1. **Default:** code runs the DCF recipe in A4.7, with bear, base and bull cases weighted 25%, 50% and 25%. The rate is never below 8%.
 2. **The web app doesn't ask for a share price or target prices.** The request still accepts them. **If target prices and probabilities are sent,** code uses them instead and says so in the report. The probabilities must add up to 100%.
 3. **Compare the yearly return, after 0.217% trading costs, with the required return:** the cost of equity, but never below 8%.
-4. **Buy needs a second method** that agrees, such as peer multiples from at least four companies (A4.4). With one method the verdict is `hold`.
+4. **Buy needs a second method** that agrees, such as peer multiples from at least four companies (A4.4). With one method, or methods that disagree, the best verdict is `hold`. A higher row in A2.4 still gives `sell`: a yearly return below 0%, a confirmed Critical event, or High findings in two families.
 5. **Banks and insurers** use fair price-to-book (A4.9).
 
 6. **Currency.** A Hong Kong share is often priced in HKD while the company reports in RMB or USD. Code converts every amount from the accounts into the price's currency, with the closing rate nearest to the date of the price (`fx_rate_closing`). HKD and USD use the peg. RMB can also be worked out from the USD rate and the peg. It never assumes 1 to 1.
@@ -590,7 +605,7 @@ blocked_sites: [hkex.com.hk, hkexnews.hk, hkexgroup.com]
 
 - `benchmark: false` means an asterisk level. It is capped at Warning, unless `high_by_exception` is true (A2.2).
 - A value exactly on a limit takes the better level (A2.1).
-- `blocked_sites` also covers every subdomain.
+- `blocked_sites` also covers every subdomain. `blocked_mirrors` lists known mirrors, caches and proxies that could serve HKEX pages. Add others as you find them.
 
 ## 10. Errors, limits and safety
 
@@ -607,6 +622,7 @@ blocked_sites: [hkex.com.hk, hkexnews.hk, hkexgroup.com]
 | A file can't be read | Show it in the document list with the reason |
 
 - **Uploads:** PDF, DOCX, XLSX and PPTX, up to 50 MB each. Check the real file type, not only its name. Never run macros.
+- **HTML pages and filings** are split into parts of a readable size. The filing's own page breaks are kept, and short pages are joined.
 - **Web pages:** HTTP and HTTPS only. Block internal addresses, also after a redirect.
 - **SEC EDGAR:** at most 10 requests a second, and always send the team's contact email.
 - **Keys:** read from `backend/.env`. Never logged, returned by a request or sent to a model.
@@ -616,7 +632,7 @@ blocked_sites: [hkex.com.hk, hkexnews.hk, hkexgroup.com]
 The earlier documents left these open. They are working defaults, and the backend follows them. Tell the other person before you change one. Items marked with a star also need the finance reviewers.
 
 1. **Target prices** are optional. The default valuation comes from A4.7 (7.7).
-2. **Critical questions** are the ones marked in section 5. They now match A2.3. ★
+2. **Critical questions** are the ones marked in section 5. They now match A2.3, and confidence counts their A2.3 numbers. ★
 3. **Families** for combining Warnings come from A2.2 (7.3). ★
 4. **Adjusted EBITDA** sets the level only if its adjustments are published (7.1). ★
 5. **Stress test details** (7.2). ★
