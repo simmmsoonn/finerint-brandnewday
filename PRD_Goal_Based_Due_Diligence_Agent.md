@@ -71,7 +71,7 @@
 |**Companies**|Hong Kong companies only: listed on HKEX, or incorporated or registered in Hong Kong. Listed companies come first, then private SMEs for the lender goal and one private start-up case.|
 |**Product form**|A new web app with its own server and login. The server is built, the web app isn't started.|
 |**First version**|All three goals, used by our team only, with public documents. Ready before the demo video, for the 3 January 2027 deadline.|
-|**Login**|Sign in with Google, and owner-only access, are built. There are no passwords. Use public documents only until the model provider's data terms are in writing (section 11).|
+|**Login**|Sign in with Google or with an email address and a password, and owner-only access, are built. Use public documents only until the model provider's data terms are in writing (section 11).|
 |**Company filings**|User uploads and companies’ own investor-relations sites, where their terms allow it. No scraping of HKEX sites.|
 
 ### Can one product serve both lenders and investors?
@@ -448,7 +448,7 @@ The Decision agent, Report writer and Citation checker receive their input direc
 
 All sources, documents, facts and results are stored in **SQLite**. SQLite doesn't encrypt anything itself, so **our own code encrypts the data before saving it** and decrypts it after reading it. **Each owner has a separate database file with its own key**, so one owner's key can't unlock another owner's data. The owner is the user who creates the case.
 
-A small, separate SQLite database holds user accounts only: a fingerprint of the Google account, the encrypted name and email address, which file belongs to whom, and each owner's key in locked (encrypted) form. It holds no case data.
+A small, separate SQLite database holds user accounts only: a fingerprint of the Google account and of the email address, a password hash, the encrypted name and email address, which file belongs to whom, and each owner's key in locked (encrypted) form. It holds no case data.
 
 |Table|Holds|
 |---|---|
@@ -491,7 +491,10 @@ A small, separate SQLite database holds user accounts only: a fingerprint of the
 2. **Keys are attached to the account.** The system creates a random key when the account is created. The user never sees, types or remembers it. They only log in.
    - The key is saved with the account in locked form. One **master key** on the server unlocks it, only after the owner logs in. The server drops the unlocked key when the session and any running job end.
    - The master key is kept in the server's secret store, never in the code, settings file, logs or any database.
-   - People sign in with their Google account. The app never sees or stores a password. The server checks Google's signature, that the token was made for this app, its age, and that it is used only once.
+   - People sign in with Google, or with an email address and a password. Both open the same account if the address is the same. Passwords are stored only as a slow, salted hash. The key isn't made from the password, so a new password loses no data.
+   - "Forgot password?" emails a link that works once, for 30 minutes. Using it ends every other session. The answer never says whether an address has an account.
+   - If someone registers another person's address, their password stops working when the real owner signs in with Google.
+   - For Google, the server checks Google's signature, that the token was made for this app, its age, and that it is used only once.
    - The account follows Google's own account number, so a changed email address keeps its data. A lost Google account can't be recovered in the app.
    - `ALLOWED_EMAILS` can limit who may sign in. If it is empty, every Google account can.
 3. **Agents.** An agent run opens only the file of the owner who started it. After a server restart, a run continues when its owner logs in again, because only then can the key be unlocked. Agents never see keys or file paths.

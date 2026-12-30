@@ -79,6 +79,11 @@ class Secrets:
     frontend_origin: str = "http://localhost:5173"
     cookie_secure: bool = False
     google_client_id: str = ""  # Public: every visitor's browser sees it
+    smtp_host: str = ""  # For "forgot password" emails
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = field(repr=False, default="")
+    mail_from: str = ""
     allowed_emails: frozenset[str] = frozenset()  # Empty: every Google account may sign in
 
 
@@ -110,5 +115,10 @@ def secrets() -> Secrets:
         frontend_origin=values.get("FRONTEND_ORIGIN") or "http://localhost:5173",
         cookie_secure=(values.get("COOKIE_SECURE") or "").lower() == "true",
         google_client_id=(values.get("GOOGLE_CLIENT_ID") or "").strip(),
+        smtp_host=(values.get("SMTP_HOST") or "").strip(),
+        smtp_port=int(values.get("SMTP_PORT") or 587),
+        smtp_user=(values.get("SMTP_USER") or "").strip(),
+        smtp_password=values.get("SMTP_PASSWORD") or "",
+        mail_from=(values.get("MAIL_FROM") or "").strip(),
         allowed_emails=frozenset(email.strip().casefold() for email in (values.get("ALLOWED_EMAILS") or "").split(",") if email.strip()),
     )

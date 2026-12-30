@@ -31,7 +31,7 @@ The PRD says **what** to build. The [finance reference](due_diligence_agent_fina
 | **Web requests** | `httpx`, with the system's own certificates through `truststore`. Tavily for search |
 | **Models** | One OpenAI-compatible client in `agents/models.py` |
 | **Export** | `reportlab` (PDF), `python-docx` (Word) |
-| **Login** | Sign in with Google. `google-auth` checks Google's signed token. No passwords. `cryptography` locks the owner keys |
+| **Login** | Google, or an email address and a password. `google-auth` checks Google's signed token, `argon2-cffi` hashes passwords. `cryptography` locks the owner keys |
 | **Backend tests** | `pytest` |
 | **Frontend (not started)** | React, TypeScript, Vite, React Router |
 | **Shared types** | `openapi-typescript` can generate `frontend/src/api/types.ts` from <http://localhost:8000/openapi.json> |
@@ -244,7 +244,7 @@ The stage is saved after every step, so a restarted server continues from the la
 
 ## 4. Requests between frontend and backend
 
-All addresses start with `/api`. Every request except `GET /health` and `GET` and `POST /auth/google` needs the login cookie. Errors return `{"code": "...", "message": "..."}` in plain words.
+All addresses start with `/api`. Every request except `GET /health`, `/auth/google`, `/auth/login`, `/auth/register`, `/auth/forgot` and `/auth/reset` needs the login cookie. Errors return `{"code": "...", "message": "..."}` in plain words.
 
 | Request | Purpose | Screen | File |
 |---|---|---|---|
@@ -265,6 +265,10 @@ All addresses start with `/api`. Every request except `GET /health` and `GET` an
 | `GET /cases/{id}/export?format=pdf` | Download as `pdf` or `docx`. Works at `finished` | Report | `reports.py` |
 | `GET /auth/google` | The Google client ID and a one-time code (`nonce`), for Google's button | Login | `auth.py` |
 | `POST /auth/google` | Sign in with what the button gives back. The first time, this makes the account | Login | `auth.py` |
+| `POST /auth/login` | Sign in with `email` and `password` | Login | `auth.py` |
+| `POST /auth/register` | Make an account with `email`, `password` and, if you like, `name`. It also signs in | Create account | `auth.py` |
+| `POST /auth/forgot` | Email a link for a new password, with `email` | Forgot password | `auth.py` |
+| `POST /auth/reset` | Set the new password, with `code` from the link and `password`. It also signs in | New password | `auth.py` |
 | `POST /auth/logout`, `GET /auth/me` | Log out, and the person's `name` and `email` | All | `auth.py` |
 | `GET /health` | Whether the server runs | None | `main.py` |
 
@@ -289,7 +293,7 @@ The [current design](https://claude.ai/artifact/3YJZi3de6hrXdDRKWGaiw3#page-dcb8
 | **7. Open a source** | Yes | `GET /cases/{id}/pages/{page_id}?fact_id=...` gives the page and where the quote is |
 | **8. Review and finish** | **Remove** | No accept, edit, reject or finish request exists |
 
-**Also change:** take the steps for screens 5 and 8 out of the bar at the top. Add a **login** screen with one button, "Sign in with Google". The design doesn't have it. There is no registration and no password. A lender plan without a loan request has 9 questions. Bank reports show K ratios, not L ratios, so build the ratio table from the `ratios` list and not from fixed names.
+**Also change:** take the steps for screens 5 and 8 out of the bar at the top. The **login** screen has two ways in: email and password, or Google. The section below says what each part calls. A lender plan without a loan request has 9 questions. Bank reports show K ratios, not L ratios, so build the ratio table from the `ratios` list and not from fixed names.
 
 ### Show sources as short links
 
@@ -327,6 +331,20 @@ Never show a document's full name under a sentence. `GET /cases/{id}/report` has
 
 **Login:** a cookie that scripts can't read. Send requests with credentials. The web app's address is set with `FRONTEND_ORIGIN` in `backend/.env`, `http://localhost:5173` by default.
 
+**The login screens**
+
+| On the screen | Call | Show |
+|---|---|---|
+| **Sign in** | `POST /auth/login` | On 401 or 429, the `message` from the answer |
+| **Google button** | See below | If the answer has a `notice`, show it once |
+| **Create an account** | `POST /auth/register` | A password needs 10 characters or more. `email_taken` means the address has an account already |
+| **Forgot password?** | `POST /auth/forgot` | Always the `message`. It never says whether the address has an account |
+| **New password**, at `/reset-password` | `POST /auth/reset` | The email links to `/reset-password#code=...`. Read `code` from the part after `#`, then remove it from the address bar |
+
+All four answer like Google sign-in: they set the cookie and give `name` and `email`. Only `/auth/forgot` gives just a message.
+
+**Both ways open the same account** if the email address is the same. Someone with a Google account adds a password with "Forgot password?".
+
 **The Google button, step by step**
 
 1. Call `GET /api/auth/me`. If it answers 200, the person is already signed in.
@@ -334,7 +352,7 @@ Never show a document's full name under a sentence. `GET /cases/{id}/report` has
 3. Load `https://accounts.google.com/gsi/client`. Call `google.accounts.id.initialize` with `client_id`, `nonce` and a `callback`, then `google.accounts.id.renderButton`.
 4. The callback gets `credential`. Send it: `POST /api/auth/google` with `{"credential": "..."}`, with credentials included. The cookie is set.
 
-`backend/app/api/login.html` does exactly this in about 30 lines. Copy it. Get a new `nonce` for each try, because it works once and for 10 minutes. The web app's own address has to be on the list in Google Cloud (see the backend README). Use `localhost`, not `127.0.0.1`.
+`backend/app/api/login.html` does all of this in one small page. Copy from it. Get a new `nonce` for each try, because it works once and for 10 minutes. The web app's own address has to be on the list in Google Cloud (see the backend README). Use `localhost`, not `127.0.0.1`.
 
 **Upload form:** `file` and `document_type`, and optionally a date and a publisher. `document_type` sets the tier, and `/docs` lists its values.
 

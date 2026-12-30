@@ -1,12 +1,15 @@
-"""Sign in with Google. There are no passwords, and no separate registration: the first sign-in makes the account."""
+"""Two ways into one account: Google, or an email address and a password."""
 from __future__ import annotations
 
+import threading
+import time
 from pathlib import Path
 
-from fastapi import APIRouter, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Request, Response
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
+from ..data.accounts import EmailTaken, UnlockedOwner, WrongLogin
 from ..data.google import NotGoogle
 from ..data.net import ServiceError
 from ..settings import config
@@ -27,6 +30,52 @@ class GoogleCredential(BaseModel):
     credential: SecretStr = Field(min_length=1, max_length=8000, description="What Google's button gives back")
 
 
+class Forgot(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    email: str = Field(max_length=254, pattern=r"^\s*[^@\s]+@[^@\s]+\.[^@\s]+\s*$")
+
+
+class Login(Forgot):
+    password: SecretStr = Field(min_length=1, max_length=200)
+
+
+class Register(Forgot):
+    password: SecretStr = Field(max_length=200, description="10 characters or more")
+    name: str | None = Field(default=None, max_length=120)
+
+
+class NewPassword(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    code: SecretStr = Field(max_length=200, description="From the link in the email, after #code=")
+    password: SecretStr = Field(max_length=200, description="10 characters or more")
+
+
+class Message(BaseModel):
+    message: str
+
+
+class Throttle:
+    """Slows down guessing: after a few tries for one address, it waits a while."""
+
+    def __init__(self) -> None:
+        self._tries: dict[str, list[float]] = {}
+        self._lock = threading.Lock()
+
+    def check(self, what: str, email: str, most: int, seconds: int, *, count: bool) -> None:
+        name = f"{what}:{email.strip().casefold()}"
+        with self._lock:
+            if len(self._tries) > 10_000:
+                self._tries = {key: tries for key, tries in self._tries.items() if tries and tries[-1] > time.monotonic() - 3600}
+            recent = [at for at in self._tries.get(name, []) if at > time.monotonic() - seconds]
+            if len(recent) >= most:
+                raise ApiError(429, "Too many tries. Wait a few minutes, then try again")
+            self._tries[name] = [*recent, time.monotonic()] if count else recent
+
+    def note(self, what: str, email: str) -> None:
+        with self._lock:
+            self._tries.setdefault(f"{what}:{email.strip().casefold()}", []).append(time.monotonic())
+
+
 class User(BaseModel):
     name: str
     email: str
@@ -35,6 +84,7 @@ class User(BaseModel):
 class LoggedIn(User):
     token: str
     token_type: str = "bearer"
+    notice: str | None = None  # Show it once if there is one
 
 
 def _client_id(request: Request) -> str:
@@ -61,13 +111,85 @@ def google_sign_in(body: GoogleCredential, request: Request, response: Response)
         raise ApiError(503, str(error), "google_unavailable") from None
     if not state.nonces.use(person.nonce):
         raise ApiError(401, "This Google sign-in was already used or is too old. Try again", "google_refused")
-    if state.keys.allowed_emails and person.email.casefold() not in state.keys.allowed_emails:
-        raise ApiError(403, "This Google account isn't on the list of people who may use this app", "not_allowed")
+    _may_enter(request, person.email)
     unlocked = state.accounts.sign_in(person)
+    if unlocked.password_removed:
+        state.sessions.close_user(unlocked.user_id)
+    notice = "Your old password for this address no longer works, because the address was never confirmed. Use Google, or set a new password with \"Forgot password?\"" if unlocked.password_removed else None
+    return _start(request, response, unlocked, notice)
+
+
+def _may_enter(request: Request, email: str) -> None:
+    allowed = request.app.state.keys.allowed_emails
+    if allowed and email.strip().casefold() not in allowed:
+        raise ApiError(403, "This account isn't on the list of people who may use this app", "not_allowed")
+
+
+def _start(request: Request, response: Response, unlocked: UnlockedOwner, notice: str | None = None) -> LoggedIn:
+    state = request.app.state
     token = state.sessions.open(unlocked)
     state.jobs.resume_all(state.sessions.owner(token))  # Runs that a server restart interrupted
     response.set_cookie(COOKIE, token, httponly=True, samesite="lax", secure=state.keys.cookie_secure, max_age=config()["limits"]["session_hours"] * 3600, path="/")
-    return LoggedIn(name=unlocked.name, email=unlocked.email, token=token)
+    return LoggedIn(name=unlocked.name, email=unlocked.email, token=token, notice=notice)
+
+
+def _long_enough(password: SecretStr) -> str:
+    if len(password.get_secret_value()) < 10:
+        raise ApiError(422, "Use a password with 10 characters or more", "password_too_short")
+    return password.get_secret_value()
+
+
+@router.post("/register", status_code=201)
+def register(body: Register, request: Request, response: Response) -> LoggedIn:
+    """Makes an account with an email address and a password, and signs in."""
+    state, password = request.app.state, _long_enough(body.password)
+    if state.keys.allowed_emails:  # Anyone can type a listed address, and only Google or an emailed link proves whose it is
+        raise ApiError(403, "Only listed people may use this app. Sign in with Google first. After that you can set a password with \"Forgot password?\"", "google_first")
+    try:
+        unlocked = state.accounts.register(body.email, password, body.name)
+    except EmailTaken:
+        raise ApiError(409, "This email address already has an account. Sign in, or use Google", "email_taken") from None
+    return _start(request, response, unlocked)
+
+
+@router.post("/login")
+def login(body: Login, request: Request, response: Response) -> LoggedIn:
+    """Signs in with an email address and a password."""
+    state = request.app.state
+    state.throttle.check("login", body.email, 5, 60, count=False)
+    try:
+        unlocked = state.accounts.login(body.email, body.password.get_secret_value())
+    except WrongLogin:
+        state.throttle.note("login", body.email)
+        raise ApiError(401, "The email address or password is wrong. If you made your account with Google, use the Google button", "wrong_login") from None
+    _may_enter(request, unlocked.email)
+    return _start(request, response, unlocked)
+
+
+@router.post("/forgot", status_code=202)
+def forgot_password(body: Forgot, request: Request, later: BackgroundTasks) -> Message:
+    """Emails a link for a new password. The answer is the same whether or not the address has an account."""
+    state = request.app.state
+    if not state.keys.smtp_host:
+        raise ApiError(503, "Emails aren't set up on this server, so a password can't be reset yet. Use Google if you can", "email_not_set_up")
+    state.throttle.check("forgot", body.email, 3, 900, count=True)
+    if found := state.accounts.find_email(body.email):
+        user_id, address = found
+        later.add_task(state.send_reset, state.keys, address, f"{state.keys.frontend_origin}/reset-password#code={state.resets.new(user_id)}")
+    return Message(message="If this address has an account, an email with a link is on its way")
+
+
+@router.post("/reset")
+def reset_password(body: NewPassword, request: Request, response: Response) -> LoggedIn:
+    """Sets a new password with the code from the email, ends all other sessions, and signs in."""
+    state, password = request.app.state, _long_enough(body.password)
+    user_id = state.resets.use(body.code.get_secret_value())
+    if user_id is None:
+        raise ApiError(401, "This link was already used or is too old. Ask for a new one", "reset_refused")
+    unlocked = state.accounts.set_password(user_id, password)
+    state.sessions.close_user(user_id)
+    _may_enter(request, unlocked.email)
+    return _start(request, response, unlocked)
 
 
 @router.post("/logout", status_code=204)
@@ -83,6 +205,7 @@ def me(owner: CurrentOwner) -> User:
 
 
 @page.get("/login", response_class=HTMLResponse)
+@page.get("/reset-password", response_class=HTMLResponse)
 def login_page() -> HTMLResponse:
     """A plain sign-in page, to try the server before the web app has one."""
     return HTMLResponse((Path(__file__).parent / "login.html").read_text(encoding="utf-8"), headers={"Referrer-Policy": "no-referrer-when-downgrade", "Cache-Control": "no-store"})

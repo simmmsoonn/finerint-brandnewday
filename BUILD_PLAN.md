@@ -12,7 +12,7 @@
 4. **Change the design first.** The backend has one step for the user: approving the company and the plan. Remove the screens "When a person must decide" and "Review and finish". The table [Changes the web app design needs](TECH_SPEC.md#changes-the-web-app-design-needs) goes through all eight screens.
 5. **Build in this order:** login, new case (1.8), plan approval, progress (2.8), then the final report with citations and export (2.9, 3.9).
 
-**The user's path:** sign in with Google → `POST /cases` → upload files → `POST /runs` → approve at `awaiting_approval` → watch `/progress` → at `finished`, read `/report` → `/export`.
+**The user's path:** sign in with Google or a password → `POST /cases` → upload files → `POST /runs` → approve at `awaiting_approval` → watch `/progress` → at `finished`, read `/report` → `/export`.
 
 **Work without waiting for a run:** a real run takes 10 to 20 minutes and uses search credits. Save one answer of `GET /report` as sample data and build the report screen on that.
 
@@ -127,7 +127,7 @@ Build a simple straight line first: one researcher, no supervisor.
 |---|---|---|---|---|---|---|---|
 |**4.1**|Run all demo cases again and fix what breaks|All|L|3.6, 3.8, 3.9, 3.10|Each case finishes twice in a row||[ ]|
 |**4.2**|Check every figure shown in the video against the filing, including the Prenetics table|Rules|M|4.1|Each figure is ticked against its page||[ ]|
-|**4.3**|Login and owner-only access. **First to cut**. **Server side built. Still to do: the Google button on a login screen**|App|L|4.1|A second user can't see the first user's case||[ ]|
+|**4.3**|Login and owner-only access. **First to cut**. **Server side built. Still to do: the login, create account and new password screens**|App|L|4.1|A second user can't see the first user's case||[ ]|
 |**4.4**|Write the video script: problem, two goals on one company, a contradiction, a gap, the final report|All|S|0.5|It fits the allowed length||[ ]|
 |**4.5**|Record and edit the video using real runs|App|M|4.2, 4.4|Both of you have watched it from start to finish||[ ]|
 |**4.6**|**Make the project proposal in PPT format,** with the four parts listed under Submission rules|All|M|0.5|All four parts are covered, and every figure matches the filing||[ ]|

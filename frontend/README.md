@@ -22,7 +22,9 @@ Start each name with its screen number, so the files stay in order:
 
 | Name | Screen |
 |---|---|
-| `0-login` | Sign in with Google |
+| `0-login` | Sign in, with a password or Google |
+| `0-create-account` | Create an account |
+| `0-forgot-password` | Forgot password, and choose a new one |
 | `1-my-cases` | My cases |
 | `2-new-case` | New case |
 | `3-approve-plan` | Approve the plan |

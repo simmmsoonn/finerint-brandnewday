@@ -76,6 +76,12 @@ class SessionStore:
             if session:
                 self._release(session.owner)
 
+    def close_user(self, user_id: str) -> None:
+        """Ends every session of one person, after their password changed. A running job goes on."""
+        with self._lock:
+            for name in [name for name, session in self._sessions.items() if session.owner.user_id == user_id]:
+                self._release(self._sessions.pop(name).owner)
+
     def hold(self, owner: Owner) -> None:
         """A running job keeps the key until it calls release, even if the user logs out."""
         with self._lock:

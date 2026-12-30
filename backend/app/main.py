@@ -13,11 +13,12 @@ from .api import auth, cases, documents, reports, runs
 from .api.errors import add_error_handlers
 from .data.accounts import AccountStore
 from .data.google import GoogleUser, Nonces, verify_google
+from .data.mail import ResetCodes, send_reset
 from .data.sessions import SessionStore
 from .settings import Secrets, config, secrets
 
 
-def create_app(keys: Secrets | None = None, services: Services | None = None, verify: Callable[[str, str], GoogleUser] = verify_google) -> FastAPI:
+def create_app(keys: Secrets | None = None, services: Services | None = None, verify: Callable[[str, str], GoogleUser] = verify_google, send: Callable[[Secrets, str, str], None] = send_reset) -> FastAPI:
     keys = keys or secrets()
 
     @asynccontextmanager
@@ -30,6 +31,7 @@ def create_app(keys: Secrets | None = None, services: Services | None = None, ve
     app.state.accounts = AccountStore(keys.data_dir, keys.master_key)
     app.state.sessions = SessionStore(keys.master_key, config()["limits"]["session_hours"])
     app.state.keys, app.state.nonces, app.state.verify_google = keys, Nonces(), verify
+    app.state.throttle, app.state.resets, app.state.send_reset = auth.Throttle(), ResetCodes(), send
     app.state.jobs = Jobs(app.state.sessions, services)
     app.add_middleware(CORSMiddleware, allow_origins=[keys.frontend_origin], allow_credentials=True, allow_methods=["*"], allow_headers=["*"], expose_headers=["Content-Disposition"])
     add_error_handlers(app)

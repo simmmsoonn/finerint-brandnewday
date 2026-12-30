@@ -4,35 +4,51 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sign in</title>
-<style>body{font:16px/1.5 system-ui,sans-serif;max-width:26rem;margin:12vh auto;padding:0 1.25rem;color:#1f2933}h1{font-size:1.5rem}#button{min-height:44px;margin:1.5rem 0}a,button{color:#1a56db}button{background:none;border:0;padding:0;font:inherit;text-decoration:underline;cursor:pointer}</style>
+<style>body{font:16px/1.5 system-ui,sans-serif;max-width:22rem;margin:10vh auto;padding:0 1.25rem;color:#1f2933}h1{font-size:1.5rem}label{display:block;margin:.75rem 0 .25rem;font-weight:600}input{box-sizing:border-box;width:100%;padding:.6rem;border:1px solid #8a94a0;border-radius:6px;font:inherit}#go{width:100%;margin-top:1rem;padding:.7rem;border:0;border-radius:6px;background:#111;color:#fff;font:inherit;cursor:pointer}.link{background:none;border:0;padding:0;color:#1a56db;font:inherit;text-decoration:underline;cursor:pointer}#google{min-height:44px;margin:1rem 0}[hidden]{display:none!important}</style>
 </head>
 <body>
-<h1>Goal-Based Due Diligence Agent</h1>
-<p id="text">Sign in with your Google account.</p>
-<div id="button"></div>
-<p id="after" hidden><a href="/docs">Open the list of requests</a> · <button id="out" type="button">Log out</button></p>
+<h1>Fine Print</h1>
+<p id="text" role="status">Sign in to open your cases.</p>
+<form id="form">
+  <div id="emailrow"><label for="email">Email</label><input id="email" type="email" autocomplete="username"></div>
+  <div id="passwordrow"><label for="password">Password</label><input id="password" type="password" autocomplete="current-password"></div>
+  <button id="go">Sign in</button>
+</form>
+<div id="other"><p>Or continue with</p><div id="google"></div></div>
+<p id="ways"><button class="link" type="button" data-mode="login">Sign in</button> · <button class="link" type="button" data-mode="register">Create an account</button> · <button class="link" type="button" data-mode="forgot">Forgot password?</button></p>
+<p id="after" hidden><a href="/docs">Open the list of requests</a> · <button id="out" class="link" type="button">Log out</button></p>
 <script>
-const text = document.getElementById("text"), after = document.getElementById("after"), place = document.getElementById("button");
-const show = person => { text.textContent = `Signed in as ${person.name} (${person.email}).`; place.hidden = true; after.hidden = false; };
+const $ = id => document.getElementById(id), post = (path, body) => fetch("/api/auth/" + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+const words = { login: ["Sign in to open your cases.", "Sign in"], register: ["Create an account. Use a password with 10 characters or more.", "Create an account"], forgot: ["We'll email you a link for a new password.", "Send the link"], reset: ["Choose a new password with 10 characters or more.", "Save and sign in"] };
+let mode = "login", code = new URLSearchParams(location.hash.slice(1)).get("code");
+function choose(next) {
+  mode = next; [$("text").textContent, $("go").textContent] = words[mode];
+  $("emailrow").hidden = mode === "reset"; $("passwordrow").hidden = mode === "forgot";
+  $("password").autocomplete = mode === "login" ? "current-password" : "new-password";
+}
+function show(person) { $("text").textContent = `Signed in as ${person.name} (${person.email}). ${person.notice || ""}`; for (const id of ["form", "other", "ways"]) $(id).hidden = true; $("after").hidden = false; }
+async function finish(reply) { const data = await reply.json(); if (reply.ok && data.email) show(data); else $("text").textContent = data.message; }
+$("form").onsubmit = async event => {
+  event.preventDefault();
+  const email = $("email").value, password = $("password").value;
+  await finish(await post(mode, mode === "forgot" ? { email } : mode === "reset" ? { code, password } : { email, password }));
+};
+for (const button of document.querySelectorAll("[data-mode]")) button.onclick = () => choose(button.dataset.mode);
+$("out").onclick = async () => { await fetch("/api/auth/logout", { method: "POST" }); location.href = "/login"; };
 async function start() {
+  if (code) { history.replaceState(null, "", location.pathname); choose("reset"); return; }
   const me = await fetch("/api/auth/me");
   if (me.ok) return show(await me.json());
-  const setup = await fetch("/api/auth/google"), data = await setup.json();
-  if (!setup.ok) { text.textContent = data.message; return; }
-  const script = document.createElement("script");
+  const setup = await fetch("/api/auth/google");
+  if (!setup.ok) { $("other").hidden = true; return; }
+  const data = await setup.json(), script = document.createElement("script");
   script.src = "https://accounts.google.com/gsi/client";
-  script.onerror = () => { text.textContent = "Google's button couldn't be loaded. Check your internet connection."; };
   script.onload = () => {
-    google.accounts.id.initialize({ client_id: data.client_id, nonce: data.nonce, callback: async answer => {
-      const reply = await fetch("/api/auth/google", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ credential: answer.credential }) });
-      const person = await reply.json();
-      if (reply.ok) show(person); else text.textContent = `${person.message}. Reload the page to try again.`;
-    } });
-    google.accounts.id.renderButton(place, { theme: "outline", size: "large" });
+    google.accounts.id.initialize({ client_id: data.client_id, nonce: data.nonce, callback: async answer => finish(await post("google", { credential: answer.credential })) });
+    google.accounts.id.renderButton($("google"), { theme: "outline", size: "large" });
   };
   document.head.append(script);
 }
-document.getElementById("out").onclick = async () => { await fetch("/api/auth/logout", { method: "POST" }); location.reload(); };
 start();
 </script>
 </body>

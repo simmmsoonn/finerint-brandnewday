@@ -59,7 +59,8 @@ def filled(store):
 
 # ------------------------------------------------------------------ (c) nothing readable in the file
 # At least 4 bytes each: random ciphertext would match a 3-letter word by chance about once in 100 runs.
-SECRETS = ["GDS Holdings", "Holdings", "9698", "Cayman", "Consolidated", "borrowings", "3,648.9", "3648.9", "42561.6", '"RMB"', "抵押", "貸款", "lend_with_conditions", "lender", "6.15", "Leverage", "modest", "Secret explanation", "treasurer",
+# Not digits alone either: record IDs and times are readable on purpose, and can hold 9698 or 6.15 by chance.
+SECRETS = ["GDS Holdings", "Holdings", "9698.HK", "Cayman", "Consolidated", "borrowings", "3,648.9", "3648.9", "42561.6", '"RMB"', "抵押", "貸款", "lend_with_conditions", "lender", "6.15x", "Leverage", "modest", "Secret explanation", "treasurer",
            "facility letters", "Reviewer Name", "Qwen", "checkpoint words", "web_search", "annual_report", "SEC EDGAR", "short_term_debt", "LEN-3", "2026-12-01", "2025-12-31"]
 
 
@@ -277,7 +278,7 @@ def test_another_master_key_cannot_unlock_an_owner(tmp_path):
     first = AccountStore(tmp_path, new_key()).sign_in(ALICE)
     assert AccountStore(tmp_path, new_key()).sign_in(ALICE).user_id != first.user_id  # Another key can't even recognise the account
     with pytest.raises(DecryptionError):
-        OwnerStore(first.database, new_key()).list_cases() or AccountStore(tmp_path, new_key())._lock.open_bytes("users", first.user_id, "locked_key", sqlite3.connect(tmp_path / "google_accounts.db").execute("SELECT locked_key FROM users").fetchone()[0])
+        OwnerStore(first.database, new_key()).list_cases() or AccountStore(tmp_path, new_key())._lock.open_bytes("users", first.user_id, "locked_key", sqlite3.connect(tmp_path / "people.db").execute("SELECT locked_key FROM users").fetchone()[0])
 
 
 def test_the_key_is_dropped_after_the_last_session_and_job(tmp_path):

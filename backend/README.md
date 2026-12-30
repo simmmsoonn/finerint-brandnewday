@@ -32,9 +32,9 @@ The server is at <http://localhost:8000>, and its description is at `/docs` and 
 
 **If a login answers with the code `old_data`,** that account's cases were saved by an older build. Stages, verdict names and figure names have changed since, so those cases can't be opened, and the server leaves the file alone. Register a new account, or delete the `var` folder if you don't need any of the data in it.
 
-## Set up Google sign-in
+## Set up signing in
 
-People sign in with a Google account. One person does this once, for free:
+People sign in with an email address and a password, or with Google. The password way works without any setup. For Google, one person does this once, for free:
 
 1. Open <https://console.cloud.google.com/auth/clients> and make a project.
 2. Google asks for an app name and a contact email first. Choose **External**.
@@ -49,9 +49,16 @@ People sign in with a Google account. One person does this once, for free:
 
 Restart the server and open <http://localhost:8000/login>. After signing in there, `/docs` works too.
 
-To let only some people in, list their addresses in `ALLOWED_EMAILS`. Every run costs search and model credits, so do this before the server is public.
+To let only some people in, list their addresses in `ALLOWED_EMAILS`. They then sign in with Google first, because that proves the address is theirs. Every run costs search and model credits, so do this before the server is public.
 
-Accounts from a build with passwords can't be opened any more. Their files are left alone.
+**"Forgot password?" needs an email account to send from.** Until it is set up, the app says so. With Gmail:
+
+1. Turn on 2-Step Verification, then make an app password at <https://myaccount.google.com/apppasswords>.
+2. Fill in `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` and `MAIL_FROM` in `backend/.env`. The lines are in `.env.example`.
+
+The link in the email opens `/reset-password` on the web app (`FRONTEND_ORIGIN`). Until the web app has that page, set `FRONTEND_ORIGIN=http://localhost:8000` to use the plain one.
+
+Accounts from the Google-only build carry over. Accounts from the first builds, with a username, can't be opened any more, and their files are left alone.
 
 ## Test it
 

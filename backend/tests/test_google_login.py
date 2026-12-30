@@ -90,9 +90,7 @@ def test_sign_in_routes(tmp_path):
         assert client.post("/api/auth/logout").status_code == 204 and client.get("/api/auth/me").status_code == 401
         google_double.sign_in(client, "carol")
         assert [case["id"] for case in client.get("/api/cases").json()] == [made]  # The same account and data
-        for path in ("/api/auth/register", "/api/auth/login"):
-            assert client.post(path, json={"username": "carol", "password": "correct horse battery"}).status_code in (404, 405)
-        assert "accounts.google.com/gsi/client" in client.get("/login").text and "password" not in client.get("/login").text.lower()
+        assert "accounts.google.com/gsi/client" in client.get("/login").text
 
 
 def test_only_listed_people_if_there_is_a_list(tmp_path):
