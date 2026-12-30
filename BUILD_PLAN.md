@@ -1,6 +1,6 @@
 # Build Plan
 
-**Deadline: 3 January 2027 · Two people · Follows [PRD](PRD_Goal_Based_Due_Diligence_Agent.md) version 1.11 and finance rule version 6**
+**Deadline: 3 January 2027 · Two people · Follows [PRD](PRD_Goal_Based_Due_Diligence_Agent.md) version 1.12 and finance rule version 7**
 
 **Read first:** the [technical specification](TECH_SPEC.md) has the data formats, requests, figure names and agent inputs that these tasks use.
 
@@ -61,7 +61,7 @@ From the Participant Handbook, section 5. **Deadline: 3 January 2027.**
 |---|---|---|---|---|---|---|---|
 |**1.1**|Settings file: warning levels, verdict rules, model names and limits from the finance reference|Rules|M|0.4|Every version 1 level (L, T, E, S, M) is in one file. K and N can wait if banks and insurers are left out (TECH_SPEC 11)||[ ]|
 |**1.2**|SQLite database with the tables in PRD 7.7, and our own encryption|Data|L|0.4|A fact without a page and quote is refused. Known text can't be found in the database file. Another key and changed data are refused||[ ]|
-|**1.3**|Lender ratios L1 to L18, loan checks T1 to T4, the stress test and the covenant check (TECH_SPEC 7, finance reference A2.2 and A3.10). Keep T3 and the stress test easy to edit (A14, items 68 and 72)|Rules|L|1.1|Results match A13.1 and the loan example in A3.10. L1, L5, L13, L16 and L17 in the base case match A13.7. The real loan limits in A13.4 replace our default levels||[ ]|
+|**1.3**|Lender ratios L1 to L19, loan checks T1 to T4, the stress test and the covenant check (TECH_SPEC 7, finance reference A2.2 and A3.10). Version 7 changed T3, the stress test and other rules: see the [list of code changes](RULES_V7_CODE_CHANGES.md)|Rules|L|1.1|Results match A13.1 and the loan example in A3.10. L1, L5, L13, L16 and L17 in the base case match A13.7. The real loan limits in A13.4 replace our default levels||[ ]|
 |**1.4**|Severity, confidence, event levels and best verdict allowed (A2.2 to A2.5), and the owner's guarantee condition for SMEs (A3.11)|Rules|M|1.3|GDS gives "Lend with conditions", CLP gives "Lend with conditions" and New World gives "No lend" (A13.7)||[ ]|
 |**1.5**|Document reader for PDF, Word, Excel, PowerPoint and SEC EDGAR's HTML filings, with page numbers and scanned pages|Data|L|0.6, 1.2|A GDS filing is stored page by page. English and Chinese search work, and the index is never saved to disk||[ ]|
 |**1.6**|One shared way to call the models, with a retry and a log|Agents|S|0.3, 1.2|All four models work through it and each call is logged||[ ]|
@@ -98,7 +98,7 @@ Build a simple straight line first: one researcher, no supervisor.
 |**3.4**|Legal researcher, and business and news researcher|Agents|M|3.2, 3.3|Both save facts with sources for GDS||[ ]|
 |**3.5**|Equity ratios E1 to E9, valuation and expected return|Rules|M|1.4|Results match the GDS equity figures in A13.1 and the Tencent value of HK$326 in A13.8. A missing share price gives "Hold", marked as missing information||[ ]|
 |**3.6**|Equity goal: checklist and goal specialist|Agents|M|3.2, 3.5|GDS gives a different report from the lender goal, using the same facts||[ ]|
-|**3.7**|Start-up ratios S1 to S8 and M1 to M4, and claim labels|Rules|S|1.4|Missing inputs give "not found", never a guess||[ ]|
+|**3.7**|Start-up ratios S1 to S9 and M1 to M4, and claim labels|Rules|S|1.4|Missing inputs give "not found", never a guess||[ ]|
 |**3.8**|Start-up goal: checklist, goal specialist and `save_claim`|Agents|M|3.2, 3.7|Prenetics claims are sorted as in PRD B5, using 2021 documents only. The report mentions nothing from after December 2021||[ ]|
 |**3.9**|Review screen: accept, edit, reject and override. Export to PDF and Word|App|L|2.9|Export says "draft" until a person has reviewed it||[ ]|
 |**3.10**|Test the hard cases: Evergrande, the GDS rounding difference, and a file with hidden instructions|All|M|3.2|Evergrande is flagged, rounding is not, and the hidden instructions are ignored||[ ]|

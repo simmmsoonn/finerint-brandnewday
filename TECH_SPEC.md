@@ -1,6 +1,6 @@
 # Technical Specification
 
-**Second draft, 30 December 2026 · Follows [PRD](PRD_Goal_Based_Due_Diligence_Agent.md) version 1.11 and finance rule version 6**
+**Second draft, 30 December 2026 · Follows [PRD](PRD_Goal_Based_Due_Diligence_Agent.md) version 1.12 and finance rule version 7**
 
 The PRD says **what** to build. The [finance reference](due_diligence_agent_finance_reference_1.md) holds the **formulas and rules**. This file says **how the parts fit together**. The [build plan](BUILD_PLAN.md) says **in what order**.
 
@@ -288,7 +288,7 @@ These become the files in `backend/config/checklists`. Each goal uses the shared
 | ID | Question | Researcher | Critical | Rules |
 |---|---|---|---|---|
 | `LEN-1` | What is the loan for, and what cash will repay it? | Goal | Yes | A3.1, A3.7, T4 |
-| `LEN-2` | Can cash flow cover interest and principal, in normal and stressed cases? | Financial | Yes | L1, L2, L11, L13, L16, L18, T1 to T3, A3.5 |
+| `LEN-2` | Can cash flow cover interest and principal, in normal and stressed cases? | Financial | Yes | L1, L2, L11, L13, L16, L18, L19, T1 to T3, A3.5 |
 | `LEN-3` | What does the company owe, to whom, and when is it due? | Financial | Yes | L3, L4, L5, L8, L9, L14, L15 |
 | `LEN-4` | How strong are cash and working capital? | Financial | No | L5, L6, L7, L12, L17 |
 | `LEN-5` | Are there missed payments, covenant breaches, waivers or winding-up actions? | Legal | Yes | A3.6, A11.2 |
@@ -316,7 +316,7 @@ If there is no loan request, leave out `LEN-1`, `LEN-6` and `LEN-7` (A2.3).
 | ID | Question | Researcher | Critical | Rules |
 |---|---|---|---|---|
 | `STA-1` | Are the founders' experience and key claims proven? | Legal | Yes | A5.4 |
-| `STA-2` | How much revenue is signed, and how much is pilots or forecasts? | Goal | Yes | S5, S7, S8, A5.4 |
+| `STA-2` | How much revenue is signed, and how much is pilots or forecasts? | Goal | Yes | S5, S7, S8, S9, A5.4 |
 | `STA-3` | How much cash is left, and for how long? | Financial | Yes | S1, S2, S6 |
 | `STA-7` | Do the unit economics work? | Financial | No | S3, S4, M1 to M4 |
 | `STA-4` | How large is the real market, and who else serves it? | Business | No | A5.4 |
@@ -337,6 +337,8 @@ Agents save figures under exactly these names. A ratio with a missing required f
 
 **Banks and insurers:** `cet1_ratio`, `cet1_requirement`, `cet1_capital`, `lcr`, `nsfr`, `bad_loan_ratio`, `cost_to_income`, `return_on_equity`, `latest_quarter_profit`, `one_off_gains`, `dividend_per_share`, `dividend_per_share_prior_period`, `deposits`, `deposits_prior_quarter`, `uninsured_deposits`, `unrealised_bond_losses`, `solvency_ratio`, `combined_ratio`
 
+**New for rule version 7:** `related_party_sales`, `quarter_revenue`, `quarter_revenue_prior_year`, `owner_loans`, `trade_loans`, `pledged_stock_and_invoices`, `lease_interest`, `funds_raised_as_shares`, `other_equity_payments`, `other_equity_instruments`, `liquidity_maintenance_ratio`, `core_funding_ratio`
+
 **Built from other figures**
 
 | Name | Formula |
@@ -355,7 +357,7 @@ Agents save figures under exactly these names. A ratio with a missing required f
 - **Count leases once:** `lease_liabilities` holds only leases that aren't already inside reported debt. For GDS that is the 1,313.6 of operating leases.
 - **`cash_tax` missing:** use `tax_expense` and label the ratio an **estimate**.
 - **`capex_next_12m` missing:** use last year's `capital_spending` and label the ratio an **estimate** (note on L17).
-- **`cash_raised_after_balance_date`:** add it to cash in L5 and L17, and add the same amount to debt (A3.2).
+- **`cash_raised_after_balance_date`:** add it to cash in L5, L17 and T3. Add it to debt only if it was borrowed (A3.2).
 - **Restricted cash not separated:** use total cash and add a note.
 - **Undrawn credit lines:** calculate L5 and L17 with and without them. If the report doesn't say they are committed, ask for proof (A2.1 rule 14).
 - **`principal_due_12m` missing:** use total short-term debt and label the ratio an **estimate** (note on L1).
@@ -369,28 +371,28 @@ Formulas and levels are in the finance reference. This section settles what it l
 
 ### 7.1 Which EBITDA sets the level
 
-Show both. **Adjusted EBITDA sets the level** only if the company published a full list of adjustments. Otherwise use unadjusted EBITDA. The code always uses the general level first. The Decision agent can then lower it if evidence shows that a sector level in A3.4 applies.
+Show both. **Adjusted EBITDA sets the level** only if the company published a full list of adjustments. Otherwise use unadjusted EBITDA. If the company's EBITDA still contains one-off gains, take them out for lending (A2.1 rule 5). If a document shows that a sector case in A3.4 applies, the sector level decides. Otherwise the general level does.
 
 ### 7.2 Stress test
 
 | Case | EBITDA | Interest |
 |---|---|---|
 | **Base** | Last 12 months. After a confirmed shutdown, current trading, or zero if there is no figure, labelled an estimate (A3.2) | Last 12 months |
-| **Downside** | Down 20% | Plus 1 point on floating-rate debt |
-| **Severe** | Down 35%, then less the largest customer's share of gross profit | Plus 2 points on floating-rate debt |
+| **Downside** | Down 20%. A loss gets 20% bigger | Plus 1 point on all borrowings |
+| **Severe** | Down 35%, then less the largest customer's share of gross profit. A loss gets 35% bigger | Plus 2 points on all borrowings |
 
 - Tax, maintenance spending and principal due stay the same in every case.
 - Calculate L1, L16 and L17 in all three cases. Only L16 and L17 can change the verdict (A3.5).
-- If floating-rate debt is unknown, apply the increase to all debt and add a note.
+- The rate rise covers fixed and floating debt, and trade and gold loans. Leave out leases.
 - If the largest customer is unknown, leave out that part of the severe case and add a note.
 
 ### 7.3 Families
 
 Use the family table in A2.2. **Each family gives one finding,** at the level of its worst ratio.
 
-- **Warnings in three or more families count as one High.** Warnings with an asterisk don't count.
+- **Warnings in three or more families count as one High.** Warnings with an asterisk don't count, except K4, K8 and K9.
 - **High in two or more families** gives the worst verdict for equity, start-ups, banks and insurers. It doesn't apply to loans to ordinary borrowers.
-- **An asterisk level is capped at Warning,** except the five exceptions in A2.2.
+- **An asterisk level is capped at Warning,** except the six exceptions in A2.2.
 - **Rules and governance** is one family for every High finding that comes from a rule, not a ratio. One fact counts only once.
 - **A low L1 is a Warning, not High,** if the refinancing or strong borrower exception applies. The strong borrower exception also covers L17 in the Downside case (7.6).
 
@@ -429,7 +431,7 @@ Follow A2.3, and count open A2.3 numbers (section 5). A question is **answered**
 
 **For banks and insurers,** the lender core test fails if K1, K2, K3 or N1 is below its legal minimum. L16, L17 and T1 to T4 don't apply. If K7 is High, the best verdict is `lend_with_conditions` (A2.4).
 
-> **Two of these rules may change.** Testing on 30 December found faults in T3 and in the stress test for loss-making companies (A14, items 68 and 72). Keep both easy to edit.
+> **Version 7 changed T3, the stress test and other rules.** The [list of code changes](RULES_V7_CODE_CHANGES.md) shows what the code must do differently. Keep T3 easy to edit: it is still the least proven rule.
 
 ### 7.7 Expected return for listed equity
 
@@ -437,7 +439,7 @@ Follow A2.3, and count open A2.3 numbers (section 5). A question is **answered**
 2. **If the user enters target prices and probabilities,** code uses them instead and says so in the report. The probabilities must add up to 100%.
 3. **Compare the yearly return, after 0.217% trading costs, with the required return:** the cost of equity, but never below 8%.
 4. **Buy needs a second method** that agrees, such as peer multiples from at least four companies (A4.4). With one method, or methods that disagree, the best verdict is `hold`. A higher row in A2.4 still gives `sell`: a yearly return below 0%, a confirmed Critical event, or High findings in two families.
-5. **Banks and insurers** use fair price-to-book (A4.9).
+5. **Banks and insurers** use fair price-to-book (A4.9), with a cost of equity of at least 8%. The bear case uses an ROE 3 points lower.
 
 If the share price or the figures for both methods are missing, the verdict is `hold`, with `missing_information` set to true.
 

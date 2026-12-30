@@ -1,6 +1,6 @@
 # Goal-Based Due Diligence Agent
 
-**Product requirements document · Version 1.11 · 30 December 2026 · Working title**
+**Product requirements document · Version 1.12 · 30 December 2026 · Working title**
 
 > **In one paragraph.** A bank analyst or investor names a company and says what decision they face: lend to it, buy its shares, or back it as a start-up. The agent then plans its research around that decision, gathers evidence from several sources, checks the sources against each other, and writes a cited report with a draft verdict. The report shows contradictions, risks, recent changes and specific next steps. A person always makes the final decision.
 
@@ -8,6 +8,7 @@
 
 |Section|Change|
 |---|---|
+|**5, 16**|Version 1.12: matched to finance rule version 7. L19 and S9 added, and six exceptions instead of five|
 |**5, 6, 7, 8, 9, 13, 16, B1, B3**|Version 1.11: matched to finance rule version 6. New ratio IDs, verdict names, GDS figures and SME definition|
 |**1, 3, 4, 10**|Version 1.4: Hong Kong companies only, with a scope check before research starts|
 |**5**|Each checklist row now points to its ratios and rules in the finance reference|
@@ -156,7 +157,7 @@ That guidance also says collateral is secondary; the first consideration is the 
 |Focus|Information needed|Checks and outputs|Finance reference|
 |---|---|---|---|
 |**Purpose and repayment source**|Use of funds, repayment schedule, cash source named by the borrower|Does the stated purpose match recent spending and announcements?|A3.1, A3.7|
-|**Repayment capacity**|Operating cash flow, capital spending, interest, principal due, 3–5 years of accounts|Debt service cover, interest cover, base and stressed cases|L1, L2, L11, L13, L16, L18; loan periods T1 to T4 (A3.10); stress test A3.5|
+|**Repayment capacity**|Operating cash flow, capital spending, interest, principal due, 3–5 years of accounts|Debt service cover, interest cover, base and stressed cases|L1, L2, L11, L13, L16, L18, L19; loan periods T1 to T4 (A3.10); stress test A3.5|
 |**Existing debt**|All borrowings, maturities, undrawn lines, guarantees, leases, loans to related parties|Net debt to EBITDA, 12-month maturities against cash, foreign currency debt, hidden debt|L3, L4, L5, L8, L9, L14, L15|
 |**Liquidity and working capital**|Free and restricted cash, receivable ageing, inventory, payables|12-month cash cover, current ratio, cash conversion days, unusual period-end moves|L5, L6, L7, L12, L17|
 |**Covenants and default signs**|Breaches, waivers, going-concern wording, auditor change or qualification|Severity from the finance reference. An auditor change is High only if there is a dispute or the auditor resigns|A2.5, A3.6, A11.1, A11.9|
@@ -189,7 +190,7 @@ looks for outside proof.
 |Focus|Information needed|Checks and outputs|Finance reference|
 |---|---|---|---|
 |**Team**|Founder history, relevant experience, commitment, other directorships|Career claims checked against independent sources|A5.4|
-|**Traction**|Revenue, users, retention, contracts, pipeline|Separate signed revenue from pilots, letters of intent and forecasts. Check for one-off revenue and a shrinking customer base|S5, S7, S8; A5.4|
+|**Traction**|Revenue, users, retention, contracts, pipeline|Separate signed revenue from pilots, letters of intent and forecasts. Check for one-off revenue and a shrinking customer base|S5, S7, S8, S9; A5.4|
 |**Unit economics and runway**|Gross margin, cost to win a customer, monthly burn, cash balance|Months of runway; whether the raise reaches the next milestone|S1 to S4, S6; M1 to M4 for marketplaces|
 |**Market and competition**|Bottom-up market size, rivals, substitutes, pricing|Rebuild the market figure from stated assumptions|A5.4|
 |**Technology and IP**|Patents, ownership of code and inventions, product evidence, licences|Is the IP owned by the company or by a founder or university?|A5.4|
@@ -707,7 +708,7 @@ this.
 
 - Keep all levels and rule limits in one settings file, not in the code, so a change takes one edit.
 - Label every output “draft levels, not yet reviewed”.
-- Levels marked with an asterisk can raise a Warning, never a High, apart from the five exceptions in A2.2.
+- Levels marked with an asterisk can raise a Warning, never a High, apart from the six exceptions in A2.2.
 - The [review pack](finance_review_pack.md) has a recommendation for each group.
 
 **To do**
