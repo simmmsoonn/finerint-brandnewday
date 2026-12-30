@@ -2,7 +2,7 @@
 
 A FastAPI server that plans, researches, calculates and writes a cited due diligence report for three goals: lender, listed equity and start-up. The [PRD](../PRD_Goal_Based_Due_Diligence_Agent.md) says what it does, the [technical specification](../TECH_SPEC.md) how the parts fit, and the [finance reference](../due_diligence_agent_finance_reference_1.md) holds every formula. The rules follow **Rule Version 6**. PRD 1.13 and the third draft of the technical specification describe this backend as it is built.
 
-> Every verdict is a **draft recommendation. Not advice. A person decides.** The warning levels are **draft levels, not yet reviewed**. Dixon approved the five fixes of version 6. Hans still has to confirm them.
+> Every verdict is a **draft recommendation. Not advice. A person decides.** The warning levels are **draft levels, not yet reviewed**. Dixon and Hans approved the five fixes of version 6.
 
 ## Start it
 
@@ -156,7 +156,7 @@ The technical specification changed too: the verdict names (`no_lend_for_now`, `
 
 `tests/test_v6_rules.py` checks these rules against the real cases in the team's [test log](../test_log.md). The inputs for WellChange and Masonglory come from their SEC filings.
 
-**Version 7 isn't built.** The finance reference in this repository is already version 7, with 27 changes (68 to 94). This code still follows version 6. The [list of code changes for version 9](../RULES_V9_CODE_CHANGES.md) also covers version 7. Two of the changes are prepared for:
+**Versions 7 to 10 aren't built.** The finance reference in this repository is already version 10, which Hans hasn't approved yet. This code still follows version 6. The [list of code changes](../RULES_CODE_CHANGES.md) shows what to build, and in what order. Two of the changes are prepared for:
 - **68, stress on a loss:** set `stress.losses_grow` to `true` in `settings.yaml`.
 - **69 and 72, changes to T3:** all of T3 is in `_check_cover` and the two short functions above it, in `app/rules/loans.py`.
 
@@ -192,4 +192,4 @@ The technical specification changed too: the verdict names (`no_lend_for_now`, `
 - **Without a loan request,** the plan leaves out LEN-1, LEN-6 and LEN-7 (A2.3), and the headline says "covers the borrower only, not a specific loan".
 - **"One Tier A source with nothing against it"** (PRD section 8) is read strictly. If a weaker source contradicts it, the question is "single source" even when the conflict is explained, so confidence is Medium at best.
 - **Rules that wait for a reviewer,** such as the latest quarter in K7 (fix 63), say so beside the ratio (`awaiting_confirmation` in `settings.yaml`).
-- **Not in version 1:** comparing runs (R13), custom templates (R15), Traditional Chinese reports, later goals and rule version 7.
+- **Not in version 1:** comparing runs (R13), custom templates (R15), Traditional Chinese reports, later goals and rule versions 7 to 10.

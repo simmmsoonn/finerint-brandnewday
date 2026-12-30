@@ -1,17 +1,22 @@
-# Code changes for finance rule version 9
+# Code changes for finance rule version 10
 
-**For Yohanes · 31 December 2026 · Compared with `main` at commit `9ea46dc`**
+**For Yohanes · 31 December 2026 · Compared with the backend on `main` at commit `75b1829`**
 
-This list says what the backend must change to go from rule version 6 to version 9. It replaces the version 7 list on the branch `docs/version-7`. Numbers in brackets are the change numbers in C1 of the finance reference. If this list and the rules disagree, the rules are right.
+This list says what the backend must change to go from rule version 6 to version 10. Numbers in brackets are the change numbers in C1 of the [finance reference](due_diligence_agent_finance_reference_1.md). If this list and the rules disagree, the rules are right.
 
 **This list comes from reading the code. Nothing was run, and no code was changed.**
 
 **Before you start**
 
-- **The version 9 rules aren't in `main` yet.** `main` still has version 7. Read version 9 on the branch [`finance/version-8`](https://github.com/simmmsoonn/finerint-brandnewday/blob/finance/version-8/due_diligence_agent_finance_reference_1.md), and merge that branch first.
-- **Approval:** Hans approved version 9 and said that Dixon approves too. Dixon still has to confirm this.
-- **Don't build version 10 yet.** Hans hasn't approved it. Section 9 shows which parts of the code it would touch.
-- **Change `rule_version` to 9 last,** when sections 1 to 6 are done. If there isn't time for all of it before the submission, leave it at 6, so the app doesn't claim rules that it doesn't follow.
+| Sections | Rule version | Approved by |
+|---|---|---|
+| **1 to 7** | 7, 8 and 9 | Hans and Dixon. Dixon confirmed on 31 December 2026 |
+| **8** | 10 | Dixon, on 31 December 2026. **Hans hasn't approved it yet** |
+
+- **Start with sections 1 to 7.** They don't depend on Hans's answer about version 10.
+- **Build section 8 last, and make it easy to switch off,** for example with one setting. If Hans says no, the app can then stay on version 9.
+- **Change `rule_version` last.** Use 9 when sections 1 to 7 are done, and 10 when section 8 is done and Hans has approved it. If there isn't time before the submission, leave it at 6, so the app doesn't claim rules that it doesn't follow.
+- **Version 10 didn't pass its test.** In round 8, 21 of 30 cases passed, and the target was 27 ([test log](test_log.md)). A version 11 may follow. Wait for this list to be updated before you build any of it.
 
 ## 1. Loans: these can change a decision
 
@@ -111,7 +116,22 @@ This list says what the backend must change to go from rule version 6 to version
 | **60** | `settings.yaml`, `cost_of_equity_estimate` | It has rates for RMB and HKD only. USD uses the US 10-year yield. Any other currency uses its own 10-year government yield, and the euro uses Germany's (123) |
 | **61** | Cross-checker | The question on total debt is answered when the company's own papers show total debt and the amount due in 12 months. A figure found only on a data site leaves it open (97) |
 
-## 8. What helps to build and test it
+## 8. Version 10: build last
+
+**Hans hasn't approved these yet.**
+
+| # | File | Now | Version 10 |
+|---|---|---|---|
+| **62** | `engine.py`, `lender.py` and `loans.py` | A failed core test or T3 stands, also for a group that earns through associates and joint ventures | If the core test or T3 fails, work out L1, L16, L17 and T3 again with the cash dividends from associates and joint ventures added to EBITDA. If L16 and L17 are then not both below 1.00x, and T3 passes where it applies: Lend with conditions at best. A3.2 has the four limits on which dividends count. Show both sets of figures (124) |
+| **63** | `equity.py`, `fair_price_to_book` | A return below 0% gives Sell | For a life insurer, first work it out again with the three-year average of its operating return on equity. If that gives 0% or more: Hold at best, with Medium confidence at best. It can never give a Buy. A confirmed Critical event, or High findings in two families, still gives Sell (125) |
+| **64** | `lender.py`, L9 | Total liabilities / total assets | Take customers' advances off both. If the advances are as large as total assets or larger, L9 is High. Show the plain ratio beside it (126) |
+| **65** | `events.yaml`, `investigation` | No rule for former managers | Medium if the person left more than 12 months before it was announced, and has no post or control any more. High if an official source or the company says that the company itself is affected. If only news says so, it is a High event that isn't confirmed (129) |
+
+**Change 53 comes before change 62,** because both need the dividends received. Change 62 needs them for each of the last three years, and the money paid into the same companies.
+
+Changes 127, 128 and 130 are about funds and bonds, which aren't in version 1 of the product.
+
+## 9. What helps to build and test it
 
 **Already right in the code**
 
@@ -134,7 +154,10 @@ This list says what the backend must change to go from rule version 6 to version
 | `pre_sale_deposits`, `pre_sale_cash_included` | 16 |
 | `income_that_may_not_last` | 18 |
 | `funds_raised_as_shares`, `debt_repaid_after_year_end` | 50 |
-| `associate_dividends_received` | 53 |
+| `associate_dividends_received` | 53, 62 |
+| `paid_into_associates` | 62 |
+| `insurer_operating_profit_after_tax` | 63 |
+| `customer_advances` | 64 |
 | `fines_unpaid` | 38 |
 | `liquidity_maintenance_ratio`, `core_funding_ratio` | 25 |
 | `other_equity_payments`, `other_equity_instruments` | 28 |
@@ -155,24 +178,14 @@ This list says what the backend must change to go from rule version 6 to version
 | Mainland bank with a CET1 ratio of 4.8% | Critical | 26 |
 | Galaxy Entertainment: -18.9% a year with 2022, 24.7% without it | Hold, not Sell | 32 |
 | Price HK$10.00, value HK$12.60, required return 9%, dividend HK$0.40 | Target price HK$11.36 | 46 |
+| CK Infrastructure, 2024: L16 0.74x and L17 0.71x, or 6.47x and 1.19x with the dividends | Lend with conditions, not No lend | 62 |
+| Road King, 2022: L16 0.03x and L17 0.66x, or 0.40x and 0.71x with the dividends | Still No lend | 62 |
+| AIA on 30 April 2025: -1.5% a year on reported ROE | Hold, not Sell | 63 |
 
-The company figures come from the finance team's test log. The other rows are invented examples or simple arithmetic.
+The company figures come from the finance team's test log. Those for changes 62 and 63 come from a [rough screen](test_records/version_10/screens.md) with Yahoo Finance figures, so check them against the reports first. The other rows are invented examples or simple arithmetic.
 
 **For Dixon and Hans to settle**
 
 - **GDS in A13.1 and change 7.** The rule now leaves US operating leases out of the debt due, but the expected L5 and L17 for GDS still include them. Without them, L5 is 3.92x instead of 3.81x, and L17 is 2.13x instead of 2.10x. No level changes. Say which figures the test should expect.
 
 **Not in version 1 of the product:** changes 71 and 102 (funds that never close) and 92 (issuer ratios on bonds). Change 117 is about test rounds, not code.
-
-## 9. Don't build yet: version 10
-
-Version 10 is on the branch `finance/version-10`. **Hans hasn't approved it.** It would touch these parts:
-
-| C1 number | What it would change | Part of the code |
-|---|---|---|
-| **124** | A failed core test or T3 is run again with cash dividends from associates and joint ventures | `lender.py`, `loans.py`, `engine.py` |
-| **125** | Life insurers as shares: a second look on operating ROE before a Sell | `equity.py`, `fair_price_to_book` |
-| **126** | L9 leaves out customers' advances | `lender.py`, L9 |
-| **129** | When an investigation into a former manager counts | `events.yaml` |
-
-Changes 127, 128 and 130 are about funds and bonds, which aren't in version 1 of the product.
