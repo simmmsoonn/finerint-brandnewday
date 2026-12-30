@@ -33,6 +33,11 @@ test("a match is taken without asking only if it is clear", () => {
   expect(clearMatch(many, "CK Asset Holdings")).toBe(many[1]);
   expect(clearMatch([many[0]!], "ck")).toBe(many[0]);
   expect(clearMatch([], "ck")).toBeNull();
+  const listed = { ...match("Tencent Holdings Limited", "0700.HK") };
+  listed.company = { ...listed.company, listed_on_hkex: true };
+  const shell = { ...match("Tencent Limited"), in_scope: null };
+  expect(clearMatch([listed, shell, match("Tencent Mobility Limited")], "Tencent")).toBe(listed);
+  expect(clearMatch([shell, match("Tencent Mobility Limited")], "Tencent")).toBeNull();
 });
 
 test("a lender case carries the loan, with the amount as text", () => {

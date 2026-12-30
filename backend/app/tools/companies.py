@@ -83,6 +83,8 @@ def merge(matches: list[Company]) -> list[Company]:
 # ------------------------------------------------------------------ the Hong Kong listing
 _LISTED = re.compile(r"(?:HKEX|SEHK|HKSE|HKG|Hong Kong Stock Exchange|Stock Exchange of Hong Kong(?: Limited)?|stock code|港交所|聯交所|联交所|股份代號|股票代码|股份代码)[^0-9]{0,40}0*(\d{1,5})(?!\d)|(?<!\d)0*(\d{1,5})\.HK\b", re.I)
 
+_A_YEAR = re.compile(r"(?:\b(?:in|since|on|from|during|of|year|by|until)\b|(?:jan|feb|mar|apr|may|june?|july?|aug|sept?|oct|nov|dec)[a-z]*\.?,?|\()\s*(?:19[5-9]\d|20[0-4]\d)$", re.I)
+
 
 def listing_in(text: str, name: str, code: str | None) -> str | None:
     """A Hong Kong stock code printed close to the company's name. If the user gave a code, it has to be that one."""
@@ -91,6 +93,8 @@ def listing_in(text: str, name: str, code: str | None) -> str | None:
     words = company_words(name)
     for match in _LISTED.finditer(text):
         found = hkex_code(match.group(1) or match.group(2))
+        if match.group(1) and _A_YEAR.search(match.group(0)):
+            continue  # "Listed on the Hong Kong Stock Exchange in 2007" isn't a stock code
         near = text[max(0, match.start() - 160): match.end() + 60]
         if found and words and words <= company_words(near) and (code is None or found == code):
             return found
@@ -219,7 +223,7 @@ def _own(row: dict[str, Any]) -> Found:
     from ..agents.scope import hkex_code
 
     code = hkex_code(str(row["code"]))
-    company = Company(legal_name=row["name"], lei=row["lei"], place_of_registration=row["place"], hong_kong_incorporated=row["place"] == "Hong Kong", scope_evidence=f"GLEIF records its place of registration as {row['place']}")
+    company = Company(legal_name=row["name"], lei=row.get("lei"), place_of_registration=row["place"], hong_kong_incorporated=row["place"] == "Hong Kong", scope_evidence=f"GLEIF records its place of registration as {row['place']}" if row.get("lei") else None)
     return Found(_listed(company, code, f"Listed on HKEX as {code}, from {OURS}"), [OURS], listed_by=OURS)
 
 
@@ -284,7 +288,7 @@ def look_up(services: "Services", name: str | None, code: str | None, today: dat
     board = _Board()
     rows = [row for row in own_list() if (name and any(fits(name, known) for known in (row["name"], *row.get("also", [])))) or (code and _own(row).company.stock_code == code)]
     for row in rows:
-        board.put(f"own {row['lei']}", _own(row))
+        board.put(f"own {row['code']}", _own(row))
     known_by_code = next((row["name"] for row in rows if code and _own(row).company.stock_code == code), None)
     wanted = name or known_by_code
 
@@ -325,7 +329,8 @@ def join(found: list[Found]) -> list[Found]:
     for one in sorted(found, key=lambda item: item.sources[0] == SEC):  # The SEC often has a name in capital letters
         def same(other: Found) -> bool:
             by_lei = bool(one.company.lei and one.company.lei == other.company.lei)
-            return by_lei or (same_record(one.company, other.company) and not _clash(one.company, other.company, ("place_of_registration", "stock_code")))
+            by_code = bool(one.company.stock_code and one.company.stock_code == other.company.stock_code and company_words(one.company.legal_name) == company_words(other.company.legal_name))
+            return by_lei or by_code or (same_record(one.company, other.company) and not _clash(one.company, other.company, ("place_of_registration", "stock_code")))
         places = [index for index, other in enumerate(joined) if same(other)]
         # "Tencent Limited" and "Tencent Holdings Limited" are two companies, so the whole name decides between them.
         exact = [index for index in places if joined[index].company.lei == one.company.lei or _words(joined[index].company.legal_name) == _words(one.company.legal_name)]

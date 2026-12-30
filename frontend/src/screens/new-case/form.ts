@@ -45,12 +45,21 @@ export function publishedProblem(published: string, asOf: string, today: string)
   return !published && asOf < today ? "Add its date, because this case only uses information up to a past date." : null;
 }
 
-/** The match that needs no question: the only one, or the only one with exactly the typed name. */
+const plainName = (name: string) => name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+/** "Tencent Holdings Limited" and "Tencent Limited" are both "tencent" to a person who types a name. */
+const core = (name: string) => plainName(name).replace(/\b(?:the|limited|ltd|plc|inc|corp|corporation|company|co|holdings?|group|incorporated)\b/g, " ").replace(/\s+/g, " ").trim();
+
+/**
+ * The match that needs no question. The one company listed in Hong Kong under the typed name comes first, because an unknown "Tencent Limited"
+ * is never what somebody means by "Tencent". Without one, an exact name counts only if its Hong Kong link is proven. Otherwise the person chooses.
+ */
 export function clearMatch(matches: CompanyMatch[], typed: string): CompanyMatch | null {
   if (matches.length === 1) return matches[0]!;
-  const plain = (name: string) => shortName(name).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
-  const same = matches.filter((match) => plain(match.company.legal_name) === plain(typed));
-  return same.length === 1 ? same[0]! : null;
+  const same = matches.filter((match) => core(match.company.legal_name) === core(typed));
+  const listed = same.filter((match) => match.company.listed_on_hkex);
+  if (listed.length === 1) return listed[0]!;
+  const exact = same.filter((match) => plainName(shortName(match.company.legal_name)) === plainName(shortName(typed)) && match.in_scope);
+  return listed.length === 0 && exact.length === 1 ? exact[0]! : null;
 }
 
 export type Chosen = { match: CompanyMatch } | { typedName: string; typedCode: string };

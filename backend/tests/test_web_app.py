@@ -423,7 +423,7 @@ def test_every_row_of_our_own_list_can_be_used():
     rows = load_yaml(CONFIG / "hk_listed.yaml")["companies"]
     assert 20 <= len(rows) <= 60 and len({row["code"] for row in rows}) == len({row["lei"] for row in rows}) == len(rows)
     for row in rows:
-        assert hkex_code(str(row["code"])) and len(row["lei"]) == 20 and row["place"] and row["seen_in"] and row["filed"] <= date.today()
+        assert hkex_code(str(row["code"])) and len(row["lei"]) == 20 and row["place"] and (row["filed"] <= date.today() if row.get("seen_in") else row["seen_at"] and row["checked"] <= date.today())
         assert scope_of(companies._own(row)) and "our own list" in proof(companies._own(row))
 
 
@@ -440,3 +440,11 @@ def test_the_agent_log_survives_a_restart(tmp_path):
         assert len(before) > 10 and log() == before and before[-1]["message"] == "The report is ready"
         raw = b"".join(path.read_bytes() for path in (tmp_path / "var").rglob("*") if path.is_file())
         assert b"The report is ready" not in raw and b"researcher started" not in raw  # Saved, but encrypted
+
+
+@pytest.mark.parametrize("text, code", [
+    ("BYD Company Limited listed on the Hong Kong Stock Exchange in 1995", None), ("ANTA Sports was listed on the Hong Kong Stock Exchange in July 2007, stock code 2020", "2020.HK"),
+    ("AAC Technologies, Hong Kong stock code 2018", "2018.HK"), ("Country Garden (SEHK: 2007)", "2007.HK")])
+def test_a_year_is_never_read_as_a_stock_code(text, code):
+    """Seen live: BYD got the code 1995.HK, from the year of its listing."""
+    assert companies.listing_in(text, " ".join(text.split()[:2]).strip(","), None) == code
