@@ -1005,3 +1005,269 @@ Two independent checks read the log, the reference and the review pack again. **
 - **Proposal 72a** would also have let Top Win through, a trader with negative EBITDA. It now needs L16 of 1.00x or more.
 - **Proposal 69** didn't say which figure decides. It now does.
 - **BOC Hong Kong and Nanyang:** return on equity now leaves out payments to holders of the banks' additional capital.
+
+# Rule version 7: 27 changes (30 December 2026)
+
+Dixon told us that he and Hans approve the ten fixes from round 4 (68 to 77) and 17 smaller choices (78 to 94). **Dixon approved the 17 as a set before the full list was shown to him.** The list was shown right after, so he and Hans can still change any of them. A change would mean that round 5 can't count as clean. Three AI reviewers read the draft and a fourth challenged their findings: 58 of 59 held up. Frozen as version 7 (SHA-256 `432bb8d0c2a25436...`, commit `4ef0c7b`). C1 of the reference lists every change.
+
+## Rerun of earlier cases under version 7
+
+**This rerun doesn't prove the rules,** because these cases were used to write them. Only cases that a change can reach were rerun, using the figures already in this log.
+
+| Entity | Version 6 | Version 7 | Main reason |
+|---|---|---|---|
+| **Advance JV** | No lend | **Lend with conditions** | Fix 69. T3 is 0.55x with the owner's loan and 1.24x without it. Conditions: the owner ranks behind us and isn't repaid first, and gives a guarantee |
+| **JM Group** | No lend | **Lend with conditions** | Fix 72. Its trade loans of HK$43.6m are covered by unpaid invoices of HK$64.4m. Without released provisions, L16 is 1.39x and T3 passes only with cash it holds. L17 is still below 1.00x |
+| **PacWest** | Lend | **Lend with conditions** | Fix 73. Warnings in three families: Capital, Funding and Profitability |
+| **Western Alliance** | Lend | **Lend with conditions** | Fix 73. The same three families |
+
+**Same decision, different reason**
+
+| Entity | What changed |
+|---|---|
+| **Swire Properties** | Still Lend with conditions. The 2-year limit is gone, and the condition is a refinancing plan |
+| **Chow Tai Fook** | Still Lend with conditions. It now passes T3 without its bond sale, with leases counted: 1.43x in year 1 |
+| **Masonglory** | Still Lend with conditions. The core test passes with the directors' loan, so no signed agreement is needed. L18 is still High |
+| **Top Win, Green Circle** | Still No lend. Their Downside L16 is now lower than the base case: -0.21x and -0.11x |
+| **Shui On Land** | Still No lend. Its Downside L16 of 0.82x is too low for the refinancing rule |
+| **BOC Hong Kong** | Still Hold. Value HK$46.6. The bear case gives about 3% a year. Peers still disagree |
+| **MoneyHero** | Still Don't invest. L3 and L4 are now High as well, because it has debt and negative EBITDA |
+| **Partners Group, Hamilton Lane** | Both have positive returns since launch, so the new test passes |
+| **Insurers** | N3 without one-off gains wasn't recalculated. For a lender it matters only if the return turns negative |
+
+No other logged decision was found to depend on the changes. L19 and S9 weren't looked up again for older cases.
+
+# Round 5
+
+## Fixed before looking at figures (30 December 2026, rule version 7)
+
+**How they were chosen.** None was tested for the same goal before. Hang Seng Bank was tested earlier as a borrower and for two gold products, but not for a deposit. Bank of East Asia was tested earlier as a borrower, for a bond and for a deposit, but not for gold. Acco Group was a reserve in round 4 and wasn't tested. The three SMEs and Cre8 follow the round 4 rule: the next most recent first-time US listings of companies based in Hong Kong. Only the listing type, staff numbers and industry were looked at. Four companies were dropped before the list was fixed, because their websites block automated visits: Chow Sang Sang, Shangri-La Asia, First Pacific and Hongkong and Shanghai Hotels.
+
+| Goal | Entity | Test date | Invented request |
+|---|---|---|---|
+| **Corporate borrower** | Wharf REIC (1997) | 31 March 2025 | HK$1,000m, 5 years, 5%, general use |
+| **Corporate borrower** | Pacific Basin Shipping (2343) | 31 March 2025 | Same |
+| **Corporate borrower** | K. Wah International (0173) | 30 April 2025 | Same |
+| **Corporate borrower** | VSTECS Holdings (0856), a distributor | 30 April 2025 | HK$300m, 5 years, 5%, general use |
+| **Unlisted, 193 staff** | Uptrend Holdings (building works) | Final prospectus, 30 November 2026. Treated as still unlisted | HK$3m, 5 years, 6%, monthly, general use |
+| **Unlisted, 87 staff** | Cre8 Enterprise (printing) | Final prospectus, 23 July 2025. Same | Same |
+| **SME borrower** | Acco Group Holdings | Final prospectus, 17 October 2025. Same | Same |
+| **SME borrower** | ChowChow Cloud International | Final prospectus, 16 September 2025. Same | Same |
+| **SME borrower** | Hang Feng Technology Innovation | Final prospectus, 12 September 2025. Same | Same |
+| **Bank borrower** | China CITIC Bank International | 30 April 2025 | n/a |
+| **Bank borrower** | Public Bank (Hong Kong) | 30 April 2025 | n/a |
+| **Bank borrower** | Comerica (US) | 28 February 2023 | n/a |
+| **Insurer borrower** | Sun Life Financial | 31 March 2026 | n/a |
+| **Insurer borrower** | Hippo Holdings (US) | 1 March 2023 | n/a |
+| **Shares** | Lenovo (0992) | 31 July 2024 | n/a |
+| **Shares** | SITC International (1308) | 31 March 2025 | n/a |
+| **Shares, bank** | Bank of Communications (3328) | 31 March 2025 | n/a |
+| **Start-up** | Instacart (CART), US$30 offer price | 19 September 2023 | n/a |
+| **Start-up** | Allbirds, US$15 offer price | 3 November 2021 | n/a |
+| **Start-up** | Yatsen, US$10.50 offer price | 19 November 2020 | n/a |
+| **Bond** | CK Hutchison 10-year US dollar bond, sold in September 2024 | Issue date | Professional investor, held to maturity |
+| **Bond** | Melco Resorts Finance 7.625% 2032, sold in April 2024 | Issue date | Same |
+| **ETF** | Global X Hang Seng High Dividend Yield (3110) | Latest factsheet | n/a |
+| **Active fund** | JPMorgan ASEAN Fund | Latest factsheet | n/a |
+| **Cash** | Hang Seng Bank, 3 months | December 2026 | HK$1,000,000, full protection not needed |
+| **Cash** | Fusion Bank, 3 months | December 2026 | Same |
+| **Gold** | Bank of East Asia paper gold | December 2026 | HK$100,000 of a HK$2,000,000 portfolio, 5% target |
+| **Gold** | TSL gold, 1 tael | December 2026 | Same |
+| **Private fund, never closes** | Starwood Real Estate Income Trust | Latest report | Professional investor |
+| **REIT** | Sunlight REIT (0435) | 30 December 2026 | Same |
+
+**Peers, fixed now.** Lenovo: HP, Dell, Acer, Asustek, Quanta. SITC: COSCO Shipping (1919), OOIL (0316), Evergreen Marine, Wan Hai, Regional Container Lines. Bank of Communications: ICBC, China Construction Bank, Agricultural Bank, Bank of China, China Merchants Bank, all Hong Kong shares.
+
+**New this round:** separate AI testers apply the written rules on their own, so unclear wording shows up. Another checks their work.
+
+**Rules for this round**
+- A company is replaced only if its documents can't be opened at all, and before any figure is seen.
+- Problems are logged. No rule changes until the round ends.
+- HKEX sites and mirror copies aren't opened.
+
+**Limit known in advance:** the later history of Comerica, Hippo, Instacart, Allbirds, Yatsen and Lenovo is partly known, so those choices aren't fully neutral. The start-ups, Comerica and Hippo are US-listed and test the rules only.
+
+## Round 5 results (rule version 7, no rule changed)
+
+**How it was done.** Four AI testers applied the written rules on their own. Three other AI checkers then compared the deciding figures with the source documents, and tried to disprove each problem. A fourth merged what was left. The checkers changed one decision (VSTECS) and corrected several figures. The tables show the corrected results.
+
+### Lending
+
+| Entity | Main numbers | Decision | What happened next | Looks right? |
+|---|---|---|---|---|
+| **Wharf REIC** | L16 4.03x (Downside 2.65x). L17 1.25x, or 0.51x without its HK$11.4bn of undrawn lines. L1 0.66x. L3 3.51x (Warning). T3 passes | **Lend with conditions:** proof of how much of the lines is committed | Profit +5% in 2025. No default found | Yes |
+| **Pacific Basin** | L16 8.38x (Downside 5.05x). L17 2.49x. T3 at least 1.24x. No High finding | **Lend** | Profit fell 56% in 2025 (search extract). Net cash, no default found | Yes |
+| **K. Wah International** | L16 0.05x. L17 5.35x, or 1.83x without its HK$17.7bn of undrawn lines. L3 6.5x: High. T3 without the lines is 0.55x in year 2 | **Lend with conditions:** proof that the lines last as long as the loan, and a refinancing plan | Loss of HK$869m in 2025. No default found | Yes |
+| **VSTECS** | From Yahoo Finance only. L16 3.39x. L17 0.59x. L9 77%: High. T3 2.17x if its loans are trade loans, 0.63x if not. Audit opinion and loan list not found | **No lend for now** | Profit up in 2025. No default found | Not a full test |
+| **Uptrend** (193 staff) | L16 9.48x. L17 1.83x. T3 1.26x in year 1. L19 at least 57%: High, because its owner's family controls the customers | **Lend with conditions:** owner's guarantee, and contracts behind the related sales | Too recent | Can't be judged |
+| **Cre8** (87 staff) | L16 24.1x. L17 0.91x and L1 0.37x with the HK$11.6m owed to its owners. T3 1.002x. Going concern doubt: High | **Lend with conditions** | Profit HK$5.3m in 2025. It paid its owners back HK$10.6m | Yes |
+| **Acco** (SME) | No bank debt. L17 19.8x. T3 about 11x | **Lend with conditions:** owner's guarantee and credit check | Operating income fell 79% in the year to June 2026. Operating cash still positive | Yes |
+| **ChowChow Cloud** (SME) | L16 79x. L17 about 10x. T3 6.5x. L9 71%: High, because customers' prepayments count as liabilities. A High Court claim by Hewlett-Packard: Medium | **Lend with conditions:** owners' guarantee and credit check | Revenue fell 82% in the first half of 2026. Going concern doubt | **No.** Too soft. Part of the loss came from spending after its listing |
+| **Hang Feng** (SME) | T3 10.1x on reported figures, or 2.95x without a one-time fund fee. Adjusted for a business bought in December 2024, T3 is 7.2x, or 0.08x without the fee. L19 38% | **Lend with conditions:** owner's guarantee and credit check | Operating loss in 2025, mostly share pay. No default found | Can't be judged |
+
+### Banks and insurers (lender goal)
+
+| Entity | Main numbers | Decision | What happened next | Looks right? |
+|---|---|---|---|---|
+| **China CITIC Bank International** | K1 13.7%, K2 227%, K4 2.13% (Warning), K6 Warning. A closed HK$4m fine for 2015 to 2018: High | **Lend with conditions** | Profit rose in 2025. No default found | Can't be judged. If a closed fine isn't High, it is Lend |
+| **Public Bank (Hong Kong)** | K1 23.8%. Liquidity 63% against a minimum of 25%. A loss of HK$117m, 2% of its capital, makes both K6 and K7 High | **No lend** | Profit of HK$153m in 2025 | **No.** Too strict: one loss counts twice |
+| **Comerica** | K1 10.0%. K8 38.5%, K9 63.7%, K5 56%: Warnings in three families | **Lend with conditions** | Deposits fell 9.4% in the next quarter. No default | Yes. Fix 73 works |
+| **Sun Life** | N1 157% for the group. ROE 14.5% without a one-off gain | **Lend** | N1 142% in September 2026. No default found | Yes |
+| **Hippo** | N1 not published. ROE about -44%. Claims were 245% of premiums | **No lend for now** | Losses in 2022 and 2023. No default found | Yes, but not a full test |
+
+### Shares
+
+| Entity | Main numbers | Decision | Price one year later | Looks right? |
+|---|---|---|---|---|
+| **Lenovo**, HK$10.08 | DCF HK$9.84, 7.1% a year, bear case -1.4%. L9 84%: High. Audit opinion and share pledges not found | **Hold** | HK$10.12, about +4% with dividends | Yes, but not a full test |
+| **SITC**, HK$21.15 | DCF HK$132, or HK$47 at 0% growth. Peers HK$6 to HK$11: methods disagree | **Hold** | HK$34.08, +85% with dividends | Can't be judged. Its cash flow came from a boom, so caution was fair |
+| **Bank of Communications**, HK$6.96 | Fair P/B HK$18.76. Peers HK$7.49. No High finding | **Buy.** The first for a share in these tests | HK$7.04, +7.3% with dividends | Yes, but thin. After the share sale it had just announced, the peer value is only about 2% above the price |
+
+### Start-ups
+
+| Entity | Main numbers | Decision | What happened next | Looks right? |
+|---|---|---|---|---|
+| **Instacart**, US$30 | Makes cash. Open audits on how its shoppers are classed: High. Value US$13 on the 3-year average, US$116 on the last 12 months, both at 8% | **Invest with conditions:** no beta, so no completed valuation | US$41.83, +39% | Yes |
+| **Allbirds**, US$15 | Operating loss: High. ROIC -52%: High | **Don't invest** | US$3.07, -80% | Yes |
+| **Yatsen**, US$10.50 | Operating loss, negative EBITDA with a loan, and shares bought back from its founders above fair value: High in four families | **Don't invest** | US$3.00, -71% | Yes |
+
+### Bonds, funds, cash, gold and alternatives
+
+| Entity | Main numbers | Decision | Looks right? |
+|---|---|---|---|
+| **CK Hutchison 4.75% 2034** | Lowest rating A-. L16 3.11x, L17 1.53x. B1 above 30x, estimated from the coupon. UK merger review: High as written | **Hold** | **No.** Too strict: a merger review isn't an investigation into wrongdoing. Not a full test. Fitch later raised its rating |
+| **Melco Resorts Finance 7.625% 2032** | L3 at least 9.8x, negative equity. Loan conditions waived until nine days before the sale, and a loan extended the day before | **Sell** | Can't be judged. No default found. If the extension is routine, it is Hold |
+| **Global X High Dividend ETF (3110)** | F1 -0.74 points (Warning). F3 3.2%. F4 about the same as similar funds | **Buy** | Too recent |
+| **JPMorgan ASEAN Fund** | F6: 12.9% over five years, index 20.6%: High | **Hold** | Yes |
+| **Hang Seng Bank, 3 months** | 2.40%. HK$200,000 above the limit | **Deposit with conditions** | Yes |
+| **Fusion Bank, 3 months** | 2.50%. HK$200,000 above the limit | **Deposit with conditions** | Yes |
+| **Bank of East Asia paper gold** | G3 1.44x. Gap between buying and selling 0.26%. Account terms not found | **Buy** | Not a full test |
+| **TSL gold, 1 tael** | G1 +7.8%: High. Selling back loses 9.8% | **Hold** | Yes |
+| **Starwood Real Estate Income Trust** | Borrowing 55% of assets: High. Normal withdrawals stopped since April 2026: High | **Don't invest** | Yes |
+| **Sunlight REIT**, HK$2.115 | Net asset value HK$6.92: A2 69% discount, High. Borrowing 28% | **Invest with conditions** | Too recent |
+
+### Did the rules work?
+
+**30 cases: 18 look right, 3 look wrong and 9 can't be judged.** Five aren't full tests: VSTECS, Hippo, Lenovo, the CK Hutchison bond and the Bank of East Asia gold account. Of the other 25, 16 look right, 2 look wrong and 7 can't be judged.
+
+**Round 5 isn't a clean round.** The count of clean rounds stays at zero.
+
+**The main weakness is wording, not levels.** In 9 of the 30 cases, two careful readers could reach different decisions: VSTECS, ChowChow Cloud, Hang Feng, China CITIC Bank International, Instacart, Lenovo, CK Hutchison, Melco and Starwood. Five of these come from the list of news events in A2.5, which treats routine events like serious ones.
+
+### Proposed rule changes, not applied
+
+The testers reported 64 problems, numbered P1 to P64. Three were rejected, because the rules already answer them: P15 (bank lines reported as committed and uncommitted together), P32 (one-off losses at banks and insurers) and P44 (results announcements without a cash flow statement). The other 61 became 15 of the first 16 proposals below, 15 of the wording corrections and a list of known limits. The checkers added proposal 97 and the correction to A2.5 step 1. Proposal 111 was found while proofreading version 7. **Dixon and Hans decide.** The fixes were compared with earlier cases, using the figures in this log and saved documents. No earlier case was rerun in full, and the table names some that weren't recalculated at all, such as Boqii and New World.
+
+| # | Problem | Text to add or replace | Effect |
+|---|---|---|---|
+| **95**, must fix | **One yearly loss at a bank counts as two High families.** Seen in: Public Bank (Hong Kong) | Add to A4.9, notes on K6 and K7: "For lenders, if K7 is High only because of a loss, a negative ROE in K6 is the same fact. Show it, but don't count it a second time, as a High or as a Warning." | Public Bank (Hong Kong): Lend with conditions. Credit Suisse stays No lend, because its withdrawals make K7 High without the loss. New York Community Bancorp stays No lend, because its two families are Stability and Recent events. No logged case changes. |
+| **96**, must fix | **Say what a trade loan is, and what to do if the type isn't known.** Seen in: VSTECS | Add to A3.10, T3 step 4, trade and gold loans: "A loan counts here only if the accounts, the bank or the loan letter link it to stock, customer invoices, imports or gold. If the papers don't give the type and the borrower buys and sells goods, show T3 both ways. If T3 passes only when they count as trade loans, the best decision is Lend with conditions, and the condition is a loan list that proves it before any money goes out. Property held for sale is never stock here." | VSTECS: one answer on this point, Lend with conditions at best. With the next fix it is No lend for now until its accounts are read. JM Group (factoring named in its accounts), Chow Tai Fook (covered by the strong borrower rules), Top Win (L16 below 1.00x) and Shui On Land don't change. |
+| **97**, must fix | **Say when the question on total debt counts as answered.** Seen in: VSTECS, Cre8. Every test with an invented loan | Add to A2.3: "Question 4 is answered when the company's own accounts or papers show its total debt and the amount due in the next 12 months. If later years are missing, label T3 an estimate (A3.10), but the question stays answered. A figure found only on a data site leaves it open. In a test with an invented loan, question 2 and 'who approved the loan' count as answered." | VSTECS: No lend for now, because questions 4 and 6 are both open. Cre8 stays Lend with conditions. No logged change found. Crystal also used Yahoo Finance and is already Hold. |
+| **98**, must fix | **The age of a business is the age of its trade, not of a new holding company.** Seen in: ChowChow Cloud, Hang Feng | Add to A3.10, Business under 1 year old: "Count from when the business itself started trading. A new holding company placed above an existing business takes that business's age. A new company that starts a new business doesn't take the age of its parent." | Both: Lend with conditions, one reading. No logged case changes. Top Win stays No lend, because its T3 fails. |
+| **99**, must fix | **Closed fines, merger reviews and routine inspections aren't open investigations.** Seen in: China CITIC Bank International, CK Hutchison bond, Instacart, Lenovo | 1. A2.5 High list, replace 'Regulator or criminal investigation' with: "An open regulator or criminal investigation into suspected wrongdoing by the company, its managers or its controlling shareholder. A fine, order or settlement, unless it is closed as described under Medium." 2. Add to the Medium list: "A fine, order or settlement that is closed, if an official source says the fault is fixed and no limit on the business remains. A merger review. A tax or local inspection, until a charge or a claim against the company is reported." 3. Add to the source table, Official: "A named company statement quoted by reliable news counts, but only for what the company admits." 4. Add to A2.4, Start-ups and regulators: "The action must still be open, or still limit the main business. An audit or inquiry is judged under A2.5, but isn't confirmed action by itself." | China CITIC Bank International: Lend. CK Hutchison bond: Buy. Instacart: Invest with conditions. Lenovo: Hold. Zhangmen stays Don't invest, because no source says its fault was fixed a week after the fine. Techtronic's denial still confirms nothing. |
+| **100**, must fix | **Separate a routine loan renewal from a rescue.** Seen in: Melco Resorts Finance bond | A2.5 High list, replace 'Asking lenders for a waiver, extension or restructuring' with: "Asking lenders for a waiver or a restructuring, or for more time because a loan can't be repaid when due. A waiver counts while it runs and for 12 months after it ends. A renewal is routine, and only listed, if it was agreed before the due date, L17 is 1.00x or more, and no waiver ran in the last 12 months." | Melco bond: Sell, one reading. Road King stays No lend for now. No logged decision was found to rest on a routine renewal. |
+| **101**, must fix | **Preferred shares that convert at a public offer.** Seen in: Instacart, Allbirds, Yatsen | Add below the table in A4.3: "At a public offer, treat preferred shares that convert into ordinary shares as ordinary shares: in both years for E6, and as equity in E9." | Instacart: Invest with conditions. Allbirds stays Don't invest (ROIC about -52%). Yatsen stays Don't invest. E6 and E9 were never logged for earlier start-ups. Boqii wasn't recalculated and could become Don't invest. |
+| **102**, must fix | **Only listed REITs are outside the 'fund that never closes' group.** Seen in: Starwood REIT, Sunlight REIT | A10.2, replace 'Listed funds, REITs and bitcoin products aren't in this group' with: "Listed funds, listed REITs and bitcoin products aren't in this group. A4 and A5 don't apply to listed REITs. The REIT line of A3 covers listed and unlisted REITs." | Starwood: Don't invest, one reading. Sunlight stays Invest with conditions. Link REIT, Fortune REIT, Partners Group and Hamilton Lane don't change. |
+| **103**, should fix | **Leases alone don't make L3 and L4 High.** Seen in: Allbirds. Earlier: Duolingo, MoneyHero | Add to A3.3, after 'If the company has debt and EBITDA is zero or negative, L3 and L4 are High': "Here, debt means loans and bonds. Lease liabilities alone don't trigger this rule." | Allbirds: Don't invest, because of Interest cover and E9. Duolingo: Invest with conditions, as logged. MoneyHero stays Don't invest, because the log says it has debt. |
+| **104**, should fix | **Debt due has one meaning, and rent is counted once.** Seen in: Cre8, Acco, ChowChow Cloud, Uptrend | A3.3, note on L17, replace the line on debt due with: "Debt due in 12 months means the same in L1, L5, L17 and T3: loans, bonds and lease liabilities due. If rent has already been taken off EBITDA, as under US rules, leave those lease liabilities out and don't add the rent back." | Same four decisions. CK Hutchison's L5 falls from 1.95x to 1.66x and Pacific Basin's to 5.15x, still Healthy. Sun Hung Kai, Johnson Electric and MTR already had leases in their logged debt. GDS's L17 moves from 2.10x to 2.13x. L5 with leases wasn't recalculated for earlier shares. |
+| **105**, should fix | **Define cash tax, and test the full tax charge as well.** Seen in: Uptrend, Cre8, ChowChow Cloud, Hang Feng, Acco | Add to A3.2: "Cash tax means tax paid in the year. If it isn't found, use the current tax charge and label it an estimate. If the charge is higher than the tax paid, run the core test and T3 again with the charge. If either then fails, the best decision is Lend with conditions, and the condition is proof that the tax owed is paid or has a payment plan. List tax still owed as a risk." | All five: Lend with conditions. Cre8 gets a tax condition. The MTR bond stays Buy and Sun Hung Kai stays Lend, because their core tests also pass with the full charge. |
+| **106**, should fix | **Income from the owner's side, or that may not last.** Seen in: Uptrend, Hang Feng. Earlier: GreenVector | 1. Add to A3.3, note on L19: "Count sales to the owner, the directors and their close families as persons too. Control means holding more than 50%. If the share isn't given, show L19 with and without that customer, and ask." 2. Add to A3.10, T3 step 5: "If a document shows that income was one-time, or comes from a contract that ends before the loan does, show T3 again without it, and without the sales counted in L19. If T3 then fails on every allowed schedule, the best decision is Lend with conditions. The condition names the signed contract or cash that replaces this income." | Both: Lend with conditions, with a clearer condition. Uptrend's L19 is High on one reading. GreenVector stays Lend with conditions. No logged case changes. |
+| **107**, should fix | **How much pre-sale money to take out of a developer's cash.** Seen in: K. Wah. Earlier: Country Garden, Sun Hung Kai Properties | A3.2, add to the rule on unrestricted cash: "Take out restricted cash and any pre-sale money that the accounts say sits inside cash. If the accounts say neither, take out the full pre-sale deposits owed, but never more than the cash held, and label it an estimate." | K. Wah: Lend with conditions. Country Garden stays No lend, Sun Hung Kai stays Lend and Kerry stays Lend with conditions. |
+| **108**, can wait | **Money drawn from bank lines isn't free.** Seen in: K. Wah | Add to A3.10, T3 step 2: "If T3 draws on a line, add interest on the part drawn, at the borrower's average rate. Count the line only in the years it is open. If the report doesn't give its end date, proof of that date is part of the condition." | K. Wah: Lend with conditions. The proof must cover all 5 years. The Kerry trial loan (T3 3.10x with cash and lines) wasn't rerun, but its margin is wide. |
+| **109**, can wait | **Take impairments of fixed assets out of EBITDA.** Seen in: Melco Resorts Finance. Earlier: GDS | Add to A2.1, rule 5: "Take impairments of fixed assets, land use rights and goodwill out of EBITDA and list them, because they work like depreciation. Inventory write-downs stay in. Banks and insurers follow A4.9." | Melco bond: Sell, because its other High ratios stay. GDS already works this way. Emperor stays No lend: even with all write-downs added back, L16 is 0.60x. New World wasn't recalculated. |
+| **110**, can wait | **Beta for unlisted banks and for companies listed elsewhere.** Seen in: China CITIC Bank International, Sun Life, Comerica | Add to A4.5, Beta row: "If the company is listed elsewhere, use the main index of its home market. If a bank isn't listed, use the median beta of listed local banks. Label both as estimates." | No change from this fix. K6 is a Warning for China CITIC Bank International at any beta above about 0.20. Earlier foreign banks and insurers weren't recalculated. |
+| **111**, should fix | **T3 may test a period that T1 doesn't allow.** Found while proofreading, not in a case | In A3.10, T3 row, replace 'and the longest period T2 allows' with: "and the longest period that T1 and T2 both allow" | No logged case changes |
+
+**Four of the testers' own fixes were changed,** because they would have broken earlier results: the MTR bond, Country Garden, Duolingo and Western Alliance.
+
+### Wording corrections, not applied
+
+Most of these write down what the rules already mean or how the tests were done. Some settle a point that the rules leave open, and one adds a search step. They change no round 5 decision. They need approval too, because the rules are frozen.
+
+| Where | Text |
+|---|---|
+| A3.2, Property profit | "If the accounts don't show the cash received, use booked profit, label it an estimate, and show cash from operations beside it." K. Wah was tested this way. |
+| A2.1 rule 13 | "Total capex means cash paid in the year. Assets taken on lease aren't included." Don't add the tester's second idea, leaving out depreciation on leased assets. L16 would then miss most of the rent of shops and restaurants under Hong Kong rules. |
+| A3.3, L15, High column | "Above 8%, and L3 or L4 is High once the guarantees are added." |
+| A2.7, With conditions | "Name at least one condition that can be checked. If no rule names it, write one that targets the High finding, with a figure and a date, and label it our own choice. For a deep discount (A2), use a written reason for the discount and the next independent valuation. For an active fund behind its index (F6), use a comparison with a cheaper index fund." A price far above NAV still has no level. |
+| A3.2, Money raised after the balance sheet date | "A repayment confirmed in the same way comes off both cash and debt." |
+| A5.4 rule 5 | "For a borrower, money owed to owners or directors follows A3.3. Other founder deals, such as leases and licences, follow this rule." Acco and Hang Feng should then show a High in Rules and governance. Their decisions stay the same. |
+| A4.9, K1 and N1 | "The 4.5% for K1 and the 100% for N1 are the Hong Kong minimums. For a bank or insurer elsewhere, use the minimum set by its own regulator, and name the scale." The 5% minimum for mainland banks wasn't confirmed at a source. |
+| A4.9, K7 and K8 | K7, Healthy column: "deposits haven't fallen by more than 5% in a quarter". K8: "Use losses before tax." Don't use after-tax losses, as the tester suggested. Silicon Valley Bank was logged before tax. Western Alliance's logged 21% isn't labelled, but its published after-tax loss alone is 13% of CET1. On that basis it could lose its Warning and go back to Lend. |
+| A3.3, note on L17, Dividends | "Use last year's dividends, including any settled by offset, unless the board has formally stopped them." |
+| A4.7, Unusual cash flow | "Use the last three full financial years, and show the last 12 months beside it." Earlier shares were tested this way. It will matter once a beta for public offers is agreed: Instacart is then worth about US$13 against a price of US$30. |
+| A7.5 | "The issuer's Warnings are listed only. The rule on three Warnings uses the bond's own families." The existing text already says this, but a tester read it as a possible Sell. |
+| A3.2, EBITDA | "EBITDA leaves out the share of profit from associates and joint ventures. Show a second figure with the dividends received from them in cash." The CLP example already leaves that share out. |
+| A8.2, F1 | "One year means the latest 12 months shown, with the same dates for fund and index. If the last calendar year would be High, list it as a risk." The earlier test of fund 2828 used calendar 2025, so its figure should be looked up again. |
+| A6.2, C3 | "Yield below the median of similar deposits, same term, currency and amount." C3 is only a flag. |
+| A7.1 and A7.5 | "Use the accounts of whoever must legally pay: the guarantor if there is one, otherwise the issuer. Companies that the payer doesn't own are outside its group, also for L15." |
+| A2.5 step 1, How | "Also read the notes on legal proceedings and on events after the year end in the company's own filings." Two testers wrote that they found no lawsuit, but the filings they used described one. Both are Medium, so no decision changes. This is a new search step, not a new level. |
+
+### Known limits, no fix proposed
+
+- P9: Cre8 passes T3 with its owners' money by only 0.2%, so no signed agreement is asked for. A safety margin such as 1.20x would be a new number. With the cash tax fix, Cre8 still gets a tax condition.
+- P10: The owner's guarantee depends on more than 50% of the shares and a seat on the board. Control through votes is missed (Cre8: 48.6% of shares, 89.3% of votes). This was approved as change 84. The question about manufacturing falls away, because Cre8's suppliers do all its printing.
+- P12: The death of a managing director counts as a sudden exit, so it is High. This is cautious and changed nothing for K. Wah.
+- P14: L12 can jump from a tiny base (Pacific Basin, 1.0 to 5.0 days). It is capped at Warning and never counts.
+- P17: Insurers have no stability test, so a very large loss gives only one High. A size limit would be a new number. Hippo is held anyway, because N1 isn't published.
+- P21 and P41: L9 reads customers' prepayments and unpaid suppliers as heavy debt (ChowChow 70.7%, Lenovo 84.3%). The 70% line comes from a rule that leaves out advance receipts, but nobody has read that rule at its source. Both fixes would make the rules looser, and neither changes a round 5 decision. ChowChow later did badly. Read the source before changing L9.
+- P27: K9 is often not published, so a bank that publishes it can be marked down. The rules already ask for 'not found'.
+- P34: Pay in shares stays inside the starting cash flow. The text has one reading. Without it, Lenovo falls from 7.1% to -1.3% a year, which is Sell. This is the strongest candidate for a later change to the share rules. Test it on more shares first.
+- P37: E6 looks only at the last 12 months, so share issues already announced are missed (Lenovo 21.4%, Bank of Communications 18.6%). List them as a risk. Bank of Communications stays Buy, but the new shares cut its peer value to about HK$7.10, only 2% above the price.
+- P42: The DCF recipe treats a boom year as growth (SITC, HK$132 against a price of HK$21). The second method stopped a Buy.
+- P43: Fair price-to-book gives very high returns for mainland banks, and any gap counts as agreement. A 10% margin would be a new number. The Buy on Bank of Communications is thin.
+- P45: A start-up test also needs peers, not only a beta. Fix at least four peers in the next plan. The missing beta is already open in A14.
+- P47: E3 doesn't see one-off tax gains (Instacart, US$357m). A2.1 already asks for figures with and without them.
+- P48: S7 can't be worked out when an event only lifts normal sales. Write 'not found' and list it as a risk.
+- P56: The return since launch can hide recent losses (Starwood). The test was approved in version 7. Show the last three years as a risk.
+- P57: Stopped withdrawals give one High and conditions, not a failed test. Starwood is Don't invest for other reasons.
+- P59: A1 turns High when a REIT's half-year valuation passes six months. It sits in the same family as the discount.
+- P60: Money above the deposit limit must be split, while an unprotected deposit needs only acceptance. The decision is the same.
+- P62: The cash goal doesn't look at the bank's own ratios. Fusion Bank's loss and falling capital can be listed as risks.
+- No beta is agreed for public offers, so every start-up offer is still capped at Invest with conditions.
+
+### Limits of this round
+
+- **Not fully blind.** Testers already knew, or saw in search results, part of what happened later to Pacific Basin, K. Wah, VSTECS, Cre8, Acco, ChowChow Cloud, Public Bank, Comerica, Hippo, Lenovo, the three start-ups, CK Hutchison and Melco. They say they didn't use it.
+- **VSTECS** was tested on Yahoo Finance figures only. Its reports are on a site that appears to hold copies of HKEX files, so they weren't opened. Some search results showed short extracts of HKEX documents, and these were used to check three VSTECS totals. Bank of Communications' third-quarter figures and Lenovo's warrant count also come from search extracts, and some of those summarise HKEX documents. No HKEX page was opened. For Bank of Communications, the China 10-year yield and part of the capital requirement came from the tester's memory, not from a source. Neither changes the decision.
+- **News checks were thin:** one or two searches for most names. The checkers found two lawsuits, at ChowChow Cloud and Hippo, that the testers had missed in the companies' own filings.
+- **No copies were kept** of the Bank of East Asia and TSL gold prices, and the 1.60% charge of the JPMorgan fund wasn't confirmed.
+- **Every SME gets conditions,** because a prospectus never shows a signed guarantee. So these tests can't show a plain Lend for an SME.
+- **AI agents did both the testing and the checking.** Nobody in the team has checked the figures yet.
+
+### Sources
+
+Links recorded by the testers. They include pages used only for the later outcome.
+
+| Case | Links |
+|---|---|
+| Wharf REIC | [1](https://www.wharfreic.com/storage/fm/Announcement/2025-03/250310-wharf-reic-2024-final-results-e.pdf), [2](https://www.wharfreic.com/storage/fm/PresentationAndOther/2025-03/wreic-2024-final-results-presentation.pdf), [3](https://www.wharfreic.com/storage/fm/FinancialReport/ReportFile/2023/e-wreic-annual-report-2023.pdf), [4](https://www.wharfreic.com/storage/fm/FinancialReport/ReportFile/2024%20AR/wreic-ar24-e-sd.pdf), [5](https://www.wharfreic.com/storage/fm/Announcement/2026-03/260310-wharf-reic-2025-final-results-e.pdf) |
+| Pacific Basin Shipping | [1](https://www.pacificbasin.com/upload/en/ir/financial_disclosure/report/2024/e2343_250307_ar.pdf), [2](https://www.itiger.com/news/1139256115) |
+| K. Wah International | [1](https://www.kwih.com/uploads/IR/Financial%20Reports/e_00173_2024AR.pdf), [2](https://www.kwih.com/uploads/IR/Announcements/2024/20241111e_00173_ann_F.pdf), [3](https://www.kwih.com/en/investor-relations/circulars-announcements), [4](https://www.kwih.com/uploads/IR/Announcements/2026/e_00173_2025ARAnn_1divs.pdf) |
+| VSTECS Holdings | [1](https://query1.finance.yahoo.com/ws/fundamentals-timeseries/v1/finance/timeseries/0856.HK), [2](https://www.vstecs.com/investor-relations/financial-reports.html), [3](https://stockanalysis.com/quote/hkg/0856/financials/balance-sheet/) |
+| Uptrend Holdings | [1](https://www.sec.gov/Archives/edgar/data/2046370/000121390026124757/ea0221953-30.htm) |
+| Cre8 Enterprise | [1](https://www.sec.gov/Archives/edgar/data/2003977/000121390025066853/ea0201513-23.htm), [2](https://www.sec.gov/Archives/edgar/data/2003977/000121390026047573/ea0285864-20f_cre8.htm) |
+| Acco Group Holdings | [1](https://www.sec.gov/Archives/edgar/data/2038378/000121390025099963/ea0214214-19.htm), [2](https://www.sec.gov/Archives/edgar/data/2038378/000121390025111270/ea0263146-20f_acco.htm), [3](https://www.sec.gov/Archives/edgar/data/2038378/000121390026111364/ea0308052-20f_acco.htm) |
+| ChowChow Cloud International | [1](https://www.sec.gov/Archives/edgar/data/2041829/000149315225013607/form424b4.htm), [2](https://www.sec.gov/Archives/edgar/data/2041829/000149315226023952/form20-f.htm), [3](https://www.sec.gov/Archives/edgar/data/2041829/000149315226057460/ex99-1.htm) |
+| Hang Feng Technology Innovation | [1](https://www.sec.gov/Archives/edgar/data/2060083/000121390025087229/ea0233710-12.htm), [2](https://www.sec.gov/Archives/edgar/data/2060083/000121390026044270/ea0285142-20f_hang.htm), [3](https://www.sec.gov/Archives/edgar/data/2060083/000121390026097662/ea030376201ex99-1.htm) |
+| China CITIC Bank International | [1](https://vpr.hkma.gov.hk/statics/assets/doc/100040/ar_24/ar_24.pdf), [2](https://vpr.hkma.gov.hk/statics/assets/doc/100040/fd_int/fd_int_1224_eng.pdf), [3](https://vpr.hkma.gov.hk/statics/assets/doc/100040/fd_int/fd_int_0624.pdf), [4](https://www.hkma.gov.hk/eng/news-and-media/press-releases/2024/12/20241206-6/), [5](https://vpr.hkma.gov.hk/statics/assets/doc/100040/fd_fin/fd_fin_1225.pdf) |
+| Public Bank | [1](https://vpr.hkma.gov.hk/statics/assets/doc/100022/ar_24/ar_24_eng.pdf), [2](https://vpr.hkma.gov.hk/statics/assets/doc/100022/fd_int/fd_int_1224_pt01_eng.pdf), [3](https://vpr.hkma.gov.hk/statics/assets/doc/100022/fd_int/fd_int_0624_eng.pdf), [4](https://vpr.hkma.gov.hk/statics/assets/doc/100022/fd_fin/fd_fin_1225_eng.pdf) |
+| Comerica | [1](https://www.sec.gov/Archives/edgar/data/28412/000002841223000094/cma-20221231.htm), [2](https://www.sec.gov/Archives/edgar/data/28412/000002841223000005/a2022q4pressrelease-ex991.htm), [3](https://www.sec.gov/Archives/edgar/data/28412/000002841223000155/a2023q1pressrelease-ex991.htm) |
+| Sun Life Financial | [1](https://www.sec.gov/Archives/edgar/data/1097362/000109736226000010/a2025q4slfmdalive.htm), [2](https://www.sec.gov/Archives/edgar/data/1097362/000109736226000010/slf-20251231_d2.htm), [3](https://www.sec.gov/Archives/edgar/data/1097362/000109736226000032/a2026q3slfenrlive.htm) |
+| Hippo Holdings | [1](https://www.sec.gov/Archives/edgar/data/1828105/000182810522000055/hippo-20220930.htm), [2](https://www.sec.gov/Archives/edgar/data/1828105/000162828022006061/hippo-20211231.htm), [3](https://www.sec.gov/Archives/edgar/data/1828105/000182810523000002/hippo-20230118.htm), [4](https://www.sec.gov/Archives/edgar/data/1828105/000182810523000011/hippo-20221231.htm) |
+| Lenovo Group | [1](https://investor.lenovo.com/en/financial/results/presentation_2324_q4.pdf), [2](https://investor.lenovo.com/en/financial/results/press_2324_q4.pdf), [3](https://investor.lenovo.com/en/financial/cash_flow.php), [4](https://investor.lenovo.com/en/financial/balance_sheet.php), [5](https://investor.lenovo.com/en/cg/pdf/E_CG%20Report_2024.pdf), [6](https://www.businesstoday.in/technology/news/story/indian-tax-officers-visit-factory-bengaluru-office-of-chinas-lenovo-399970-2023-09-27), [7](https://www.business-standard.com/companies/news/cooperating-with-authorities-promise-all-support-lenovo-on-i-t-searches-123092800446_1.html), [8](https://ca.finance.yahoo.com/news/lenovo-issue-2-bln-bonds-230244591.html), [9](https://pages.stern.nyu.edu/~adamodar/pc/archives/ctryprem23.xlsx) |
+| SITC International | [1](https://www.sitc.com/en/upfile/202503/2025031047646177.pdf), [2](https://www.sitc.com/en/upfile/202403/2024032063794253.pdf), [3](https://www.sitc.com/en/upfile/202303/2023031732982157.pdf), [4](https://www.sitc.com/en/upfile/202409/2024090443906329.pdf), [5](https://www.sitc.com/en/upfile/202504/2025040333970009.pdf), [6](https://pages.stern.nyu.edu/~adamodar/pc/archives/ctryprem24.xls) |
+| Bank of Communications | [1](https://vpr.hkma.gov.hk/statics/assets/doc/100023/ar_24/ar_24_eng.pdf), [2](https://www.fsb.org/uploads/P261124.pdf), [3](https://globaltimes.cn/page/202503/1331171.shtml), [4](https://tipranks.com/news/company-announcements/bank-of-communications-releases-stable-q3-2024-results), [5](https://pages.stern.nyu.edu/~adamodar/pc/archives/ctryprem24.xls) |
+| Instacart | [1](https://www.sec.gov/Archives/edgar/data/1579091/000119312523237900/d55348d424b4.htm), [2](https://pages.stern.nyu.edu/~adamodar/pc/archives/betas22.xls), [3](https://pages.stern.nyu.edu/~adamodar/pc/archives/ctryprem22.xls) |
+| Allbirds | [1](https://www.sec.gov/Archives/edgar/data/1653909/000162828021021575/allbirds424b4.htm), [2](https://climatecasechart.com/case/dwyer-v-allbirds-inc/), [3](https://pages.stern.nyu.edu/~adamodar/pc/archives/betas20.xls) |
+| Yatsen Holding | [1](https://www.sec.gov/Archives/edgar/data/1819580/000119312520298091/d57580d424b4.htm) |
+| CK Hutchison 4.75% US$500m bond due 13 September 2034 | [1](https://www.ckh.com.hk/upload/attachments/en/pr/e_CKHH_AR_2023_full_20240321.pdf), [2](https://www.ckh.com.hk/upload/attachments/en/pr/e_CKHH_IR_2024_full_20240815.pdf), [3](https://www.gov.uk/government/news/cma-sets-out-provisional-view-on-vodafone-three-merger), [4](https://davispolk.com/experience/ck-hutchison-holdings-1-billion-notes-offering), [5](https://itiger.com/news/2466472387), [6](https://www.maritimeprofessional.com/news/hutchison-plans-raise-billion-dollar-396851), [7](https://fred.stlouisfed.org/series/DGS10), [8](https://www.itiger.com/news/2617050276) |
+| Melco Resorts Finance 7.625% US$750m bond due 2032 | [1](https://www.sec.gov/Archives/edgar/data/1381640/000119312524089202/d788182dex991.htm), [2](https://www.sec.gov/Archives/edgar/data/1381640/000119312524090491/d802694dex991.htm), [3](https://www.sec.gov/Archives/edgar/data/1381640/000119312524089312/d818356dex992.htm), [4](https://www.sec.gov/Archives/edgar/data/1381640/000119312524074554/d520585d20f.htm), [5](https://agbrief.com/news/hong-kong/09/04/2024/melco-resorts-senior-unsecured-usd-notes-should-help-groups-financial-leverage-brokerages/), [6](https://www.sec.gov/Archives/edgar/data/1381640/000119312526105023/d55680d20f.htm), [7](https://agbrief.com/news/macau/29/11/2026/sp-revises-melco-outlook-to-negative-says-dividend-return-could-slip-to-late-2027-or-beyond/) |
+| Global X Hang Seng High Dividend Yield ETF | [1](https://www.globalxetfs.com.hk/funds/hang-seng-high-dividend-yield-etf/), [2](https://investments.miraeasset.com.hk/docs/ETF/eKFS-2-Global-X-Hang-Seng-High-Dividend-Yield-ETF_listed.pdf?v=1.6), [3](https://maily.so/centraldesk/posts/wdr9899lolx) |
+| JPMorgan ASEAN Fund | [1](https://am.jpmorgan.com/content/dam/jpm-am-aem/asiapacific/hk/en/literature/fact-sheet/jpmorgan_asean_e.pdf), [2](https://am.jpmorgan.com/content/dam/jpm-am-aem/asiapacific/hk/en/literature/offering-document/offerdoc_jf.pdf), [3](https://am.jpmorgan.com/gb/en/asset-management/adv/products/jpm-asean-equity-a-acc-usd-lu0441851309.md), [4](https://www.fidelity.co.uk/factsheet-data/factsheet/LU0048573645USD-/charges-and-key-documents) |
+| Hang Seng Bank | [1](https://www.stashaway.sg/en-HK/r/best-hkd-time-deposit-interest-rates-and-offers), [2](https://www.syfe.com/hk/magazine/december-time-deposit-interest-rate-hk/), [3](https://vpr.hkma.gov.hk/statics/assets/doc/100057/fd_int/fd_int_0626_pt01_eng.pdf), [4](https://www.dps.org.hk/en/for-depositors/list-of-scheme-members/), [5](https://www.hsbc.com/investors/hsbc-proposal-to-privatise-hang-seng-bank) |
+| Fusion Bank | [1](https://www.stashaway.sg/en-HK/r/best-hkd-time-deposit-interest-rates-and-offers), [2](https://www.syfe.com/hk/magazine/december-time-deposit-interest-rate-hk/), [3](https://vpr.hkma.gov.hk/statics/assets/doc/100330/fd_int/fd_int_0626_eng.pdf), [4](https://vpr.hkma.gov.hk/statics/assets/doc/100330/fd_int/fd_int_0626_pt01_eng.pdf), [5](https://www.dps.org.hk/en/for-depositors/list-of-scheme-members/) |
+| Bank of East Asia paper gold | [1](https://www.hkbea.com/hk-form/?formId=RATE&rateType=gold&language=en#/forms/MISC), [2](https://www.hkgoldrate.com/en/rate.php?c=6&t=0&b=3&u=tta), [3](https://www.syfe.com/hk/magazine/zh-hant/?p=8283), [4](https://fred.stlouisfed.org/series/CPIAUCNS) |
+| TSL | [1](https://www.tslj.com/en-hk/dynamicGoldPrice), [2](https://www.tslj.com/en-hk/gifts/gold-bars), [3](https://www.hkgoldrate.com/en/rate.php?c=0&t=0&b=3&u=tta), [4](https://fred.stlouisfed.org/series/CPIAUCNS) |
+| Starwood Real Estate Income Trust | [1](https://www.sec.gov/Archives/edgar/data/1711929/000119312526499130/ck0001711929-20261216.htm), [2](https://www.sec.gov/Archives/edgar/data/1711929/000119312526457735/ck0001711929-20260930.htm), [3](https://www.sec.gov/Archives/edgar/data/1711929/000119312526192168/ck0001711929-20260429.htm), [4](https://www.sec.gov/Archives/edgar/data/1711929/000119312526332741/ck0001711929-20260803.htm), [5](https://www.sec.gov/Archives/edgar/data/1711929/000119312526117060/ck0001711929-20251231.htm), [6](https://www.sec.gov/Archives/edgar/data/1711929/000095017025043128/ck0001711929-20241231.htm), [7](https://www.sec.gov/Archives/edgar/data/1711929/000095017024034645/ck0001711929-20231231.htm) |
+| Sunlight REIT | [1](https://www.sunlightreit.com/wp-content/uploads/2026/08/e00435_Interim-Report-24-Aug-26.pdf), [2](https://www.sunlightreit.com/wp-content/uploads/2026/10/e00435_Operational-Statistics-30-Sep-26-14-Oct-26.pdf), [3](https://www.sunlightreit.com/wp-content/uploads/2026/12/e0435_Ann_payment-of-mgr-fee_20261210.pdf) |

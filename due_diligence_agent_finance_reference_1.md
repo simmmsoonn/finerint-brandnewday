@@ -8,15 +8,15 @@ This file joins the investment workflow, the ratios, the warning levels and the 
 
 > **Not signed off yet.** An AI assistant compared the levels and rules with professional sources. No qualified person has approved them. Reviewers sign in part C. **Section C4 shows how well each part has been checked.**
 
-> **Rule version 6, frozen on 30 December 2026.** Rounds 1 and 2 ran 71 tests, round 3 ran 12 and round 4 ran 29. **Round 4 wasn't clean.** Ten problems are open (A14). Hans approved every change up to version 5. Dixon approved the five fixes from round 3 on 30 December 2026, and **Hans still has to confirm them** (C1). Frozen means no formula, level or decision rule changes without approval. It doesn't mean a qualified person has signed them off. Section C5 has the terms.
+> **Rule version 7, frozen on 30 December 2026.** Rounds 1 to 5 ran 142 tests, and none of the five was clean. Hans approved every change up to version 5. Dixon approved the five fixes of version 6, and on 30 December 2026 told us that he and Hans approve the 27 changes of version 7 (C1). Frozen means no formula, level or decision rule changes without approval. It doesn't mean a qualified person has signed them off. Section C5 has the terms.
 
 **What this file is ready for**
 
 | Use | Ready? | What is missing |
 |---|---|---|
-| **Building the calculator and agent** | Yes, but keep every level easy to change | Hans confirms the version 6 fixes (C1), and both reviewers decide the ten round 4 proposals (A14). The PRD, specification and build plan must match this file |
+| **Building the calculator and agent** | Yes, but keep every level easy to change | Hans confirms the five version 6 fixes (C1). The PRD, specification and build plan must match version 7 of this file |
 | **Internal testing and a labelled demo** | Yes | Say that the rules aren't signed off |
-| **Real lending or investment decisions** | **No** | **1.** Two clean test rounds in a row: the count is **zero** after four rounds. **2.** Two reviewers' signatures (C2): prepared in the [review pack](finance_review_pack.md), none signed. **3.** The Listing Rules check by a person (C3): not started |
+| **Real lending or investment decisions** | **No** | **1.** Two clean test rounds in a row: the count is **zero** after five rounds. **2.** Two qualified reviewers' signatures (C2): an AI review is recorded, but no person has signed. **3.** The Listing Rules check by a person (C3): not started |
 
 ### Contents
 
@@ -127,10 +127,10 @@ A purchase and a sale cost **HK$217 (0.217%)** before broker and settlement char
 2. **Period:** use the last 12 months: latest full year + latest half-year - same half-year last year. Don't simply double a half-year for a seasonal business.
 3. **Averages:** ratios that mix a flow with a balance use the average of opening and closing balances. Leverage uses the closing balance.
 4. **Currency:** use the average rate for income and cash flow, and the closing rate for the balance sheet.
-5. **One-offs:** show reported and adjusted figures side by side, and list every adjustment.
+5. **One-offs:** show reported and adjusted figures side by side, and list every adjustment. **For lending, the adjusted figure decides.** Leave out one-off gains, such as released provisions and sales of subsidiaries. Take out a one-off loss only if it used no cash and a source shows that it won't repeat. Inventory write-downs stay in (A3.2).
 6. **Leases:** net debt includes lease liabilities. Under Hong Kong standards most rent sits below EBITDA. Under US GAAP, operating lease rent is an operating cost and operating lease liabilities are shown separately from debt. So add those liabilities to debt **and** add operating lease cost back to EBITDA before comparing with a Hong Kong reporter. (S)
 7. **HKFRS 18:** applies to years starting on or after 1 January 2027, with the prior year restated. It changes how the income statement is laid out, so never compare "operating profit" across the change without using the restated figure. (P) [A1]
-8. **Bad inputs:** if EBITDA, earnings or equity is zero or negative, return "not meaningful", never a number.
+8. **Bad inputs:** if the figure a ratio **divides by** is zero or negative, such as EBITDA in L3 and L4, earnings in P/E, or equity after perpetual securities in L8, return "not meaningful", never a number. It never counts as Healthy. If a ratio's own section gives another result, use that one. If only the **top** figure is negative, as in L1, L2, L13, L16 and T3 when EBITDA is negative, calculate the ratio. A negative result is below every minimum.
 9. **Missing inputs:** return "not found". Never fill in an estimate silently.
 10. **Rounding:** round only for display, not inside a calculation.
 11. **Sector exceptions:** don't use EBITDA, current ratio or net debt ratios for banks and insurers. Use section A4.9.
@@ -149,14 +149,16 @@ A purchase and a sale cost **HK$217 (0.217%)** before broker and settlement char
 | **Low** | Worth noting, doesn't change the decision |
 
 - **Count problems by family, not by ratio.** Ratios in one family measure the same thing. Each family gives **one** finding, at the level of its worst ratio.
-- **Warnings in three or more families count as one High.**
-- **Levels marked with an asterisk (\*) have no professional benchmark.** They are capped at Warning and don't count towards the rule above, until a finance reviewer approves them.
+- **Warnings in three or more families count as one High.** Count only families whose worst finding is a Warning. This High counts as one more family. Together with a High in any other family, it makes two.
+- **Levels marked with an asterisk (\*) have no professional benchmark.** They are capped at Warning and don't count towards the rule above. Approving a group in C2 approves the cap. A level becomes High only if it is added to the exceptions below. **If a ratio's High column has an asterisk, its Warning column is treated the same way:** both are shown as Warnings, and neither counts towards the three families.
 - **First exception, approved by Hans:** bank deposits down more than 10% in a quarter are High (K7), although the 10% line has no benchmark. A fall that size counts as a large withdrawal.
 - **Second exception, approved by Hans:** a gold price at 2.0x or more on G3 is High. The 2.0x line is our own, but it rests on published research and our own price test (A9.5).
 - **Third exception, approved by Hans after round 1:** K4 above 4%, S7 above 50%, F4 above 0.5 points, F6 below 0, G1 above 6%, A2 above 25% and K8 above 50% are High, although none has a benchmark. Capped at Warning, they hid clear problems.
 - **Fourth exception, approved by Hans after round 2:** K9 above 80%, S8 in its High column and F1 in its High column are High, although none has a benchmark.
 - **Fifth exception, added in version 6:** L18 in its High column is High, and so is a bank's quarterly loss with a dividend cut of half or more (K7), although neither has a benchmark.
-- **Apart from these five exceptions,** a ratio without a benchmark can never make its family High.
+- **Sixth exception, added in version 7:** L19 above 50% is High, although it has no benchmark.
+- **K9's Warning counts** towards the three families above, although it has no benchmark. Every other asterisk Warning still doesn't.
+- **Apart from these six exceptions,** a ratio without a benchmark can never make its family High.
 - **Any High finding means the case can't pass without conditions** (section A2.4). One ratio alone never stops a case, except the core tests.
 - **High findings in two or more families give the bad decision:** No lend, Sell or Don't invest. This doesn't apply to **loans to ordinary borrowers**, where only a Critical event or a failed core test gives No lend. It still applies to loans to banks and insurers. It also doesn't apply to cash or gold, where the worst result is "with conditions" or Hold unless a core test fails. A High news event that isn't confirmed doesn't count.
 - **Refinancing exception for L1.** L1 assumes every loan due is repaid from one year's cash. Strong companies refinance instead. If L16 is 1.00x or more **and** L17 is 1.2x or more, a low L1 counts as a Warning, not High. Always report it.
@@ -172,7 +174,7 @@ A purchase and a sale cost **HK$217 (0.217%)** before broker and settlement char
 | | Debt load | L3, L4, L8, L9 |
 | | Short-term cash | L5, L6, L7, L17 |
 | | Security | L10 |
-| | Customer reliance | L11 |
+| | Customer reliance | L11, L19 |
 | | Working capital | L12, L18 |
 | | Currency | L14 |
 | | Hidden debt | L15 |
@@ -192,7 +194,7 @@ A purchase and a sale cost **HK$217 (0.217%)** before broker and settlement char
 | **Start-up** | Cash | S1, S2, S6 |
 | | Unit economics | S3, S4, M4 |
 | | Customer reliance | S5, S7 |
-| | Growth | S8 |
+| | Growth | S8, S9 |
 | **Bond** | Credit | B1, B2, B3, B5 |
 | | Rate risk | B4 |
 | **Fund or ETF** | Performance | F1, F6 |
@@ -203,6 +205,8 @@ A purchase and a sale cost **HK$217 (0.217%)** before broker and settlement char
 | **Alternatives** | Valuation | A1, A2 |
 | | Borrowing | A3 |
 | | Results | A4, A5 |
+
+**Cash and gold have no families.** The rule about three Warnings doesn't apply to them. List each Warning as a risk.
 
 An equity run on a normal company also reports the lender families Interest cover, Debt load, Short-term cash, Currency and Hidden debt.
 
@@ -249,15 +253,16 @@ Read from the top and stop at the first row that fits. "High findings" are count
 |---|---|---|---|
 | **Critical event confirmed** | Do not progress | Do not progress | Pass |
 | **High findings in two or more families (A2.2)** | Banks and insurers only: do not progress | Do not progress | Pass |
-| **Core test fails** | L16 **and** L17 are both below 1.00x in the base case, or T3 fails on every allowed schedule, or the loan type isn't offered (A3.10): do not progress | Expected return after trading costs is below 0%: do not progress | A key claim is contradicted, or M4 is below zero: pass |
+| **Core test fails** | L16 **and** L17 are both below 1.00x in the base case, or T3 fails on every allowed schedule, or the loan type isn't offered (A3.10): do not progress. For money owed to owners or directors, this row applies only if the core test also fails without that debt, or if the owner won't sign (A3.3) | Expected return after trading costs is below 0%: do not progress | A key claim is contradicted, or M4 is below zero: pass |
+| **The core test can't be calculated** | L16 or L17 can't be worked out, or for a bank or insurer, K1 or N1 can't be found: hold for information | n/a | n/a |
 | **Critical event possible but not confirmed, or a High news event not confirmed (A2.5)** | Hold for information | Hold for information | Hold. Also if a regulator has confirmed action against the main business |
 | **Confidence is Low** | Hold for information | Hold for information | Hold |
 | **Core test is borderline** | Only one of L16 and L17 is below 1.00x, or L1 is below 1.00x without the refinancing or strong borrower exception: send with conditions, including a refinancing plan | Expected return is above 0% but below the required return: watch | n/a |
 | **Fewer than two valuation methods, or the methods disagree (A4.7)** | n/a | Watch, until a second method agrees | n/a |
-| **Any High finding, or the downside case fails** | Send with conditions. Also if T1, T2 or T4 isn't met, T3 needs cash already held (A3.10), or a condition in A3.11 applies | Watch | Progress only if conditions are met |
+| **Any High finding, or the downside case fails** | Send with conditions. Also if T1, T2 or T4 isn't met, T3 needs cash already held (A3.10), or a condition in A3.11 applies. Also if the core test passes only without an owner's loan (A3.3), or T3 passes only on a changed schedule or through the refinancing rule for strong borrowers (A3.10) | Watch | Progress only if conditions are met |
 | **None of the above** | Send to approver | Progress to full research | Progress to partner meeting |
 
-**Banks and insurers as borrowers.** L16 and L17 don't apply. The core test fails if K1, K2, K3 or N1 is below its legal minimum: do not progress. If K7 is High, the best possible step is "send with conditions".
+**Banks and insurers as borrowers.** L16 and L17 don't apply. The core test fails if K1, K2, K3 or N1 is below its legal minimum, or for a smaller bank, the ratio that takes the place of K2 or K3 (A4.9): do not progress. If K7 is High, the best possible step is "send with conditions".
 
 **SMEs without accounts.** If there are no audited accounts and no bank statements, the step is "hold for information" (A3.11).
 
@@ -306,7 +311,7 @@ Accounts are always months old. This check looks for what has happened since. It
 |---|---|
 | **Critical** | Any event in sections A3.6, A4.9, A7.5, A10.3 or A11 marked Critical |
 | **High** | Asking lenders for a waiver, extension or restructuring. Large deposit or fund withdrawals, or limits on them. Regulator or criminal investigation. Fraud claim with evidence. Auditor resigns, or reports a material uncertainty about going concern. A confirmed consumer boycott, or products removed from sale, in a main market. CEO or CFO leaves suddenly. Rating cut below BBB-. Rating at BBB- or Baa3 placed on review for a downgrade, also called CreditWatch negative or Rating Watch Negative [A121]. Coupon deferred as the terms allow (A7.5). Loss of a main customer or licence |
-| **Medium** | Profit warning, one-notch rating cut, ordinary lawsuit, planned management change |
+| **Medium** | Profit warning, a rating cut of any size that stays at BBB- / Baa3 or above, ordinary lawsuit, planned management change |
 
 **5. Effect on the next step.** News can only make the result more cautious. Good news is reported, but it never cancels a failed ratio.
 
@@ -342,7 +347,7 @@ Same logic as A2.4: read from the top and stop at the first row that fits. These
 | **Bond** | B1 is below 1.0x, or the issuer fails both L16 and L17 (for a bank or insurer, its core test), or **B5 is High**. Two exceptions are listed below | Who must repay? Where does it rank? What cash repays it? Can payment be deferred? How long will the buyer hold it? |
 | **Fund or ETF** | It isn't authorised for this buyer and no exemption applies, or it is a **leveraged or inverse product** held for more than one day | What does it track or hold? What does it cost? Who is the custodian? |
 | **Gold** | No level leads to "avoid". The target weight must be known, or the step is "hold for information" | Who owes or stores the gold? What is the full cost to buy and sell? What is the target weight? |
-| **Alternatives** | The buyer doesn't qualify, the manager has no licence it needs, or **TVPI is below 1.0x after year 6** (not for a fund that never closes) | How old are the valuations? When can money be taken out? Is the fund still open to new money? What are net IRR, DPI and TVPI? (not for listed funds or bitcoin. For a fund that never closes, ask for its **net yearly return since launch** instead) |
+| **Alternatives** | The buyer doesn't qualify, the manager has no licence it needs, or **TVPI is below 1.0x after year 6** (not for a fund that never closes). **A fund that never closes** fails if its net yearly return since launch is below zero after three years or more | How old are the valuations? When can money be taken out? Is the fund still open to new money? What are net IRR, DPI and TVPI? (not for listed funds or bitcoin. For a fund that never closes, ask for its **net yearly return since launch** instead) |
 
 - **A core test with several parts fails as soon as one part fails,** even if another part can't be calculated.
 - **A government bond in its own currency** has no B1 test. Its core test is skipped.
@@ -399,7 +404,7 @@ If a start-up's key claim is contradicted, the decision is always "Don't invest"
 | **1. Frame** | Fix the application type (SME or corporate), facility type, amount, currency, tenor, purpose and repayment source | Application form, intake, A3.11 | Lending question and assumptions |
 | **2. Gather** | Collect the documents on the SME or corporate list, all borrowings, charges and guarantor accounts | A3.11, company site, Companies Registry, uploads. SEC EDGAR for companies that file there. **An SME's accounts must be uploaded** | Document list and gaps |
 | **3. Process** | Clean EBITDA, build the debt list with dates, separate restricted cash | Section A2.1 rules | Base figures (A3.2) |
-| **4. Value** | Calculate repayment, debt and liquidity ratios, then run the stress test | L1 to L18, sections A3.5 and A3.10 | Ratio table, three cases, loan period check |
+| **4. Value** | Calculate repayment, debt and liquidity ratios, then run the stress test | L1 to L19, sections A3.5 and A3.10 | Ratio table, three cases, loan period check |
 | **5. Cross-check** | Compare purpose with actual spending, and charges with the registry | PRD section 8 contradiction types | Contradiction log |
 | **6. Risks** | Check covenants, auditor, large exposures and Listing Rule events | Sections A3.6, A3.7 and A11 | Risk list with severity |
 | **7. Decide** | Apply sections A2.4 and A3.11, and write conditions | Sections A2.4 and A3.11 | Next step, conditions, documents to request |
@@ -419,7 +424,8 @@ $$\text{Cash left after interest} = \text{EBITDA} - \text{Cash tax} - \text{Inte
 - **Unrestricted cash** leaves out developers' pre-sale deposits, even if the accounts show them inside cash.
 - **EBITDA** doesn't add back inventory write-downs. Show the figure with them added back beside it.
 - **EBITDA** also leaves out interest income, even if the company includes it in operating profit.
-- **Money raised after the balance sheet date** counts as cash in L5 and L17 if an official source confirms it before the test date. Add the same amount to debt.
+- **Money raised after the balance sheet date** counts as cash in L5, L17 **and T3** if an official source confirms it before the test date. If it was borrowed, add the same amount to debt, and add its interest and repayments to T3. If it came from selling shares, add nothing to debt.
+- **The loan being requested:** L1 to L9 and L13 to L17 use the debt the borrower already has. L10 and T3 are the only checks that include the new loan. Show L3, L4 and L8 again with our loan added. If one of them moves into High, list it as a risk.
 - **Property profit** counts only when the cash is received, not when the profit is booked.
 - **After a shutdown:** if a confirmed event means last year can't be repeated, the base case uses current trading. If there is no figure yet, use zero EBITDA and label it an estimate.
 
@@ -445,6 +451,7 @@ $$\text{Cash left after interest} = \text{EBITDA} - \text{Cash tax} - \text{Inte
 | **L16** | Interest-only cover | (EBITDA - cash tax - maintenance capex) / interest | 1.50x or more | 1.00x to 1.50x | Below 1.00x | Below 1.00x, the business can't pay its interest from its own cash. The 1.50x line is ours |
 | **L17** | 12-month cash cover | Cash sources / cash uses over the next 12 months (see the note) | 1.2x or more | 1.0x to 1.2x | Below 1.0x | S&P needs 1.2x or more for "adequate" liquidity [A79]. Below 1.0x, uses are larger than sources |
 | **L18** | Operating cash before interest | Operating cash flow after tax, with interest paid added back and interest received taken out | Zero or more | Below zero in the latest year\* | Below zero in each of the last 2 years | Below zero, the business uses cash before it pays any lender. No benchmark for two years. High by exception (A2.2) |
+| **L19** | Sales to related companies | Sales to related companies / revenue | 50% or less | n/a | Above 50% | No benchmark. High by exception (A2.2). GreenVector sold about 80% to its own affiliate, and its operating profit fell 91% in the next year |
 
 **Note on L1.** Use scheduled repayments. If a report shows only total short-term debt, use that and label the result an **estimate**, because some of it may be rolled over.
 
@@ -452,6 +459,13 @@ $$\text{Cash left after interest} = \text{EBITDA} - \text{Cash tax} - \text{Inte
 - In L1, L5, L17 and T3, use the **agreed schedule**.
 - Then show L17 again as if the bank asked for everything. This second figure is a listed risk and doesn't change the decision.
 - **Count the full amount** if the loan has no schedule, such as an overdraft, if the schedule isn't known, or if the borrower has missed a payment or broken a loan condition.
+
+**Money owed to owners or directors, with no repayment date.** Work out T3, L5 and L17 twice, with this debt and without it.
+- **If the core test passes with it,** list it as a risk. No signed agreement is needed. Every other row of A2.4 still applies, using the figures **with** the loan.
+- **If the core test passes only without it,** the best decision is **Lend with conditions**. The condition is a signed agreement, before any money goes out, that ranks the owner's loan behind ours **and says that none of it is repaid until our loan is repaid in full**.
+- **If the owner won't sign,** it counts in full.
+- **An owner or director is never an "other lender".** The exceptions in A2.2 and the refinancing rules in A3.10 don't leave out this debt. Only the run without it does.
+- **Each run uses its own L17,** also when it decides if a refinancing rule applies (A2.2, A3.10).
 
 **Note on L17**
 
@@ -462,13 +476,21 @@ $$\text{L17} = \frac{\text{Unrestricted cash} + \text{undrawn lines} + \text{cas
 - **Capital spending:** use the company's guidance for next year. If there is none, use last year's figure and label it an estimate.
 - **Simplified against S&P:** working capital and asset sales are left out. S&P counts asset sales only when they are predictable [A79]. If planned sales would change the result, say so and ask for signed contracts.
 
+**If there is no interest or debt to pay,** L1, L2, L5, L13 and L16 can't be divided. Treat them as Healthy if the top figure is zero or more. If the top figure is negative, treat them as High, and count L16 and L1 as below 1.00x.
+
+**If the company has debt and EBITDA is zero or negative,** L3 and L4 are High. If it has net debt, and equity after perpetual securities is zero or negative, L8 is High.
+
+**If last year's figure is zero or negative,** L12 and the trend flag show both years and give no percentage.
+
 **Note on L18.** It shows when profit doesn't turn into cash, which EBITDA ratios can't see. Use the cash flow statement, not an estimate. If only one year is available, it can be a Warning at most.
+
+**Note on L19.** Related companies are the parent, the controlling owner's other companies, and companies controlled by the borrower's directors or their families. Leave out associates and joint ventures that nobody in this list controls, but show them. **For a state-owned borrower,** count only companies in the same group, not every state-owned customer. Look in the note on related party transactions. Always show the share, even if it is small. If the accounts don't give it, write "not found" and ask.
 
 **Notes on L14 and L15**
 - **L14:** Hong Kong accounting rules make companies show how sensitive they are to each important currency, so look in the financial risk note [A70]. The Hong Kong dollar is pegged to the US dollar. Treat the two as one currency, but state that the peg is an assumption.
 - **L15:** look in the notes on contingent liabilities, financial guarantees and related parties. Leave out normal trade receivables.
 
-All levels are **D**. "Basis" shows what each one was checked against. **An asterisk (\*) means no professional benchmark was found, so the result counts only as a Warning until a finance reviewer approves it.**
+All levels are **D**. "Basis" shows what each one was checked against. **An asterisk (\*) means no professional benchmark was found, so the result counts only as a Warning, unless it is one of the exceptions in A2.2.**
 
 $$\text{Cash conversion days} = \underbrace{\frac{\text{Inventory}}{\text{Cost of sales}} \times 365}_{\text{Inventory days}} + \underbrace{\frac{\text{Receivables}}{\text{Revenue}} \times 365}_{\text{Receivable days}} - \underbrace{\frac{\text{Payables}}{\text{Cost of sales}} \times 365}_{\text{Payable days}}$$
 
@@ -479,9 +501,9 @@ $$\text{Cash conversion days} = \underbrace{\frac{\text{Inventory}}{\text{Cost o
 | **Data centres, utilities, infrastructure with long contracts** | L3 and L4: Healthy to 4.0x, High above 7.0x. L13: Healthy from 2.75x, High below 1.75x | S&P's draft levels for industries with steadier cash flow [A60]. Whether a company qualifies is our judgement |
 | **Property developers** | Lead with L16, L17 and L8, then L3 and L13. Still report L5 and L9 | L5, L8 as reported and L9 all looked Healthy at New World Development months before it needed covenant waivers (A13.7) |
 | **Restaurants, supermarkets** | L6: 0.8x and 0.6x | Customers pay at once, suppliers are paid later |
-| **Banks, insurers** | Don't use L1 to L18 | Use section A4.9 |
+| **Banks, insurers** | Don't use L1 to L19 | Use section A4.9 |
 
-The agent must show **both** the general and the sector result, and cite evidence that the sector case applies, such as contract length. S&P's draft is open for comment until 15 January 2027, so recheck these levels when it is final.
+**If a document shows that the sector case applies, the sector level decides,** and the general result is shown beside it. Without that evidence, the general level decides. The agent must show **both** the general and the sector result, and cite evidence that the sector case applies, such as contract length. S&P's draft is open for comment until 15 January 2027, so recheck these levels when it is final.
 
 ### A3.5 Stress test (D)
 
@@ -490,6 +512,12 @@ The agent must show **both** the general and the sector result, and cite evidenc
 | **Base** | The agent's forecast from verified inputs |
 | **Downside** | EBITDA down 20%, interest rate up 1 percentage point |
 | **Severe** | EBITDA down 35%, interest rate up 2 percentage points, largest customer lost |
+
+**The rate rise applies to all borrowings,** including trade and gold loans, whether the rate is fixed or floating. Leave out leases. This is cautious. Tax and maintenance capex stay at the base figure in every case.
+
+**Largest customer lost:** calculate this only if the profit from that customer is known. If not, write "not included".
+
+**If EBITDA is already negative,** make the loss bigger, not smaller: 20% bigger in the Downside case and 35% bigger in the Severe case.
 
 Rule: if L16 or L17 falls below 1.00x in the **Downside** case, the suggested step can't be "send to approver" without conditions. The strong borrower exception (A2.2) covers L17 only. Show L1 in all three cases, but it doesn't trigger this rule by itself.
 
@@ -551,7 +579,7 @@ Both presumptions can be rebutted with evidence.
 | **SME** | Not listed. Fewer than **100** people engaged in manufacturing, or fewer than **50** in any other business. This is Hong Kong's official definition [A104]. **Our addition:** the whole group's yearly sales are HK$500 million or less [A122] |
 | **Large or listed company** | Everyone else, except banks and insurers |
 
-If the number of people or the group's sales aren't known, treat an unlisted company as an SME and label it an assumption.
+If the number of people or the group's sales isn't known, **and the figure that is known fits an SME,** treat an unlisted company as an SME and label it an assumption. If the known figure is over its limit, it is a large company.
 
 **Why the group sales line.** Without it, a small holding company in a large group would count as an SME. The Banking (Capital) Rules use the same line for a "small business": yearly sales of HK$500 million or less, for the company or for its whole group (V) [A122]. In force since 1 January 2025 [A123].
 
@@ -580,7 +608,7 @@ If the number of people or the group's sales aren't known, treat an unlisted com
 |---|---|---|
 | **T1** | The period is within the table | Lend with conditions: a shorter period. If the table says "not offered": No lend |
 | **T2** | A loan that buys an asset is shorter than the asset's useful life [A108] | Lend with conditions: a shorter period |
-| **T3** | Cash covers interest and repayments at least **1.00x in every year** of the loan | Change the schedule within T1 and T2. If no allowed schedule works: **No lend** |
+| **T3** | Cash covers interest and repayments at least **1.00x in every year** of the loan | Test every whole number of years that T1 and T2 allow, and the longest period T2 allows, with equal monthly payments. Test another payment pattern only if the borrower asks for it. If the requested schedule fails and another passes: **Lend with conditions**, and the condition is that schedule. If none passes: **No lend** |
 | **T4** | If a large payment is left at the end, the borrower names the cash that will repay it | If the answer is only "refinance": Lend with conditions |
 
 $$T3_{year} = \frac{\text{EBITDA} - \text{cash tax} - \text{maintenance capex} + \text{cash carried forward}}{\text{interest} + \text{repayments, on this loan and other debt}}$$
@@ -590,6 +618,9 @@ $$T3_{year} = \frac{\text{EBITDA} - \text{cash tax} - \text{maintenance capex} +
 2. **Then with it.** Start from unrestricted cash and committed undrawn lines that haven't expired (A2.1), and carry what is left into the next year. If the loan passes only this way, the best decision is **Lend with conditions**.
 3. **Don't count** this loan's own money, future investment rounds or lines that aren't committed.
 4. **Leave out** debt that this loan repays. If the refinancing or strong borrower exception applies (A2.2), also leave out repayments to other lenders, but keep their interest.
+   - **Strong borrowers that refinance:** if neither A2.2 exception applies because L17 is below 1.00x, do the same when L16 is **1.50x or more in the Downside case** and L8 is Healthy. The best decision is then **Lend with conditions**, and the condition is a refinancing plan. If an A2.2 exception applies, don't use this rule. It then adds no condition.
+   - **Trade and gold loans** that are renewed against stock or unpaid customer invoices: count their interest only, up to the value of that stock and those invoices. This applies only if L16 is **1.00x or more** in the base case. The value is the book value after provisions in the latest accounts. Use the stock and invoices pledged for these loans. If the accounts don't say what is pledged, use all stock and unpaid customer invoices once, for all such loans together, and label it an estimate. Anything above that value counts once, as due in year 1. **If an A2.2 exception or the rule for strong borrowers applies,** it covers trade and gold loans too, and this rule isn't used.
+   - **Lease payments due in the year,** both interest and principal, count as debt payments, unless the rent has already been taken off EBITDA. The refinancing rules never leave them out. The same applies in L1.
 5. **Keep yearly cash flat** at the base case unless signed contracts support a change. If the debt list doesn't show later years, label the result an estimate.
 6. **For a working capital line,** count interest only, and name the sales or receivables that will repay it.
 
@@ -648,12 +679,13 @@ Rows with no source are our own choice. The sourced rows are examples from one b
 |---|---|---|
 | **SME** | No audited accounts, but 6 months of bank statements | Estimate the cash flow as shown below. **Lend with conditions at best** |
 | **SME** | No audited accounts and no bank statements | **No lend for now** |
-| **SME limited company** | The owner's or director's personal guarantee isn't signed | **Lend with conditions.** The condition is the signed guarantee. HSBC asks for this too [A105] |
+| **SME limited company, or any other unlisted company run by its owner** | The owner's or director's personal guarantee isn't signed | **Lend with conditions.** The condition is the signed guarantee. HSBC asks for this too [A105] |
 | **SME** | No consent for the credit agency check, and the borrower is covered by the scheme | **Lend with conditions.** The condition is consent |
 | **Corporate** | An existing loan bans security for other lenders (**negative pledge**), and our loan is secured | **Lend with conditions.** The condition is a written waiver |
 | **Corporate** | Another loan can force ours into default (**cross default**), or a **change of owner** triggers early repayment | List it as a risk. If the event has already happened, treat it as a breach (A3.6) |
 | **Corporate** | Financial covenants are known | Test them. They replace our default levels (A2.2) |
 
+- **"Run by its owner"** means that one person, or close family together, holds **more than 50%** of the shares, directly or through other companies, and at least one of them is a director. If the owner is another company, ask for that company's guarantee instead.
 - **A personal guarantee never fixes a failed core test, L1 or T3** (A3.7).
 - **Sole proprietors and partners** don't need a separate guarantee, because they already owe the business's debts personally.
 - **Normal signing papers,** such as the board resolution and legal opinion, are listed as steps before the money goes out. They don't turn Lend into Lend with conditions.
@@ -664,7 +696,7 @@ Rows with no source are our own choice. The sourced rows are examples from one b
 $$\text{Yearly cash for debt, estimate} = 2 \times (\text{6 months of business receipts} - \text{6 months of business payments})$$
 
 - **Leave out** loans received, loan repayments and interest, money put in or taken out by the owners, and transfers between the company's own accounts.
-- **Use it in place of** EBITDA - cash tax - maintenance capex in L1, L16, L17 and T3. If no tax was paid in the 6 months, take off the latest yearly tax bill.
+- **Use it in place of** EBITDA - cash tax - maintenance capex in L1, L16 and T3. **In L17,** use it in place of EBITDA - cash tax, and leave capital spending out of the uses, because the payments already include it. If no tax was paid in the 6 months, take off the latest yearly tax bill.
 - **Seasonal business:** ask for 12 months and don't multiply by 2.
 - **L18 and ratios that need a balance sheet** are "not available". Critical question 6 (the auditor) stays open, so confidence is Medium at best.
 
@@ -720,7 +752,7 @@ Use this split to see whether ROE comes from profit, efficiency or simply more d
 | **E8** | Pledged shares | Pledged / controlling holder's shares | 25% or less | 25% to 50% | Above 50%\* | No benchmark |
 | **E9** | ROIC gap | ROIC - WACC | 0 pts or more | 0 to -3 pts | Below -3 pts | Below 0, growth destroys value |
 
-**If net profit is zero or negative, E1 and E3 are "not meaningful".** If E3 is High, recalculate E1 without the one-offs.
+**If net profit is zero or negative, E1 and E3 are "not meaningful".** If the company made a loss and still paid a dividend, E4 is High. If it paid no dividend, E4 and E5 are "not meaningful". If E3 is High, recalculate E1 without the one-offs.
 
 ### A4.4 Valuation multiples
 
@@ -779,14 +811,14 @@ $$\text{TERP} = \frac{N \times \text{Market price} + M \times \text{Subscription
 | Company | Main method | Second check |
 |---|---|---|
 | Consumer, industrial | EV/EBITDA, P/E | DCF |
-| Bank | P/B against ROE | Dividend discount |
-| Insurer | Price / embedded value | P/B |
+| Bank | Fair price-to-book (A4.9) | Peer P/B |
+| Insurer | Fair price-to-book (A4.9) | Peer P/B, or price / embedded value for life insurers |
 | Utility, telecom | DCF, dividend discount | EV/EBITDA |
 | Loss-making tech | EV/Sales | DCF with scenarios |
 | Biotech | Risk-adjusted value per product | Cash runway |
 | Conglomerate | Sum of the parts | Holding discount |
 
-For warning levels on banks and insurers, use section A4.9.
+For banks and insurers, dividend discount can be shown, but it doesn't count as a method. For their warning levels, use section A4.9.
 
 ### A4.7 Scenarios and next step (D)
 
@@ -836,7 +868,7 @@ $$\text{Expected yearly return} = \left(\frac{\text{Weighted value per share} \t
 - **Capital spending** here means all cash paid for property, plant and equipment (including prepayments), investment property, land use rights and intangible assets. Data sites often leave some of these out, so take the figures from the cash flow statement.
 - **Count leases once.** Lease payments are already taken off the cash flow, so leave lease liabilities out of net debt here. This is the one exception to the rule in A2.1.
 - **Count interest once.** Net cash or net debt is handled separately, so interest must not also be in the cash flow. If the company reports interest inside operating cash flow, take it out after tax.
-- **Why the 8% floor.** A low beta and low interest rates can push the rate almost down to the 3% growth rate, and the value then becomes absurd. Vitasoy in July 2021 had a rate of 3.06%, which gave HK$717 a share against a price of HK$21.80. The 8% is our own judgement. It applies to the DCF recipe only, not to K6 or N3.
+- **Why the 8% floor.** A low beta and low interest rates can push the rate almost down to the 3% growth rate, and the value then becomes absurd. Vitasoy in July 2021 had a rate of 3.06%, which gave HK$717 a share against a price of HK$21.80. The 8% is our own judgement. It applies to the DCF recipe and to fair price-to-book (A4.9), not to K6 or N3.
 - **After a big change in sales,** up or down by more than 10%, also show the value with first-year growth of 0%. If that gives a different decision, show both and cap confidence at **Medium**. The main result still decides.
 - **Always show the reverse DCF as well:** the first-year growth that today's price needs, beside last year's actual growth.
 - Show the result with the discount rate 1 point higher and lower.
@@ -846,7 +878,7 @@ $$\text{Expected yearly return} = \left(\frac{\text{Weighted value per share} \t
 
 - Give bull, base and bear cases, each with the evidence that would disprove it.
 - Probabilities are the reviewer's judgement and must be labelled that way.
-- The decision shown is **Buy, Hold or Sell** (A2.7). **Buy** needs a yearly return at or above the required return, two valuation methods that agree, no High finding and no missing information. **Sell** is a return below 0%, High findings in two or more families, or a confirmed Critical event (A2.4). Everything else is **Hold**.
+- The decision shown is **Buy, Hold or Sell** (A2.7). **Buy** needs a yearly return at or above the required return, a bear case of 0% a year or more, two valuation methods that agree, no High finding, and confidence that isn't Low (A2.4). List any open question beside the decision. **Sell** is a return below 0%, High findings in two or more families, or a confirmed Critical event (A2.4). Everything else is **Hold**.
 
 ### A4.8 Extra checks for a Hong Kong IPO
 
@@ -878,45 +910,46 @@ Confirmed by four professional sources, including Norton Rose Fulbright and KPMG
 
 ### A4.9 Banks and insurers
 
-Debt is a bank's raw material and claims are an insurer's, so normal debt ratios don't work. Use these for **both** the lender and the equity goal. E4, E6 and E8 still apply.
+Debt is a bank's raw material and claims are an insurer's, so normal debt ratios don't work. Use these for **both** the lender and the equity goal. **For shares only,** E4, E6 and E8 also apply.
 
 **Banks**
 
 | ID | Ratio | Healthy | Warning | High | Basis |
 |---|---|---|---|---|---|
-| **K1** | CET1 capital ratio | More than 2 pts above its own requirement | Up to 2 pts above | Below its requirement. **Critical** below 4.5% | Hong Kong: 4.5% minimum + 2.5% conservation buffer + 0.5% countercyclical buffer = **7.5%**. Major banks add 1% to 3.5% [A63]. Tier 1 and total capital minimums are 6% and 8% before buffers |
+| **K1** | CET1 capital ratio | 2 pts or more above its own requirement | Less than 2 pts above | Below its requirement. **Critical** below 4.5% | Hong Kong: 4.5% minimum + 2.5% conservation buffer + 0.5% countercyclical buffer = **7.5%**. Major banks add 1% to 3.5% [A63]. Tier 1 and total capital minimums are 6% and 8% before buffers |
 | **K2** | Liquidity coverage ratio | 120% or more | 100% to 120% | Below 100% | 100% is the legal minimum for large ("category 1") banks [A73]. Their average was 150.5% in Q2 2026 [A64] |
 | **K3** | Net stable funding ratio | 110% or more | 100% to 110% | Below 100% | 100% is the legal minimum for the same banks [A73] |
 | **K4** | Bad loan ratio (classified or impaired loans / total loans) | 2% or less | 2% to 4% | Above 4% | Sector average 1.82% in June 2026, on HKMA's "classified" definition [A64]. A bank's own "impaired" figure can differ slightly. No benchmark for 4% |
 | **K5** | Cost-to-income ratio | 45% or less | Above 45% | None: capped at Warning | A study guide uses 55% to 60% as the upper limit [A66]. A high cost ratio alone doesn't threaten repayment. Use the reported figure. Hong Kong bank average 41.1% in 2025 [A65] |
 | **K6** | ROE gap = ROE - cost of equity. **Leave one-off gains out of ROE** | 0 pts or more | 0 to -3 pts. **For lenders:** any gap below 0, if ROE isn't negative | **For shares:** below -3 pts. **For lenders:** only if ROE is negative | Below 0, the bank earns less than shareholders require. That matters to shareholders first. Bank of East Asia had 17.7% CET1 and an A- rating with a gap of -3.25 pts |
-| **K7** | Stability. **Leave one-off gains out of profit** | Profit for the year and the latest quarter, and deposits steady | Deposits down 5% to 10% in a quarter\*, or a loss in the latest quarter\* | A loss for the year, a loss in the latest quarter **with** a dividend cut of half or more, deposits down more than 10% in a quarter, or a large withdrawal confirmed by the bank or its regulator | A loss eats into capital. Credit Suisse lost clients' money fast while K1 and K2 looked fine (A13.8). The 5% and 10% lines have no benchmark. Above 10%, and a quarterly loss with a dividend cut, are High by exception (A2.2) |
+| **K7** | Stability. **Leave one-off gains out of profit** | Profit for the year and the latest quarter, and deposits haven't fallen by more than 5% | Deposits down 5% to 10% in a quarter\*, or a loss in the latest quarter\* | A loss for the year, a loss in the latest quarter **with** a dividend cut of half or more, deposits down more than 10% in a quarter, or a large withdrawal confirmed by the bank or its regulator | A loss eats into capital. Credit Suisse lost clients' money fast while K1 and K2 looked fine (A13.8). The 5% and 10% lines have no benchmark. Above 10%, and a quarterly loss with a dividend cut, are High by exception (A2.2) |
 | **K8** | Hidden bond losses = unrealised losses on bonds not yet taken off CET1 / CET1 capital | 20% or less | 20% to 50% | Above 50% | No benchmark. Silicon Valley Bank's losses on held-to-maturity bonds alone equalled 95% of its total equity, 11 days before it failed |
 | **K9** | Uninsured deposits / total deposits | 50% or less | 50% to 80%\* | Above 80% | No benchmark for the levels. Large US banks averaged about 41% at the end of 2022. Silicon Valley Bank had about 94% [A102]. High by exception (A2.2) |
 
 - **Use the bank's own rules.** The 7.5% is for banks incorporated in Hong Kong. A UK or mainland group listed here has its own requirement, shown in its annual report. Never test it against 7.5%.
 - **Show for context, no level:** net interest margin (Hong Kong retail banks: 1.53% in the first half of 2026 [A64]) and provisions / bad loans, against peers.
-- **Smaller banks** don't report K2 and K3. They use a liquidity maintenance ratio of at least 25%, and some also a core funding ratio of at least 75% [A73].
+- **Smaller banks** don't report K2 and K3. They use a liquidity maintenance ratio of at least 25%, and some also a core funding ratio of at least 75% [A73]. The liquidity maintenance ratio takes the place of K2, and the core funding ratio, if it applies, takes the place of K3. Below the minimum is High and fails the core test. There is no Warning level.
 - **K8** is in the note on fair values. Look for bonds held at cost ("held to maturity" or "amortised cost"). If it isn't found, list it as an open question. If K9 isn't published, write "not found".
 - **One-off gains in K6 and K7:** take them out after tax, such as a gain on buying another bank or selling a business. One-off losses stay in. Show the reported figure as well.
-- **Latest quarter in K7:** if the bank reports only every six months, use the latest half-year. Compare the dividend with the last ordinary dividend for the same kind of period.
-- **If K2 or K3 doesn't apply to a bank,** say so. It isn't a failure, but the report must show K8 and K9 in their place.
+- **Latest quarter in K7:** if the bank reports only every six months, use the latest half-year. The latest half-year is also used for deposits, with the same 5% and 10% lines. Compare the dividend with the last ordinary dividend for the same kind of period.
+- **For K1, the legal minimum in the core test is 4.5%,** without buffers. Between 4.5% and the bank's own requirement, K1 is High, but the core test doesn't fail.
+- **If K2 or K3 doesn't apply to a bank,** say so. That alone isn't a failure, but the report must also show K8 and K9. A smaller bank must still meet the ratios that take the place of K2 and K3 (see above).
 - **Valuation:** a bank whose ROE is below its cost of equity normally deserves a price below book value. A low P/B alone isn't cheap. Use this for banks and insurers as shares: (S)
 
 $$\text{Fair price-to-book} = \frac{\text{ROE} - g}{\text{Cost of equity} - g} \qquad \text{Value per share} = \text{Fair price-to-book} \times \text{Book value per share}$$
 
-Use *g* = 3%, as in the default DCF recipe, and the average ROE of the last three years. If ROE is 3% or less, the formula can't be used. It counts as one method. Peer P/B, or price / embedded value for life insurers, is the second.
+Use *g* = 3%, as in the default DCF recipe, and the average ROE of the last three years. **In this formula, the cost of equity is never below 8%.** In K6, N3 and this formula, ROE = (profit - payments to holders of other equity instruments, such as additional capital securities) / average ordinary shareholders' equity. Leave those instruments out of equity and out of book value per share. **Leave one-off gains out of each year's ROE here too,** and show the value on reported ROE beside it. Turn the value into a yearly return with the formula in A4.7: 3 years, costs of 0.217% and a required return of at least 8%. **Bear case:** the same formula with ROE 3 points lower. If that ROE is 3% or less, the bear case fails. If ROE is 3% or less, the formula can't be used. It counts as one method. Peer P/B, or price / embedded value for life insurers, is the second.
 
 **Insurers**
 
 | ID | Ratio | Healthy | Warning | High | Basis |
 |---|---|---|---|---|---|
 | **N1** | Solvency = capital base / prescribed capital amount | 150% or more | 100% to 150% | **Critical** below 100% | Hong Kong law requires at least 100% since 1 July 2024. The lower floor is generally 50% of the prescribed amount [A67] |
-| **N2** | Combined ratio, general insurers | 100% or less | Above 100% in the latest year | Above 100% in each of the last 3 years. **Warning** if it also improved in each of them | Above 100%, claims and costs exceed premiums [A68] |
-| **N3** | ROE gap = ROE - cost of equity | 0 pts or more | 0 to -3 pts. **For lenders:** any gap below 0, if ROE isn't negative | **For shares:** below -3 pts. **For lenders:** only if ROE is negative | Same test as K6, for lenders and for shares |
+| **N2** | Combined ratio, general insurers | 100% or less | Above 100% in the latest year | Above 100% in each of the last 3 years. **Warning** if each of the last two years was better than the year before it | Above 100%, claims and costs exceed premiums [A68] |
+| **N3** | ROE gap = ROE - cost of equity. **Leave one-off gains out of ROE,** as in K6 | 0 pts or more | 0 to -3 pts. **For lenders:** any gap below 0, if ROE isn't negative | **For shares:** below -3 pts. **For lenders:** only if ROE is negative | Same test as K6, for lenders and for shares |
 
 - **For a group**, use its published group coverage ratio, such as AIA's group figure in A13.5.
-- **If the insurer doesn't publish N1 or N2,** treat it as an open question. An estimate can be shown, but must be labelled.
+- **If the insurer doesn't publish N1,** critical question 3 is open and the core test can't be calculated (A2.4). **If a general insurer doesn't publish N2,** list it as a gap, not as a critical question. An estimate can be shown, but must be labelled.
 - **Use the insurer's own regime.** Ratios from Hong Kong, mainland China and Europe aren't comparable with each other.
 - **Life insurers:** N2 doesn't apply. Look at price / embedded value and the growth in value of new business.
 - The Warning ranges for K1, K2, K3 and N1 are our own safety margins above the legal minimum.
@@ -930,7 +963,7 @@ Use *g* = 3%, as in the default DCF recipe, and the average ROE of the last thre
 | **1. Frame** | Fix stage, amount, valuation and must-have conditions | Intake, pitch deck | List of claims to test |
 | **2. Gather** | Collect deck, data room, cap table, registry and patent records | Uploads, SEC Form C, registries, news | Evidence per claim |
 | **3. Process** | Separate signed revenue from pilots and forecasts, rebuild the cap table | Section A5.4 | Clean traction and ownership |
-| **4. Value** | Calculate runway, commitments, unit economics and ownership after the round | S1 to S8, M1 to M4, section A5.3 | Ratio table |
+| **4. Value** | Calculate runway, commitments, unit economics and ownership after the round | S1 to S9, M1 to M4, section A5.3 | Ratio table |
 | **5. Cross-check** | Test each claim against outside proof | PRD section 8 | Proven, unproven or contradicted |
 | **6. Risks** | Check IP ownership, founder history and terms | Section A5.4 | Risk list |
 | **7. Decide** | Apply section A2.4 and list conditions | Section A2.4 | Next step and conditions |
@@ -946,7 +979,8 @@ Use *g* = 3%, as in the default DCF recipe, and the average ROE of the last thre
 | **S5** | Largest customer | Largest customer / revenue | 25% or less | 25% to 50% | Above 50%\* | No benchmark |
 | **S6** | Fixed commitments | Total payments the company can't cancel, such as leases / cash it can freely use | 1.0x or less | 1.0x to 3.0x | Above 3.0x\* | No benchmark. WeWork had about 24x (A13.8) |
 | **S7** | One-off revenue | Revenue from an event that won't last, such as a pandemic / revenue | 50% or less | n/a | Above 50% | No benchmark. Prenetics earned 94% of 2021 revenue from diagnostics, mostly COVID testing [A101]. Its shares fell about 84% in the next year |
-| **S8** | Shrinking business | Change in paying customers in one year, read with gross margin | Neither has fallen | Only one has fallen\* | Paying customers down more than 10% **and** gross margin lower | No benchmark. Boqii's active buyers fell 29% while its gross margin fell from 25.4% to 18.1%. Its shares fell about 68% in the next year |
+| **S8** | Shrinking business | Change in paying customers in one year, read with gross margin | Neither has fallen | At least one has fallen, but the High test isn't met\* | Paying customers down more than 10% **and** gross margin lower | No benchmark. Boqii's active buyers fell 29% while its gross margin fell from 25.4% to 18.1%. Its shares fell about 68% in the next year |
+| **S9** | Latest quarter's sales | Sales in the latest quarter / same quarter last year - 1 | 0% or more | Below 0%\* | None: capped at Warning | No benchmark. Onion's sales fell about 7% in the quarter before its listing |
 
 **Net burn** = (operating cash used + capital spending) / months. Never use net loss as burn unless nothing else exists, and then label it an estimate. Leave out cash held in part-owned funds or set aside. If burn is zero or negative, S1 is "not meaningful". **Leave out clients' money**, such as a broker's client accounts, from both cash and cash flow. **Take customers' prepaid money off the cash**, such as tuition or subscriptions paid in advance and refunds owed. If nothing is left and the company burns cash, S1 is High.
 
@@ -963,7 +997,13 @@ Use *g* = 3%, as in the default DCF recipe, and the average ROE of the last thre
 
 M1 to M3 have no fixed levels, because investors at Andreessen Horowitz note that benchmarks vary widely by category [A71]. Judge the trend and compare with similar platforms. Measure the cost of winning buyers and sellers separately.
 
-**Before revenue:** S2 to S5 and M1 to M4 are "not meaningful". Rely on S1, the claim tests and the team checks.
+**When a figure is zero or negative**
+- **S2:** if the company burns cash and its recurring revenue didn't grow, S2 is High. If it doesn't burn cash, S2 is "not meaningful".
+- **S4:** if gross margin is zero or negative, S4 is "not meaningful" and S3 is High.
+- **S6:** if no freely usable cash is left and there are commitments, treat S6 as above 3.0x.
+- **S9:** sales means the company's revenue, not the total value sold on its platform. If there were no sales in the same quarter last year, S9 is "not meaningful". If quarterly sales aren't available, write "not found" and ask.
+
+**Before revenue:** S2 to S5, S7 to S9 and M1 to M4 are "not meaningful". Rely on S1, the claim tests and the team checks.
 
 $$\text{CAC} = \frac{\text{Sales and marketing spend}}{\text{New customers}} \qquad \text{Lifetime value} = \frac{\text{Monthly revenue per customer} \times \text{Gross margin}}{\text{Monthly churn}}$$
 
@@ -979,7 +1019,7 @@ $$\text{Holding after round} = \text{Holding before} \times (1 - \text{New inves
 
 $$\text{Note conversion price} = \min\left(\text{Round price} \times (1 - \text{Discount}),\ \frac{\text{Valuation cap}}{\text{Fully diluted shares}}\right)$$
 
-$$\text{Non-participating preference payout} = \max(\text{Preference amount},\ \text{Share} \times \text{Exit value})$$
+$$\text{Non-participating preference payout} = \min(\text{Money left after debt and senior preferences},\ \max(\text{Preference amount},\ \text{Share} \times \text{Exit value}))$$
 
 ### A5.4 Claim rules (D)
 
@@ -988,7 +1028,7 @@ $$\text{Non-participating preference payout} = \max(\text{Preference amount},\ \
 3. Market size is rebuilt bottom-up: number of customers x price x realistic share.
 4. IP owned by a founder or a university, with no signed assignment = **High**.
 5. Any deal between the company and a founder, such as a lease, a loan or a licence = **High**, until the terms are shown to be fair and approved by independent directors.
-6. **At a public offer, also check the price.** Run the listed equity test (A4.7) and use the more cautious decision. If it can't be run, the best possible result is **Invest with conditions**, and the condition is a completed valuation.
+6. **At a public offer, also check the price.** Run the full listed equity test: the ratios and High findings of A4 and A2.2, and the valuation in A4.7. Use the more cautious decision. If High findings alone give Sell, the result is Sell even without a valuation. Otherwise, if the valuation can't be completed, the best possible result is **Invest with conditions**, and the condition is a completed valuation.
 
 | Equity result | Start-up result, at best |
 |---|---|
@@ -1045,7 +1085,7 @@ $$\text{Non-participating preference payout} = \max(\text{Preference amount},\ \
 | **3. Process** | List cash flows, ranking, call dates and covenants | Section A7.2 | Cash flow table |
 | **4. Value** | Calculate yield, spread and duration | B1 to B5, sections A7.2 and A7.3 | Yield and price risk |
 | **5. Cross-check** | Compare with a government bond and similar bonds | B1 | Spread explained |
-| **6. Risks** | Run lender ratios on the issuer | L1 to L18 (K or N for banks and insurers), section A7.5 | Default risk |
+| **6. Risks** | Run lender ratios on the issuer | L1 to L19 (K or N for banks and insurers), section A7.5 | Default risk |
 | **7. Decide** | Buy, hold or sell | Section A7.5, sections A2.6 and A2.7 | Choice with reason |
 
 ### A7.2 Price and yield
@@ -1098,7 +1138,7 @@ $$\frac{\Delta P}{P} \approx -D_{\text{mod}} \, \Delta y + \tfrac{1}{2} \times \
 | Rule | Severity |
 |---|---|
 | Compare spreads only with the same currency, similar rating, tenor and ranking | n/a |
-| Issuer credit uses L1 to L18, or K and N for banks and insurers | As section A3 |
+| Issuer credit uses L1 to L19, or K and N for banks and insurers | All High findings from these ratios count together as **one** High in the bond's Credit family. The issuer's core test is applied separately (A2.6) |
 | Perpetual or subordinated: check deferral, write-down and step-up terms | Medium (D) |
 | Coupon deferred on any of the issuer's securities, and the terms allow it | High (D) |
 | Keepwell deed: not a guarantee. Record it separately | Medium (S) |
@@ -1255,7 +1295,7 @@ $$\text{DPI} = \frac{\text{Cash paid out}}{\text{Cash paid in}} \qquad \text{RVP
 
 **Always report net IRR, DPI and TVPI together.** A high IRR with a low DPI means most of the gain isn't cash yet.
 
-**A fund that never closes** takes in and pays out money all the time, so DPI and TVPI have no meaning. A4 and A5 don't apply. Report its net yearly return since launch, and the date it launched.
+**A fund that never closes** is an unlisted fund with no end date that takes in and pays out money all the time. Listed funds, REITs and bitcoin products aren't in this group. Money moves in and out, so DPI and TVPI have no meaning. A4 and A5 don't apply. Report its net yearly return since launch, and the date it launched. **If that return is below zero after three years or more, the core test fails** (A2.6). The three years are our own choice. Use the share class with the longest record, and count the three years from its launch to the date of the return figure. A return of exactly 0% passes. Show the return of the class the buyer would buy beside it.
 
 ### A10.3 Rules
 
@@ -1404,7 +1444,7 @@ Every value below comes from a real published document. Demo cases are in Append
 | Net debt with all leases | 31,904.5 + 1,313.6 | 33,218.1 | n/a |
 | **L1**, estimate | (5,403.5 - 469.7 tax expense - 3,459.3) / (1,634.9 + 3,648.9) | 0.28x | High |
 | **L1**, without maintenance capex | (5,403.5 - 469.7) / (1,634.9 + 3,648.9) | 0.93x | High |
-| **L2** | Operating loss of 55.8 | "Not meaningful" | High (operating loss) |
+| **L2** | -55.8 / 1,634.9 | -0.03x | High (operating loss) |
 | **L2**, before the impairment | (-55.8 + 1,561.2) / 1,634.9 | 0.92x | High |
 | **L3**, adjusted | 33,218.1 / 5,403.5 | 6.15x | General: High. Long contracts: Warning |
 | **L3**, unadjusted | 33,218.1 / (-55.8 + 3,459.3) | 9.76x | High in both |
@@ -1483,11 +1523,11 @@ The CET1 figure comes from the results call and the two AIA amounts from a summa
 
 ### A13.6 Formulas with no real test yet
 
-Updated after round 4.
+Updated after round 5.
 
-- **Lender:** L10, L12, L14, L15, and the bank statement method. T1 to T4 and L18 were tested on real SME accounts with invented loans, not on a real loan request
-- **Listed equity:** E8 (no pledge data was found) and the theoretical ex-rights price. No share has earned a Buy yet. Crystal International's figures would, once its audit opinion is read (test log, round 4)
-- **Start-up:** S3 with real customer data, M2 and M3
+- **Lender:** L10 and the bank statement method. L12, L14 and L15 were worked out for only a few companies in round 5. T1 to T4 and L18 were tested on real SME accounts with invented loans, not on a real loan request. L19 was first tested in round 5: High at Uptrend, Healthy at Hang Feng
+- **Listed equity:** E8 (found only once, for Bank of Communications, with no shares pledged) and the theoretical ex-rights price. One share has earned a Buy: Bank of Communications, by a thin margin (test log, round 5). Crystal International's figures would too, once its audit opinion is read
+- **Start-up:** S3 with real customer data, M2 and M3. S9 was first tested in round 5, on three start-ups. All were Healthy, so its Warning still needs a new case
 - **Funds and alternatives:** tracking error, Sharpe, drawdown and IRR from cash flows. The information ratio was checked against one published figure (-1.49, ours -1.51 from rounded inputs)
 
 Bond yield and duration were calculated on a real bond but not compared with a published figure. Each item needs one real case before it is used in a demo.
@@ -1520,7 +1560,7 @@ HK$ million for New World Development (17.HK, year to 30 June 2024) [A81] and CL
 - CLP: (4,976 + 30,982 + 18,674) / (15,997 + 18,773 + 7,832 + 2,259)
 
 **What to know before using these**
-- **These cases shaped the new rules, so they don't prove them.** A test on companies not used here is still needed (A14).
+- **These cases shaped the new rules, so they don't prove them.** Rounds 1 to 5 tested the rules on other companies (test log), but no round was clean.
 - New World's capital spending comes from a results call summary. Its perpetual coupon is the holders' share of profit. Its ordinary dividend is left out because the company paused it, and payments to minority shareholders were not found.
 - New World's tax is for the whole group, but its EBITDA is for continuing operations. This makes L16 slightly harsh.
 - CLP's L17 is only just above 1.2x, and its reports don't say whether the bank lines are committed.
@@ -1529,7 +1569,7 @@ HK$ million for New World Development (17.HK, year to 30 June 2024) [A81] and CL
 
 ### A13.8 Investing side
 
-Expected results under the current rules. **These cases shaped the rules, so they don't prove them.**
+Expected results under version 7. HSBC's uninsured deposits (K9) weren't checked. Above 50%, its decision would become Lend with conditions. **These cases shaped the rules, so they don't prove them.**
 
 | Case | Key values | Step now | Decision | What happened |
 |---|---|---|---|---|
@@ -1575,24 +1615,9 @@ Expected results under the current rules. **These cases shaped the rules, so the
 
 | When | Item | Until then |
 |---|---|---|
-| **Before the decision code is written** | Hans confirms the five version 6 fixes (C1). Both reviewers decide 68 to 77 below, **starting with 68 and 72** | Code can start on version 6. Keep T3 and the stress test easy to change |
+| **Before the decision code is written** | Hans confirms the five version 6 fixes (C1) | Version 7 can be coded. C1 lists what changed |
 | **Before anyone relies on a result** | Two clean test rounds, finance reviewers (C2) and the rulebook check (C3) | Internal testing only |
 | **Can wait** | Everything else below | The written rule or a cautious default applies |
-
-**Ten fixes proposed after round 4. None is a rule yet**
-
-| # | What the tests showed | Proposed fix |
-|---|---|---|
-| **68** | Cutting a **negative** EBITDA by 20% makes the stress result better (Top Win, Green Circle) | Make a loss 20% bigger, or 35% in the Severe case |
-| **69** | Money owed to directors or owners has no repayment date, so it all counts as due (Masonglory, Advance JV) | Run T3, L5 and L17 with and without the owner's loan. If the core test passes only without it, the best decision is Lend with conditions, and the condition is a signed agreement ranking the owner's loan behind ours before any money goes out. If the owner won't sign, it counts in full |
-| **70** | It isn't clear if N3 leaves out one-off gains, as K6 now does | Treat N3 the same way |
-| **71** | A fund that never closes can't fail the core test | A negative yearly return since launch, after three years or more, fails it |
-| **72** | T3 assumes every other loan is repaid from cash. It counted all of JM Group's and Chow Tai Fook's trade and gold loans as due, and limited Swire Properties, rated A2, to 2 years | **a)** For trade and gold loans, count interest only, up to the value of the stock and unpaid invoices behind them, and only if L16 is 1.00x or more. **b)** If L16 is 1.50x or more in the Downside case and L8 is Healthy, leave out repayments to other lenders and add a refinancing plan as a condition |
-| **73** | K9's Warning doesn't count towards three Warnings, so PacWest got **Lend** weeks before its shares collapsed | Let it count |
-| **74** | Nothing asks how much is sold to companies under the same owner (GreenVector, about 80%) | Show the share. Above half is High |
-| **75** | A private company with just over 50 staff isn't asked for its owner's guarantee (Advance JV) | Ask any unlisted company run by its owner |
-| **76** | Fair price-to-book has no lowest rate. A low beta raised the value of BOC Hong Kong by about a third, to HK$62.0 against HK$46.6 at 8% | Use the DCF's 8% floor |
-| **77** | Falling sales in the latest quarter raise no finding for a start-up (Onion) | A fall against the same quarter last year is a Warning |
 
 **Finance reviewers**
 - [ ] Approve or change each **D** level, starting with those marked with an asterisk
@@ -1608,7 +1633,7 @@ Expected results under the current rules. **These cases shaped the rules, so the
 - [ ] Approve the loan periods and T1 to T4 (A3.10), mainly the 3 years for start-ups and 20 years for property
 - [ ] Approve the SME and corporate rules (A3.11), mainly the HK$500 million group sales line and the bank statement estimate
 - [ ] Approve the Rules and governance family (A2.2), and the lender rule for N3 (A4.9)
-- [ ] Approve the five version 6 fixes and the details listed with them (C1), mainly L18 and the quarterly loss test in K7
+- [ ] Approve the version 6 and version 7 fixes and the details listed with them (C1), mainly L18, L19, the quarterly loss test in K7 and the changes to T3
 - [ ] Approve the strong borrower exception (A2.2) and Basel's default and loss rates for B1 (A7)
 - [x] Tencent (A13.8) recalculated with cash flow before working capital. Still Hold, now only because a second method is missing
 - [x] Tencent's 2021 free cash flow and 2023 diluted share count confirmed in its own results documents
@@ -1624,14 +1649,16 @@ Expected results under the current rules. **These cases shaped the rules, so the
 **Team**
 - [ ] Decide if and when goals C, B, F, G and A are added
 - [x] Round 4 run on 29 new cases under version 6. Not a clean round
-- [ ] **Run round 5 on new companies,** after 68 to 77 are decided and earlier cases are rerun. Testing stops after two rounds in a row with no rule change, and the count is still zero. **Hans asked to be told if an instrument still fails after four rounds:** lending does, because of T3
+- [x] Round 5 run on 30 new cases under version 7. Not a clean round
+- [ ] **Decide the 17 rule changes from round 5,** numbers 95 to 111 ([review pack](finance_review_pack.md), section 1). None is applied yet
+- [ ] **Write version 8, rerun the earlier cases, then run round 6 on new companies.** Testing stops after two rounds in a row with no rule change, and the count is still zero. **Hans asked to be told if an instrument still fails after four rounds:** lending does
 - [x] A3.11 tested on six real SMEs with audited accounts (test log, version 6 rerun and round 4)
 - [ ] Test the bank statement method. No company publishes its bank statements, so this needs a real applicant or an invented one
-- [ ] Open Crystal International's 2023 annual report by hand, and check the audit opinion and share pledges. If both are clean, it is the first Buy
+- [ ] Open Crystal International's 2023 annual report by hand, and check the audit opinion and share pledges. If both are clean, it is a Buy
 - [ ] Find real test cases for section A13.6
 - [ ] Decide how to treat a new company set up by a strong group. Under A3.10 it gets No lend, because it is under 1 year old. **Suggested:** test the parent instead, if the parent signs a full guarantee
 - [ ] Decide which beta to use at a public offer. Until then, the best result is Invest with conditions (A5.4). **Suggested:** the industry average from Damodaran's January table, adjusted for the company's own debt. Oddity's return was 20% a year at an 8% rate and 4.5% at 11%, so this choice decides the result
-- [ ] Update the PRD to match this file: the IDs (K1 to K9, S1 to S8, T1 to T4) and the decisions in A2.7
+- [ ] Update the PRD to match this file: the IDs (K1 to K9, L1 to L19, S1 to S9, T1 to T4) and the decisions in A2.7
 - [ ] Set who updates the Base Rate, fees and rule limits, and how often. **Suggested:** Dixon or Hans, on the first of each month and before every demo
 
 ## A15. Sources
@@ -2020,24 +2047,66 @@ Expected results under the current rules. **These cases shaped the rules, so the
 
 **Details chosen while writing version 6, which nobody has approved in this exact form:** L18 sits in the Working capital family, L5 also uses the agreed schedule, the full loan counts after a missed payment or if there is no schedule, only one year of cash flow can't make L18 High, one-off losses stay in K6 and K7, and a bank that reports every six months is tested on its latest half-year.
 
+**Version 7: ten fixes from the version 6 rerun and round 4 (approved by Dixon and Hans, as Dixon told us on 30 December 2026)**
+
+| Fix | What changed | Where |
+|---|---|---|
+| **68** | The stress test makes a loss bigger, not smaller | A3.5 |
+| **69** | Money owed to owners with no repayment date is tested both ways. A signed agreement can be the condition | A2.4, A3.3 |
+| **70** | N3 leaves out one-off gains, like K6 | A4.9 |
+| **71** | A fund that never closes fails the core test if its return since launch is negative after three years or more | A2.6, A10.2 |
+| **72** | T3 counts only interest on trade and gold loans, within limits, and lets strong borrowers refinance with conditions | A2.4, A3.10 |
+| **73** | K9's Warning counts towards three Warnings | A2.2 |
+| **74** | L19 added: sales to related companies | A2.2, A3.3 |
+| **75** | The owner's guarantee is asked from any unlisted company run by its owner | A3.11 |
+| **76** | Fair price-to-book uses a cost of equity of at least 8% | A4.7, A4.9 |
+| **77** | S9 added: a fall in the latest quarter's sales is a Warning | A2.2, A5.2 |
+
+**Version 7: 17 choices from the draft review (approved by Dixon and Hans, as Dixon told us on 30 December 2026)**
+
+| # | What changed | Where |
+|---|---|---|
+| **78** | A ratio with an asterisk in its High column never counts towards three Warnings | A2.2 |
+| **79** | Three Warnings make one High that counts as its own family | A2.2 |
+| **80** | The owner also agrees not to be repaid before our loan is | A3.3 |
+| **81** | How stock and invoices behind trade loans are valued, and which T3 rule comes first | A3.10 |
+| **82** | Which loan lengths T3 tests. A changed length is a condition | A2.4, A3.10 |
+| **83** | Lease payments count in L1 and T3 | A3.10 |
+| **84** | "Run by its owner": more than 50% and a director | A3.11 |
+| **85** | Which companies are related in L19 | A3.3 |
+| **86** | For lending, figures without one-offs decide | A2.1 |
+| **87** | The sector level decides if a document supports it | A3.4 |
+| **88, 89** | Fair price-to-book: yearly return, bear case, and no one-off gains | A4.9 |
+| **90** | A core test that can't be calculated means hold for information | A2.4, A4.9 |
+| **91** | Smaller banks are tested on their own liquidity minimums | A2.4, A4.9 |
+| **92** | An issuer's High ratios count as one High for its bond | A7.5 |
+| **93** | A larger rating cut that stays investment grade is Medium | A2.5 |
+| **94** | L3, L4 and L8 are High when there is debt and nothing to divide by | A3.3 |
+
+**An AI review of the draft found 39 places where the text was unclear or didn't say what was approved.** They were corrected before the freeze. The corrections write down what the tests already did, and add no new level.
+
+**Details chosen while writing version 7, which nobody has approved in this exact form:** the numbers L19 and S9 and their families, no Warning level for L19, an owner's loan that doesn't change the core test is only listed as a risk, and ROE in K6, N3 and fair price-to-book leaves out payments to holders of other equity instruments. Those instruments are also left out of equity and of book value per share.
+
 ## C2. Finance reviewer sign-off
 
-Decide each group: approve, change or remove. **The [review pack](finance_review_pack.md) has a recommendation, the evidence and the weak points for each group.** Reviewer 2 is Dixon. Reviewer 1 still has to be confirmed.
+Decide each group: approve, change or remove. **The [review pack](finance_review_pack.md) has a recommendation, the evidence and the weak points for each group.** Reviewer 2 is Dixon.
 
-| Group | IDs | Pre-check result | Reviewer 1 decision | Reviewer 2 decision |
+**The first review was done by an AI assistant,** at Dixon's request. It isn't a qualified person, so its decisions are recommendations and don't fill a signature line below. It was done before round 5. The review pack shows which groups should change first because of that round.
+
+| Group | IDs | Pre-check result | AI review, 30 December 2026 | Reviewer 2 decision |
 |---|---|---|---|---|
-| Benchmark found | L1 to L5, L8 to L10, L13 to L15, L17 | Ready to review | | |
-| Benchmark found | E1, E6, S1 to S3 | Ready to review | | |
-| Benchmark found | C2, B1 (PD and LGD), B2, B5, F3, F5, A1, A3 | Ready to review | | |
-| Benchmark found | K1 to K3, K5, N1, N2 | Ready to review. Warning ranges are ours | | |
-| Follows from the arithmetic | L16, E4, E5, E9, B1, K6, K7 (loss for the year), N3, M4, A5 | Ready to review | | |
-| **No benchmark** | L18, and K7 (quarterly loss with a dividend cut) | High by exception (A2.2). **Needs a decision** | | |
-| **No benchmark** | K7 (deposit levels) | Above 10% is High by exception. **Needs a decision** | | |
-| **No benchmark** | L6, L7, L11, L12, trend flag | Capped at Warning. **Needs a decision** | | |
-| **No benchmark** | K4, K8, K9, S7, S8, F1, F4, F6, G1, A2 | High by exception (A2.2). **Needs a decision** | | |
-| **No benchmark** | E2, E3, E7, E8, S4 to S6 | Capped at Warning. **Needs a decision** | | |
-| **No benchmark** | C1, C3, B4, F2, G2, A4, and the 40% line in A3 for REITs | Capped at Warning. **Needs a decision** | | |
-| Our own rules | Sections A2.2 to A2.6, A3.4, A3.5, A3.10, A3.11, A4.7 recipe, A5.4 | No outside source. **Needs a decision** | | |
+| Benchmark found | L1 to L5, L8 to L10, L13 to L15, L17 | Ready to review | Approve. L10, L14 and L15 have no real test | |
+| Benchmark found | E1, E6, S1 to S3 | Ready to review | Approve. S3 has no test with real customer data | |
+| Benchmark found | C2, B1 (PD and LGD), B2, B3 (as L5), B5, F3, F5, A1, A3 | Ready to review | Approve. B1 can't be used for unrated bonds | |
+| Benchmark found | K1 to K3, K5, N1, N2 | Ready to review. Warning ranges are ours | Approve. The Warning ranges are ours | |
+| Follows from the arithmetic | L16, E4, E5, E9, B1, K6, K7 (loss for the year), N3, M4, A5 | Ready to review | Approve | |
+| **No benchmark** | L18, L19, and K7 (quarterly loss with a dividend cut) | High by exception (A2.2). **Needs a decision** | Approve for testing. L19 rests on one company | |
+| **No benchmark** | K7 (deposit levels) | Above 10% is High by exception. **Needs a decision** | Approve. Deposits can leave after the last report | |
+| **No benchmark** | L6, L7, L11, L12, trend flag | Capped at Warning. **Needs a decision** | Approve the cap. L12 has no recorded test | |
+| **No benchmark** | K4, K8, K9, S7, S8, F1, F4, F6, G1, G3, A2 | High by exception (A2.2). K9's Warning also counts towards the three families. **Needs a decision** | Approve. S7 and S8 rest on one company each | |
+| **No benchmark** | E2, E3, E7, E8, S4 to S6, S9 | Capped at Warning. **Needs a decision** | Approve the cap. E8 has never been found | |
+| **No benchmark** | C1, C3, B4, F2, G2, A4, and the 40% line in A3 for REITs | Capped at Warning. **Needs a decision** | Approve the cap | |
+| Our own rules | Our own rules in A2.1, sections A2.2 to A2.6, A3.2, the notes in A3.3, A3.4, A3.5, A3.10, A3.11, A4.4 peer rules, A4.7 recipe, A4.9 fair price-to-book and smaller banks, A5.4, A7.5 (how an issuer's High ratios count), and A10.2 for funds that never close | No outside source. **Needs a decision** | Approve for testing. T3 is still the least proven rule. A2.1, smaller banks and A7.5 were added to this row after the AI review | |
 
 Name, qualification and date, reviewer 1: ______________________
 
@@ -2137,19 +2206,19 @@ The earlier Li Ning test used 2022 cash flow of RMB 2.083 billion, which was bef
 | **Confirmed by two or more professional sources** | Most Listing Rules in A11 | Use, labelled "professional source" |
 | **One source only** | Rules 13.24 and 13.24A | Show as "to confirm" |
 | **May change soon** | Rule 13.50A going-concern exception, Chapters 14 and 14A, CR-G-2, S&P's draft levels | Use, and recheck on the dates in A14 |
-| **Our own judgement** | Levels marked with an asterisk, and the trend flag | Warning at most, until a finance reviewer approves |
-| **Our own judgement, already in use** | The five exceptions in A2.2, stress cases, families, decision tables, loan periods, SME and corporate rules and the DCF recipe | Use as written. Hans approved them for testing, except the version 6 fixes, which only Dixon has approved. A finance reviewer hasn't signed them yet |
-| **No real test yet** | Formulas in A13.6, and the SME document lists and bank statement method in A3.11. Its other steps were tested on six real SMEs | Test before use in a report |
+| **Our own judgement** | Levels marked with an asterisk, and the trend flag | Warning at most, apart from the exceptions in A2.2 |
+| **Our own judgement, already in use** | The six exceptions in A2.2, stress cases, families, decision tables, loan periods, SME and corporate rules and the DCF recipe | Use as written. Hans approved the rules up to version 5 for testing. Only Dixon has approved the version 6 fixes. For version 7, Dixon told us that he and Hans approve all 27 changes. No qualified person has signed any of them |
+| **No real test yet** | Formulas in A13.6, and the SME document lists and bank statement method in A3.11. Its other steps were tested on nine real SMEs | Test before use in a report |
 
 **What this check can't do.** It was done by an AI, mostly from search extracts and professional summaries. It doesn't replace the finance reviewers (C2) or the rulebook check (C3).
 
 ## C5. Rule freeze
 
-**Version 6 was frozen on 30 December 2026, before the reruns and round 4.** Version 5 was frozen for round 3 (12 cases). Version 1 was frozen for round 1 (38 cases) and version 2 for round 2 (33 cases). Version 3 was used only to rerun earlier cases, and version 4 only for trial loans. The fixes are listed in C1.
+**Version 7 was reviewed as a draft on 30 December 2026 and frozen before round 5.** Version 6 was frozen the same day for round 4 (29 cases). Version 5 was frozen for round 3 (12 cases). Version 1 was frozen for round 1 (38 cases) and version 2 for round 2 (33 cases). Version 3 was used only to rerun earlier cases, and version 4 only for trial loans. The fixes are listed in C1.
 
 **Frozen:** every formula, warning level, severity rule and decision table in sections A2 to A11, including the default DCF recipe.
 
-**Approved by Hans on the same day:** S6 at 1.0x and 3.0x, A5 at 1.0x and 1.3x, 3 years for the price to reach its value, the K7 change and the gold change. G3 was approved later the same day. Li Ning and Tencent get the same step if the 3 years is changed to 1 or 5.
+**Approved by Hans on 29 December 2026:** S6 at 1.0x and 3.0x, A5 at 1.0x and 1.3x, 3 years for the price to reach its value, the K7 change and the gold change. G3 was approved later that day. Li Ning and Tencent get the same step if the 3 years is changed to 1 or 5.
 
 **During the retest**
 
@@ -2189,3 +2258,6 @@ The earlier Li Ning test used 2022 cash flow of RMB 2.083 billion, which was bef
 | 30 December 2026 | A3.10: the HK$500 million line now rests on the final law, not the consultation. The line is unchanged | [A122] [A123] |
 | 30 December 2026 | A13.8, Tencent: recalculated before working capital, as version 2 requires. Value HK$266 is now HK$326. The decision is still Hold | Tencent's 2023 annual report [A124] |
 | 30 December 2026 | A13.6, A14, C2 and C4 brought up to date after round 4. Ten proposals listed, none applied | They described the position before round 4 |
+| 30 December 2026 | **Version 7:** ten fixes, 68 to 77, and 17 choices from the draft review, 78 to 94 | Approved by Dixon and Hans, as Dixon told us. Made between rounds |
+| 30 December 2026 | Opening status, A13.6, A13.7, A14 and C2 brought up to date after round 5. Seventeen proposals listed, 95 to 111, none applied | They described the position before round 5 |
+| 30 December 2026 | A4.9: the note on K2 and K3 now matches change 91. A13.1: the expected L2 for GDS follows rule 8. C1 and C2: missing sections added | Found while proofreading version 7. No level or decision changes |
