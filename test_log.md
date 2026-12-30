@@ -1743,7 +1743,7 @@ The [plan](test_records/round_8/plan.md) was pushed to GitHub before any ratio w
 |---|---|---|
 | 1. Crucial figures | SMIC and Phoenix had no usable valuation, but the figures found already gave Sell. China Shenhua and the Allianz fund ended in Hold | Yes |
 | 2. At least 25 full tests | 26 on the strict count. Not full: SMIC, China Shenhua, Phoenix, Allianz | Yes |
-| 3. No wrong decision caused by a rule | **Direct Line and Phoenix are wrong because of rules.** Six more are doubted by both checks | **No** |
+| 3. No wrong decision caused by a rule | **Direct Line and Phoenix are wrong because of rules.** Five more are doubted by both checks: DFI, WH Group, Swiss Life, Reddit and Baidu | **No** |
 | 4. The same decision in at least 27 | 28. Chinese Estates and BYD Electronic differ | Yes |
 | **Cases that pass, target 27** | **21** | **No** |
 
