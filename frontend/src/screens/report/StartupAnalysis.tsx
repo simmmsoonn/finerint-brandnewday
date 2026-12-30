@@ -6,7 +6,7 @@ import { Cite, Tag, useData } from "./parts";
 
 const LABELS: Record<NonNullable<Claim["label"]>, { word: string; tone: Tone; order: number }> = { contradicted: { word: "Contradicted", tone: "high", order: 0 }, proven: { word: "Proven", tone: "ok", order: 1 }, unproven: { word: "Unproven", tone: "medium", order: 2 }, untested: { word: "Untested", tone: "", order: 3 } };
 
-/** Every claim of the pitch, with the result of its test. */
+/** Every claim of the pitch or of management, with the result of its test. */
 export function Claims() {
   const { view, facts } = useData();
   if (!view.claims.length) return null;
@@ -15,7 +15,7 @@ export function Claims() {
   return (
     <section id="claims">
       <div className="row" style={{ marginBottom: 10 }}>
-        <h2 className="grow">What the pitch says</h2>
+        <h2 className="grow">{view.case.goal === "startup" ? "What the pitch says" : "What the company says"}</h2>
         <Tag word={`${count.proven} proven`} tone="ok" />
         <Tag word={`${count.unproven} unproven`} tone="medium" />
         <Tag word={`${count.contradicted} contradicted`} tone={count.contradicted ? "high" : ""} />

@@ -42,6 +42,11 @@ export function PlanFiles({ current, open }: { current: Case; open: boolean }) {
         </ul>
       )}
       {files?.length === 0 && <p className="hint">{open ? "No files yet. The agents will still search public sources." : "No files were added. The agents search public sources."}</p>}
+      {open && files?.length === 0 && current.goal !== "startup" && !current.company.cik && (
+        <p className="note">
+          <b>Add the latest annual report.</b> We found no SEC filings for this company. Without its report, most ratios can&apos;t be calculated.
+        </p>
+      )}
       {documents.isPending && <p className="hint">Loading…</p>}
       <ErrorNote error={remove.error ?? (documents.data ? null : documents.error)} />
       {open && (

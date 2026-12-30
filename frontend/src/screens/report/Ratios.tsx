@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import type { Ratio } from "@/api/types";
-import { findRatio, levelTag, ratioRows, ratioText } from "@/lib/report";
+import { findRatio, levelTag, ratioRows, ratioText, webOnly } from "@/lib/report";
 import { plural } from "@/lib/words";
 import { RatioCite, Tag, useData } from "./parts";
 
@@ -8,10 +8,16 @@ export function Ratios() {
   const { view, facts } = useData();
   const { shown, missing } = useMemo(() => ratioRows(view.ratios), [view.ratios]);
   if (!shown.length && !missing.length) return null;
+  const untrusted = webOnly(view);
   const starred = shown.some((ratio) => ratio.capped);
   return (
     <section id="ratios">
       <h2 style={{ marginBottom: 8 }}>Ratios</h2>
+      {untrusted >= 5 && missing.length > shown.length && (
+        <p className="note" style={{ marginBottom: 12 }}>
+          <b>{plural(untrusted, "figure")} stood only on web pages.</b> We quote them, but don&apos;t trust them enough to calculate with. To get these ratios, start a new case and add the company&apos;s annual report to the plan.
+        </p>
+      )}
       {shown.length > 0 && (
         <div className="scroll">
           <table className="t">

@@ -161,6 +161,14 @@ const VALUATION = new Set(["DCF", "VALUE", "RETURN", "REQUIRED_RETURN", "BEAR_RE
 
 export const findRatio = (ratios: Ratio[], code: string, caseName = "base", variant = "main") => ratios.find((ratio) => ratio.code === code && (ratio.case_name ?? "base") === caseName && (ratio.variant ?? "main") === variant);
 
+/** How many figures stand only on tier D web pages. The calculator never uses those, so a report can quote a price that no ratio uses. */
+export function webOnly(view: Pick<ReportView, "facts" | "sources">): number {
+  const web = new Set(view.sources.filter((source) => source.kind === "web_extract" && source.tier === "D").map((source) => source.id));
+  const figures = view.facts.filter((fact) => fact.value != null);
+  const trusted = new Set(figures.filter((fact) => fact.tier !== "D").map((fact) => fact.item));
+  return new Set(figures.filter((fact) => web.has(fact.document_id) && !trusted.has(fact.item)).map((fact) => fact.item)).size;
+}
+
 /** The table's rows, and the ratios whose figures weren't found. */
 export function ratioRows(ratios: Ratio[]): { shown: Ratio[]; missing: Ratio[] } {
   const main = ratios.filter((ratio) => (ratio.case_name ?? "base") === "base" && !VALUATION.has(ratio.code) && ((ratio.variant ?? "main") === "main" || ratio.sets_level));

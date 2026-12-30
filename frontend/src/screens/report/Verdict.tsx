@@ -23,10 +23,12 @@ export function Verdict() {
         {view.report && <p className="hint">The text below is from version {view.report.version} of the report, which this run hasn&apos;t replaced.</p>}
       </section>
     );
-  const said = verdict.rule_reasons.filter((reason) => reason !== "No row above applies").map((reason) => endStop(plain(reason, view.ratios))).join(" ");
+  // These reasons only name what is missing, such as "Share price at the cut-off date"
+  const lacking = verdict.rule_used.startsWith("Too little information") ? "These figures are missing or not from a trusted source: " : "";
+  const said = lacking + verdict.rule_reasons.filter((reason) => reason !== "No row above applies").map((reason) => endStop(plain(reason, view.ratios))).join(" ");
   const namesQuestions = verdict.rule_reasons.some((reason) => /\b(?:COM|LEN|EQ|STA|USER)-\d+/.test(reason));
   const openQuestions = () => document.getElementById("coverage")?.setAttribute("open", "");
-  const reasons = said && (
+  const reasons = said !== lacking && (
     <>
       {said}
       {namesQuestions && (
