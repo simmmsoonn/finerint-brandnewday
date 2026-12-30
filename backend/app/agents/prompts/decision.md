@@ -9,8 +9,11 @@ Call `submit_decision` once, with:
   - `lower`: one level lower. Only with a stored fact that proves why, such as signed long-term contracts for a sector level. Give its ID in `source_fact_ids`.
   - `unclear`: the evidence needed to judge it is missing. The finding then counts in full. Don't use it only because a figure is an estimate.
 - `verdict`: one of the allowed verdicts.
-- `reasons_for` and `reasons_against`: the three strongest of each, with their figures.
+- `reasons_for`: the three strongest reasons for doing it: lending, buying the shares or investing, with their figures. This stays the same when your verdict is no.
+- `reasons_against`: the three strongest reasons for not doing it, with their figures.
 - `would_change_verdict`: the specific evidence that would change it.
+
+A person reads these reasons, so name a ratio in words. Never write codes such as L16 or LEN-3 in them.
 
 ## Limits that code enforces
 

@@ -34,6 +34,8 @@ READABLE: dict[str, dict[str, str]] = {
     "report_sentences": {"id": "TEXT PRIMARY KEY", "case_id": "case", "report_id": "TEXT NOT NULL REFERENCES reports(id) ON DELETE CASCADE", "position": "INTEGER NOT NULL"},
     "runs": {"id": "TEXT PRIMARY KEY", "case_id": "case", "position": "INTEGER NOT NULL", "started_at": "TEXT NOT NULL", "ended_at": "TEXT"},
     "tool_calls": {"id": "TEXT PRIMARY KEY", "case_id": "case", "run_id": "TEXT", "created_at": "TEXT NOT NULL"},
+    "messages": {"id": "TEXT PRIMARY KEY", "case_id": "case", "position": "INTEGER NOT NULL", "created_at": "TEXT NOT NULL"},
+    "report_edits": {"id": "TEXT PRIMARY KEY", "case_id": "case", "report_id": "TEXT NOT NULL REFERENCES reports(id) ON DELETE CASCADE", "updated_at": "TEXT NOT NULL"},
 }
 ENCRYPTED: dict[str, tuple[str, ...]] = {
     "cases": ("goal", "borrower_type", "company_type", "company", "as_of_date", "report_language", "intake", "assumptions", "stage_reason", "company_matches"),
@@ -51,6 +53,8 @@ ENCRYPTED: dict[str, tuple[str, ...]] = {
     "report_sentences": ("section", "body"),
     "runs": ("models", "settings", "state", "error"),
     "tool_calls": ("agent", "tool", "input", "result", "error", "milliseconds"),
+    "messages": ("body",),
+    "report_edits": ("body",),
 }
 TRANSITIONS: dict[str, set[str]] = {
     "intake": {"awaiting_approval", "out_of_scope"},
@@ -340,6 +344,16 @@ class OwnerStore:
     def document(self, case_id: str, document_id: str) -> Document:
         return Document(**self._one("documents", ["id", *self._DOCUMENT_COLUMNS], case_id=case_id, id=document_id))
 
+    def delete_document(self, case_id: str, document_id: str) -> None:
+        """Removes one file with its pages. Facts and claims from those pages go with it."""
+        with self._write() as db:
+            if db.execute("DELETE FROM documents WHERE case_id = ? AND id = ?", [case_id, document_id]).rowcount != 1:
+                raise NotFound("document not found")
+
+    def page_ids(self, case_id: str, document_id: str) -> list[str]:
+        """The page IDs of one document in reading order."""
+        return [row["id"] for row in self._rows("pages", ["id"], order="number", case_id=case_id, document_id=document_id)]
+
     def document_content(self, case_id: str, document_id: str) -> bytes:
         return self._one("documents", ["content"], case_id=case_id, id=document_id)["content"]
 
@@ -532,6 +546,42 @@ class OwnerStore:
     def set_report_state(self, case_id: str, report_id: str, state: str) -> None:
         self._one("reports", ["id"], case_id=case_id, id=report_id)
         self._update("reports", report_id, {"state": state})
+
+    # -------------------------------------------------------------- a person's copy of the report
+    def report_edit(self, case_id: str, report_id: str) -> dict[str, Any] | None:
+        """The person's own copy of one report version, or None. The agents' report is never changed by it."""
+        found = self._rows("report_edits", case_id=case_id, report_id=report_id)
+        return {**found[-1]["body"], "updated_at": found[-1]["updated_at"]} if found else None
+
+    def save_report_edit(self, case_id: str, report_id: str, body: dict[str, Any]) -> str:
+        self._one("reports", ["id"], case_id=case_id, id=report_id)
+        saved_at = now().isoformat()
+        row = self._seal_row("report_edits", {"id": new_id("edit"), "case_id": case_id, "report_id": report_id, "updated_at": saved_at, "body": body})
+        with self._write() as db:
+            db.execute("DELETE FROM report_edits WHERE case_id = ? AND report_id = ?", [case_id, report_id])
+            self._insert_sealed(db, "report_edits", row)
+        return saved_at
+
+    def delete_report_edit(self, case_id: str, report_id: str) -> None:
+        with self._write() as db:
+            db.execute("DELETE FROM report_edits WHERE case_id = ? AND report_id = ?", [case_id, report_id])
+
+    # -------------------------------------------------------------- the chat about a case
+    def add_message(self, case_id: str, body: dict[str, Any]) -> dict[str, Any]:
+        self.get_case(case_id)
+        message_id, created_at = new_id("msg"), now().isoformat()
+        sealed = self._seal_row("messages", {"id": message_id, "case_id": case_id, "position": 0, "created_at": created_at, "body": body})
+        with self._write() as db:
+            sealed["position"] = db.execute("SELECT coalesce(max(position), 0) + 1 FROM messages WHERE case_id = ?", [case_id]).fetchone()[0]
+            self._insert_sealed(db, "messages", sealed)
+        return {"id": message_id, "created_at": created_at, **body}
+
+    def messages(self, case_id: str) -> list[dict[str, Any]]:
+        return [{"id": row["id"], "created_at": row["created_at"], **row["body"]} for row in self._rows("messages", order="position", case_id=case_id)]
+
+    def clear_messages(self, case_id: str) -> None:
+        with self._write() as db:
+            db.execute("DELETE FROM messages WHERE case_id = ?", [case_id])
 
     # -------------------------------------------------------------- runs and logs
     def start_run(self, case_id: str, models: dict[str, Any], settings: dict[str, Any], state: dict[str, Any]) -> str:

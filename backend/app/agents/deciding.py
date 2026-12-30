@@ -25,7 +25,7 @@ def gather(store: OwnerStore, case_id: str) -> Evidence:
 
 
 def run_calculation(ctx: "Context") -> Results:
-    ctx.say("calculator", "Calculating ratios, stress cases and the best verdict allowed")
+    ctx.say("calculator", "Calculating ratios, stress cases and the best verdict allowed", "started")
     results = run_rules(gather(ctx.store, ctx.case_id))
     severities = {finding.source_id: finding.severity for finding in results.findings if finding.source_type == "conflict"}
     for conflict in ctx.store.conflicts(ctx.case_id):
@@ -34,7 +34,7 @@ def run_calculation(ctx: "Context") -> Results:
     case = ctx.case
     ctx.store.update_case(ctx.case_id, assumptions=list(dict.fromkeys([*case.assumptions, *results.assumptions])))
     found = sum(1 for ratio in results.ratios if ratio.case_name == "base" and ratio.result == "ok" and ratio.sets_level)
-    ctx.say("calculator", f"{found} ratios calculated, {len(results.findings)} findings to judge")
+    ctx.say("calculator", f"{found} ratios calculated, {len(results.findings)} findings to judge", "finished")
     return results
 
 
@@ -76,7 +76,7 @@ def run_decision(ctx: "Context", inputs: VerdictInputs) -> str:
     findings = [finding.model_copy(update={"severity_after": finding.severity}) for finding in ctx.store.findings(ctx.case_id)]
     allowed = best_verdict(inputs, findings)
     ctx.store.clear_decisions(ctx.case_id)
-    ctx.say("decision", f"Judging {len(findings)} findings in {config()['limits']['decision_runs']} separate runs")
+    ctx.say("decision", f"Judging {len(findings)} findings in {config()['limits']['decision_runs']} separate runs", "started")
     brief, count = as_json(_brief(ctx, inputs, allowed, findings)), config()["limits"]["decision_runs"]
     with ThreadPoolExecutor(count, thread_name_prefix="decision") as pool:
         jobs = [pool.submit(decide_once, ctx.child(), number, inputs, findings, brief) for number in range(1, count + 1)]
@@ -100,7 +100,7 @@ def run_decision(ctx: "Context", inputs: VerdictInputs) -> str:
     ctx.store.add_decision(ctx.case_id, final)
     if settled:
         ctx.say("decision", settled)
-    ctx.say("decision", f"Draft verdict: {label(inputs.goal, verdict)}")
+    ctx.say("decision", f"Draft verdict: {label(inputs.goal, verdict)}", "finished")
     return "writing"
 
 

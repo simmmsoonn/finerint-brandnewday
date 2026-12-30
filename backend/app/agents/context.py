@@ -22,7 +22,7 @@ class Stopped(Exception):
 
 
 class Progress:
-    """Live events for the progress screen. Kept in memory only, because messages can name companies."""
+    """Live events for the progress screen, in memory. Messages can name companies, so they are saved only inside the encrypted run record (graph.py)."""
 
     def __init__(self, keep: int = 400):
         self._events: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
@@ -46,6 +46,18 @@ class Progress:
         with self._changed:
             self._changed.wait_for(lambda: self._numbers.get(key, 0) > after, timeout=seconds)
         return self.since(key, after)
+
+    def last(self, key: tuple[str, str]) -> int:
+        """The number of the newest event. After a restart the numbers begin at 1 again."""
+        with self._changed:
+            return self._numbers.get(key, 0)
+
+    def restore(self, key: tuple[str, str], events: list[dict[str, Any]]) -> None:
+        """Puts a saved log back after a restart, with its numbers. Does nothing if there are newer events."""
+        with self._changed:
+            if events and not self._numbers.get(key):
+                self._events[key], self._numbers[key] = [dict(event) for event in events[-self._keep:]], events[-1]["id"]
+                self._changed.notify_all()
 
     def forget(self, key: tuple[str, str]) -> None:
         with self._changed:
@@ -124,8 +136,9 @@ class Context:
         if self.stop.is_set():
             raise Stopped("The run was stopped")
 
-    def say(self, agent: str, message: str) -> None:
-        self.progress.add(self.key, {"time": datetime.now(UTC).isoformat(timespec="seconds"), "stage": self.case.stage, "agent": agent, "message": message, "counts": self.store.counts(self.case_id)})
+    def say(self, agent: str, message: str, event: str | None = None) -> None:
+        """event: "started" or "finished" when an agent begins or ends its work, so a screen doesn't have to read the words."""
+        self.progress.add(self.key, {"time": datetime.now(UTC).isoformat(timespec="seconds"), "stage": self.case.stage, "agent": agent, "message": message, "event": event, "round": self.round, "counts": self.store.counts(self.case_id)})
 
     def use_search(self, agent: str) -> int:
         """Counts one web search. Returns how many are left, or -1 if the limit was already reached."""

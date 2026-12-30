@@ -168,7 +168,7 @@ def test_without_a_loan_request_the_loan_questions_are_left_out(store):
     assert about_a_loan(asked) and headline("lender", "lend", loan_request=True) == "Lend"
     assert headline("lender", "lend", loan_request=False) == "Lend: covers the borrower only, not a specific loan"
     # An uploaded application is a request too.
-    store.add_document(case.id, title="Application", kind="upload", document_type="loan_application", tier="D", content=b"x", pages=[{"text": "We ask for HK$5 million"}], published_on=None)
+    store.add_document(case.id, title="Application", kind="upload", document_type="loan_application", tier="D", content=b"x", pages=[{"text": "We ask for HK$5 million"}], published_on=case.as_of_date)
     assert len(plan_rules(ctx)) == 12
 
 

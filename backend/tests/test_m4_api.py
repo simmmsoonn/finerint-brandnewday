@@ -164,7 +164,8 @@ def test_progress_stream(server):
         assert reply.headers["content-type"].startswith("text/event-stream")
         text = "".join(reply.iter_text())
     events = [json.loads(line[6:]) for line in text.splitlines() if line.startswith("data: ")]
-    assert len(events) > 10 and all(set(event) == {"time", "stage", "agent", "message", "counts"} for event in events)
+    assert len(events) > 10 and all(set(event) == {"time", "stage", "agent", "message", "event", "round", "counts"} for event in events)
+    assert {event["event"] for event in events} == {"started", "finished", None} and events[0]["round"] == 1
     assert events[-1]["stage"] == "finished" and {"questions_answered", "questions_total", "sources_read", "conflicts", "gaps"} <= set(events[-1]["counts"])
     last = [line[4:] for line in text.splitlines() if line.startswith("id: ")][-1]
     with server.stream("GET", f"/api/cases/{case_id}/progress", headers={**alice, "Last-Event-ID": last}) as reply:

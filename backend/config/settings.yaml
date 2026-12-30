@@ -11,6 +11,7 @@ models:
   # Spec: Kimi-K3.1-Pro. Fallback, see model_fallbacks.
   decide: DeepSeek-V4.1-Flash-1017
   write: DeepSeek-V4.1-Flash-1017
+  chat: DeepSeek-V4.1-Flash-1017  # The same as write: it answers questions from what the case has stored
   vision: Qwen3.8-Flash
 spec_models: {research: Qwen3.8-Flash, check: Qwen3.8-Max, decide: Kimi-K3.1-Pro, write: DeepSeek-V4.1-Flash-1017}
 model_fallbacks:
@@ -22,6 +23,7 @@ model_options:
   research: {reasoning_effort: low}
   check: {reasoning_effort: low}
   write: {reasoning_effort: low}
+  chat: {reasoning_effort: low, max_tokens: 4000, timeout: 60}  # A person is waiting
   vision: {reasoning_effort: low}
 # If a model uses its whole answer on reasoning, the second try turns reasoning off.
 out_of_space_options: {enable_thinking: false}
@@ -55,6 +57,8 @@ limits:
   edgar_requests_per_second: 8
   session_hours: 12
   run_minutes: 40
+# One question about a case. Characters keep the request small, and so the answer fast.
+chat: {history_messages: 8, corrections: 1, seconds: 120, facts: 110, facts_with_quote: 45, quote_characters: 220, passages: 6, passage_characters: 900, report_sentences: 14, message_characters: 1500, sources_added_by_code: 3}
 
 # How old a "latest" figure may be at the cut-off date. A half-yearly bank's newest results can be about six months old.
 fresh_within_days: {latest_quarter_profit: 200, deposits_change_quarter: 200}

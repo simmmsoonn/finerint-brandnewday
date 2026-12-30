@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 import re
+from decimal import Decimal
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Query, Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from ..agents.deciding import final_decision
 from ..data.sessions import Owner
@@ -13,6 +14,7 @@ from ..export.content import build
 from ..export.docx import make_docx
 from ..export.pdf import make_pdf
 from ..rules.engine import has_loan_request
+from ..rules.levels import EXCEPTIONS
 from ..rules.verdict import best_verdict, headline, label, step
 from ..schemas import Claim, Conflict, Decision, Document, Fact, Finding, Gap, Question, Ratio, Report
 from ..settings import config
@@ -52,6 +54,71 @@ class Verdict(BaseModel):
     review_status: str
 
 
+class LevelRule(BaseModel):
+    """The limits behind a ratio's level, for the scales on the report and the source screen. Limits are decimals as text: 0.60 for a unit of percent or points is 60%.
+
+    A row with level_source "covenant" was tested against its own loan's limit instead. That limit is in the row's notes.
+    """
+    name: str
+    better: Literal["higher", "lower"]
+    healthy: str | None  # On this limit or better: Healthy. Null: the ratio has no levels
+    high: str | None  # Worse than this: High. In between: Warning. Null: no High column. For K1 both are points above the bank's own requirement
+    unit: str  # x, percent, points, months or currency
+    formula: str
+    requirement: str | None = Field(default=None, description="K1 only: the bank's own CET1 requirement, if it was found")
+    capped: bool = Field(default=False, description="An asterisk ratio: past the High limit it is still shown as a Warning")
+    note: str | None = Field(default=None, description="What else sets this level, if these limits don't decide it alone")
+    sector_name: str | None = Field(default=None, description="The sector whose own limits are shown beside the general ones")
+    sector_healthy: str | None = None
+    sector_high: str | None = None
+
+
+class ValuationMethod(BaseModel):
+    name: str  # Discounted cash flow, User target prices, Peer multiples, Fair price-to-book or Peer price-to-book
+    value: str  # Per share. For a method with cases it is their weighted value
+    bear: str | None = None
+    base: str | None = None
+    bull: str | None = None
+    fact_ids: list[str]
+    notes: list[str]
+
+
+class DcfDetails(BaseModel):
+    discount_rate: str
+    last_growth: str  # Last year's actual sales growth
+    growth_the_price_needs: str | None = None  # First-year growth at which the DCF gives today's price. Null: outside -50% to 150%
+    higher_rate: str
+    value_at_higher_rate: str
+    lower_rate: str | None = None
+    value_at_lower_rate: str | None = None
+    value_without_growth: str
+    value_with_other_stakes: str | None = None  # Including stakes in other companies
+
+
+class ValuationView(BaseModel):
+    """How the shares were valued. Values are per share in `currency`. Rates and returns are fractions: 0.144 is 14.4%."""
+    currency: str | None
+    price: str | None
+    price_date: str | None
+    price_fact_ids: list[str]
+    price_given_by_user: bool
+    leading_method: str | None  # The method that sets the expected return
+    value: str | None  # The leading method's value
+    above_price: str | None  # value / price - 1
+    expected_return: str | None  # A year, after trading costs
+    required_return: str | None
+    required_is_estimate: bool
+    meets_required: bool | None
+    bear_return: str | None
+    methods: list[ValuationMethod]
+    methods_needed: int
+    methods_agree: bool
+    dcf: DcfDetails | None
+    missing: list[str]
+    limits_confidence: list[str]
+    notes: list[str]
+
+
 class ReportView(BaseModel):
     case: CaseView
     report: Report | None
@@ -68,6 +135,65 @@ class ReportView(BaseModel):
     source_labels: dict[str, str]  # Document ID -> its short name
     citations: dict[str, list[Citation]]  # Sentence ID -> its sources, one for each document
     models: dict[str, Any]
+    levels: dict[str, LevelRule]  # Ratio code -> its draft limits
+    edited: bool = False  # True: a person has saved their own copy
+    valuation: ValuationView | None = None  # For shares, and for a start-up at a public offer. Null for older runs
+
+
+# What else sets a level, beside its limits. The rules are in app/rules.
+_ALSO = {
+    "E1": "High only if it is below the healthy limit in each of the last 3 years.",
+    "L18": "High only if it is below zero in each of the last 2 years.",
+    "K1": "The limits are points above the bank's own requirement.",
+    "K7": "Profit for the year, the latest quarter and the dividend count too. The worst of them sets the level.",
+    "S8": "Read together with gross margin. High only if the margin fell too.",
+    "N2": "High only if it is above the healthy limit in each of the last 3 years and not improving.",
+}
+_LENDER_ALSO = "For a lender, High only if return on equity is negative."
+
+
+def level_rules(ratios: list[Ratio], goal: str = "lender") -> dict[str, LevelRule]:
+    known, sectors, rules = config()["levels"], config()["sector_levels"], {}
+    for ratio in ratios:
+        if ratio.code in rules or ratio.code not in known:
+            continue
+        rule, own_sector = known[ratio.code], next((other.sector for other in ratios if other.code == ratio.code and other.sector), None)
+        special = goal == "lender" and ratio.code in ("K6", "N3")
+        sector = sectors.get(own_sector or "", {})
+        limits = sector.get(ratio.code, {})
+        rules[ratio.code] = LevelRule(name=rule["name"], better=rule["better"], healthy=_text(rule["healthy"]), high=None if special else _text(rule["high"]), unit=rule["unit"], formula=rule["formula"], requirement=_requirement(ratios) if ratio.code == "K1" else None,
+                                      capped=not rule["benchmark"] and ratio.code not in EXCEPTIONS and rule["high"] is not None, note=_LENDER_ALSO if special else _ALSO.get(ratio.code), sector_name=sector.get("applies_to") if limits else None,
+                                      sector_healthy=_text(limits.get("healthy")), sector_high=_text(limits.get("high")))
+    return rules
+
+
+def _requirement(ratios: list[Ratio]) -> str | None:
+    """The requirement that K1 was read against, from the note that the calculator wrote beside it."""
+    notes = [note for ratio in ratios if ratio.code == "K1" and ratio.variant == "main" for note in ratio.notes]
+    found = next((match for note in notes if (match := re.match(r"The bank's requirement is (\d+(?:\.\d+)?)%", note))), None)
+    return format(Decimal(found.group(1)) / 100, "f") if found else None
+
+
+def valuation_view(saved: dict[str, Any] | None) -> ValuationView | None:
+    """From what the calculation saved with the run."""
+    if not saved:
+        return None
+    methods = [ValuationMethod(**{name: method[name] for name in ("name", "value", "fact_ids", "notes")}, **method["cases"]) for method in saved["methods"]]
+    leading = next((method for method in methods if method.name == saved["leading_method"]), None)
+    price, expected, required = saved["price"], saved["expected_return"], saved["required_return"]
+    return ValuationView(**{name: value for name, value in saved.items() if name not in ("methods", "dcf")}, methods=methods, dcf=DcfDetails(**saved["dcf"]) if saved["dcf"] else None, methods_needed=config()["equity"]["minimum_methods"], value=leading.value if leading else None,
+                         above_price=format((Decimal(leading.value) / Decimal(price) - 1).quantize(Decimal("0.0001")), "f") if leading and price else None, meets_required=Decimal(expected) >= Decimal(required) if expected and required else None)
+
+
+def _text(value: Any) -> str | None:
+    return None if value is None else str(value)
+
+
+def _saved_valuation(store: Any, case_id: str) -> dict[str, Any] | None:
+    """Of the run that these ratios belong to. A new run clears the ratios first, so an older run's valuation isn't shown with it."""
+    if not store.ratios(case_id):
+        return None
+    return next((run["state"].get("valuation") for run in reversed(store.runs(case_id)) if "verdict_inputs" in run["state"]), None)
 
 
 def collect(owner: Owner, case_id: str) -> ReportView:
@@ -89,7 +215,8 @@ def collect(owner: Owner, case_id: str) -> ReportView:
                           rule_used=decision.rule_used, rule_reasons=allowed.reasons, conditions=allowed.conditions, confidence=decision.confidence, confidence_reason=decision.confidence_reason, decided_by=decision.decided_by, settled_because=decision.settled_because, notice=labels["verdict"], review_status=labels["review_status"])
     run = store.latest_run(case_id)
     return ReportView(case=view(owner, case), report=report, verdict=verdict, decisions=store.decisions(case_id), ratios=store.ratios(case_id), findings=store.findings(case_id), conflicts=store.conflicts(case_id), claims=store.claims(case_id),
-                      gaps=store.gaps(case_id), coverage=store.questions(case_id), facts=facts, sources=list(documents.values()), source_labels=citer.labels, citations=citations, models=run["models"] if run else {})
+                      gaps=store.gaps(case_id), coverage=store.questions(case_id), facts=facts, sources=list(documents.values()), source_labels=citer.labels, citations=citations, models=run["models"] if run else {},
+                      levels=level_rules(store.ratios(case_id), case.goal), valuation=valuation_view(_saved_valuation(store, case_id)), edited=bool(report and store.report_edit(case_id, report.id)))
 
 
 @router.get("/report")

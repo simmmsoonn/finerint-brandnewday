@@ -36,6 +36,11 @@ class FakeGleif:
     def find(self, name):
         return self.companies
 
+    def suggest(self, name):
+        return [(company, [company.legal_name]) for company in self.companies]
+
+    near_home = suggest
+
 
 class FakeEdgar:
     """Serves the documents it is given, by file name."""
@@ -44,6 +49,9 @@ class FakeEdgar:
         self.companies, self._filings, self.hits, self.files_by_name, self.figures = list(companies), list(filings), list(hits), files or {}, figures
 
     def find(self, name):
+        return self.companies
+
+    def names(self):
         return self.companies
 
     def profile(self, cik):

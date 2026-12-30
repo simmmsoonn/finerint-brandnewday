@@ -8,6 +8,7 @@ import time
 from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import Decimal
+from functools import lru_cache
 from typing import Any
 
 import httpx
@@ -16,7 +17,28 @@ from ..data.net import QuotaUsed, RateLimit, ServiceError, blocked_site, tls
 from ..data.reader import to_date
 from ..rules.figures import company_words, same_company
 from ..schemas import Company
-from ..settings import config, secrets
+from ..settings import CONFIG, config, load_yaml, secrets
+
+
+@lru_cache(maxsize=1)
+def _places() -> dict[str, dict[str, str]]:
+    return load_yaml(CONFIG / "places.yaml")
+
+
+def place_name(code: str | None) -> str | None:
+    """'Cayman Islands' from GLEIF's 'KY', and 'California, United States' from 'US-CA'."""
+    if not code:
+        return None
+    country, _, part = code.partition("-")
+    name = _places()["countries"].get(country, country)
+    state = _places()["us_states"].get(part) if country == "US" else None
+    return f"{state}, {name}" if state else name
+
+
+def sec_place_name(text: str | None) -> str | None:
+    """The SEC writes out foreign places, and gives two letters for a US state. Its DE is Delaware, not Germany."""
+    text, places = (text or "").strip(), _places()
+    return f"{places['us_states'][text]}, {places['countries']['US']}" if text in places["us_states"] else places["sec_names"].get(text, text) or None
 
 
 def _get(client: httpx.Client, url: str, **options: Any) -> httpx.Response:
@@ -113,15 +135,21 @@ class Edgar:
             raise ServiceError("This filing is too large")
         return content
 
-    def full_text(self, cik: int, words: str, forms: str, start: date, end: date) -> list[dict[str, Any]]:
-        """Full-text search. Each hit names the exact exhibit."""
-        reply = self.json("https://efts.sec.gov/LATEST/search-index", params={"q": words, "ciks": f"{cik:010d}", "forms": forms, "dateRange": "custom", "startdt": start.isoformat(), "enddt": end.isoformat()})
+    def full_text(self, cik: int | None, words: str, forms: str, start: date, end: date) -> list[dict[str, Any]]:
+        """Full-text search. Each hit names the exact exhibit. Without a CIK it searches every company's filings."""
+        only = {"ciks": f"{cik:010d}"} if cik is not None else {}
+        ask = lambda: self.json("https://efts.sec.gov/LATEST/search-index", params={"q": words, **only, "forms": forms, "dateRange": "custom", "startdt": start.isoformat(), "enddt": end.isoformat()})  # noqa: E731
+        try:
+            reply = ask()
+        except ServiceError:  # The first call for new words often gives HTTP 500, and the next one works
+            time.sleep(0.3)
+            reply = ask()
         hits = []
         for hit in reply["hits"]["hits"]:
             accession, _, name = hit["_id"].partition(":")
             source = hit["_source"]
             hits.append({"accession": accession, "file": name, "form": source["form"], "filed": source["file_date"], "file_type": source.get("file_type") or "", "period": source.get("period_ending"),
-                         "description": source.get("file_description") or ""})
+                         "description": source.get("file_description") or "", "ciks": source.get("ciks") or [], "companies": [re.sub(r"\s*\((?:CIK )?[^()]*\)", "", name).strip() for name in source.get("display_names") or []]})
         return hits
 
     def reported_figures(self, cik: int) -> dict[str, Any]:
@@ -129,9 +157,27 @@ class Edgar:
 
 
 # ------------------------------------------------------------------ GLEIF
+def _gleif_company(record: dict[str, Any], name: str | None = None) -> Company:
+    entity = record["attributes"]["entity"]
+    place = entity.get("jurisdiction")
+    return Company(legal_name=name or entity["legalName"]["name"], lei=record["id"], registration_number=entity.get("registeredAs"), place_of_registration=place_name(place),
+                   hong_kong_incorporated=place == "HK" if place else None, scope_evidence=f"GLEIF records its place of registration as {place_name(place)}" if place else None)
+
+
+def _with_names(record: dict[str, Any]) -> tuple[Company, list[str]]:
+    """The company under its English name if it has one, because its filings and the news are read in English. Tencent's record is in Chinese."""
+    entity = record["attributes"]["entity"]
+    legal, others = entity["legalName"]["name"], [*(entity.get("otherNames") or []), *(entity.get("transliteratedOtherNames") or [])]
+    english = next((other["name"] for other in others if other.get("type") in ("ALTERNATIVE_LANGUAGE_LEGAL_NAME", "PREFERRED_ASCII_TRANSLITERATED_LEGAL_NAME") and other["name"].isascii()), None)
+    shown = legal if re.search(r"[A-Za-z]{2}", legal) or not english else english
+    return _gleif_company(record, shown), [legal, *(other["name"] for other in others if other.get("type") != "PREVIOUS_LEGAL_NAME")]
+
+
 class Gleif:
     def __init__(self, client: httpx.Client | None = None):
         self._client = client
+        self._typing: httpx.Client | None = None
+        self._lock = threading.Lock()
 
     def find(self, name: str) -> list[Company]:
         client = self._client or httpx.Client(verify=tls(), timeout=25, headers={"Accept": "application/vnd.api+json"})
@@ -143,15 +189,35 @@ class Gleif:
                     entity = record["attributes"]["entity"]
                     if not same_company(entity["legalName"]["name"], name) and not any(same_company(other["name"], name) for other in entity.get("otherNames") or []):
                         continue
-                    place = entity.get("jurisdiction")
-                    found[record["id"]] = Company(legal_name=entity["legalName"]["name"], lei=record["id"], registration_number=entity.get("registeredAs"), place_of_registration="Hong Kong" if place == "HK" else place,
-                                                  hong_kong_incorporated=place == "HK" if place else None, scope_evidence=f"GLEIF records its place of registration as {place}" if place else None)
+                    found[record["id"]] = _gleif_company(record)
                 if found:
                     break
             return list(found.values())[:5]
         finally:
             if self._client is None:
                 client.close()
+
+    def _kept_open(self) -> httpx.Client:
+        """One connection for the lookups while someone types. Opening a new one each time costs up to a second."""
+        with self._lock:
+            if self._client is None and self._typing is None:
+                self._typing = httpx.Client(verify=tls(), timeout=10, headers={"Accept": "application/vnd.api+json"})
+            return self._client or self._typing
+
+    def suggest(self, name: str) -> list[tuple[Company, list[str]]]:
+        """For a name that is still being typed: active companies, each with every name that GLEIF has for it. The caller checks that a name fits."""
+        client = self._kept_open()
+        plain = {"filter[entity.status]": "ACTIVE", "filter[entity.category]": "GENERAL"}
+        offered = _get(client, "https://api.gleif.org/api/v1/autocompletions", params={"field": "fulltext", "q": name}).json().get("data", [])
+        leis = [link["id"] for row in offered if (link := ((row.get("relationships") or {}).get("lei-records") or {}).get("data"))]
+        records = _get(client, "https://api.gleif.org/api/v1/lei-records", params={"filter[lei]": ",".join(dict.fromkeys(leis)), **plain, "page[size]": "20"}).json().get("data", []) if leis else []
+        return [_with_names(record) for record in records]
+
+    def near_home(self, name: str) -> list[tuple[Company, list[str]]]:
+        """The same, by whole words, only in the places where most companies listed in Hong Kong are registered. "GDS" alone matches 56 companies worldwide."""
+        client = self._kept_open()
+        reply = _get(client, "https://api.gleif.org/api/v1/lei-records", params={"filter[entity.names]": name, "filter[entity.jurisdiction]": "HK,KY,BM,CN", "filter[entity.status]": "ACTIVE", "filter[entity.category]": "GENERAL", "page[size]": "20"}).json()
+        return [_with_names(record) for record in reply.get("data", [])]
 
     def parent(self, lei: str) -> str | None:
         client = self._client or httpx.Client(verify=tls(), timeout=25)

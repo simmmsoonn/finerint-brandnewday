@@ -1,0 +1,64 @@
+# Plain names for the places in GLEIF (ISO codes) and SEC records. A code that isn't here is shown as it is.
+countries:
+  HK: Hong Kong
+  KY: Cayman Islands
+  BM: Bermuda
+  VG: British Virgin Islands
+  CN: China
+  MO: Macau
+  TW: Taiwan
+  SG: Singapore
+  GB: United Kingdom
+  JE: Jersey
+  GG: Guernsey
+  IM: Isle of Man
+  IE: Ireland
+  LU: Luxembourg
+  NL: Netherlands
+  CH: Switzerland
+  DE: Germany
+  FR: France
+  IT: Italy
+  ES: Spain
+  BE: Belgium
+  AT: Austria
+  SE: Sweden
+  "NO": Norway
+  DK: Denmark
+  FI: Finland
+  PL: Poland
+  KZ: Kazakhstan
+  RU: Russia
+  IL: Israel
+  AE: United Arab Emirates
+  SA: Saudi Arabia
+  IN: India
+  ID: Indonesia
+  MY: Malaysia
+  TH: Thailand
+  PH: Philippines
+  VN: Vietnam
+  KH: Cambodia
+  MN: Mongolia
+  KR: South Korea
+  JP: Japan
+  AU: Australia
+  NZ: New Zealand
+  CA: Canada
+  US: United States
+  MX: Mexico
+  BR: Brazil
+  PA: Panama
+  BS: Bahamas
+  SC: Seychelles
+  MU: Mauritius
+  WS: Samoa
+  MH: Marshall Islands
+  ZA: South Africa
+# Also the two letters that the SEC uses for a company registered in the United States.
+us_states: {AL: Alabama, AK: Alaska, AZ: Arizona, AR: Arkansas, CA: California, CO: Colorado, CT: Connecticut, DE: Delaware, DC: District of Columbia, FL: Florida, GA: Georgia, HI: Hawaii, ID: Idaho, IL: Illinois, IN: Indiana, IA: Iowa, KS: Kansas,
+  KY: Kentucky, LA: Louisiana, ME: Maine, MD: Maryland, MA: Massachusetts, MI: Michigan, MN: Minnesota, MS: Mississippi, MO: Missouri, MT: Montana, NE: Nebraska, NV: Nevada, NH: New Hampshire, NJ: New Jersey, NM: New Mexico, NY: New York,
+  NC: North Carolina, ND: North Dakota, OH: Ohio, OK: Oklahoma, OR: Oregon, PA: Pennsylvania, RI: Rhode Island, SC: South Carolina, SD: South Dakota, TN: Tennessee, TX: Texas, UT: Utah, VT: Vermont, VA: Virginia, WA: Washington, WV: West Virginia,
+  WI: Wisconsin, WY: Wyoming}
+# The SEC's own spelling, where it differs from the names above.
+sec_names: {"Virgin Islands, British": British Virgin Islands, "Macao": Macau, "Korea, Republic of": South Korea, "Taiwan, Province of China": Taiwan}

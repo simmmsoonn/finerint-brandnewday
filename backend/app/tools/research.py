@@ -19,6 +19,7 @@ from ..rules.sources import origin_of, tier_for, web_document_type
 from ..schemas import Company, Page
 from ..settings import CONFIG, config, figure_names, load_yaml
 from .base import Arguments, ToolProblem, tool
+from .companies import fill_in, from_edgar, hong_kong_listing, listing_in, merge, same_record, twice
 from .services import ANNUAL_FORMS, Filing, has_id_number
 
 if TYPE_CHECKING:
@@ -40,91 +41,38 @@ class FindCompany(Arguments):
 def find_company(ctx: "Context", agent: str, args: FindCompany) -> dict[str, Any]:
     from ..agents.scope import hkex_code
 
+    services, problems = ctx.services, []
     matches: list[Company] = []
-    problems: list[str] = []
     code = hkex_code(args.stock_code) or hkex_code(ctx.case.company.stock_code)
-    for look in (_from_gleif, _from_edgar):
+    for look in (lambda: services.gleif.find(args.name), lambda: [from_edgar(services, cik, title) for cik, title, _ in services.edgar.find(args.name)[:2]]):
         try:
-            matches += look(ctx, args.name)
+            matches += twice(look)
         except ServiceError as error:
             problems.append(str(error))
     matches += [company for company in ctx.store.company_names() if company.confirmed_by_user and same_company(company.legal_name, args.name)]
-    merged = _merge(matches) or [Company(legal_name=args.name, scope_evidence="No public record was found under this name")]
-    listing = _hong_kong_listing(ctx, args.name, code, next((company.cik for company in merged if company.cik), None))
+    merged = merge(matches) or [Company(legal_name=args.name, scope_evidence="No public record was found under this name")]
+    listing = hong_kong_listing(services, args.name, code, next((company.cik for company in merged if company.cik), None), ctx.case.as_of_date)
+    if not listing.code:
+        problems += [f"The Hong Kong listing couldn't be checked: {problem}" for problem in listing.problems]
     results = []
     for company in merged:
-        if listing and company.stock_code in (None, listing[0]):
-            company = company.model_copy(update={"listed_on_hkex": True, "stock_code": listing[0], "scope_evidence": f"{listing[1]}. {company.scope_evidence or ''}".strip()})
+        if listing.code and company.stock_code in (None, listing.code):
+            company = company.model_copy(update={"listed_on_hkex": True, "stock_code": listing.code, "scope_evidence": f"{listing.evidence}. {company.scope_evidence or ''}".strip()})
         results.append(company.model_copy(update={"confirmed_by_user": False}))
     if agent == "intake":
+        results = _keep_what_was_found(ctx.case.company_matches, results)
         ctx.store.update_case(ctx.case_id, company_matches=results)
+        ctx.inbox["company_problems"] = problems  # Intake looks once more if there are any
     return {"matches": [{"match": index, **company.model_dump(exclude_none=True)} for index, company in enumerate(results)], "problems": problems, "note": "The user confirms the match. Never treat one as certain."}
 
 
-def _from_gleif(ctx: "Context", name: str) -> list[Company]:
-    return ctx.services.gleif.find(name)
-
-
-def _from_edgar(ctx: "Context", name: str) -> list[Company]:
-    found = []
-    for cik, title, _ in ctx.services.edgar.find(name)[:2]:
-        profile = ctx.services.edgar.profile(cik)
-        place = profile.get("stateOfIncorporationDescription") or None
-        exchanges = ", ".join(sorted({exchange for exchange in profile.get("exchanges") or [] if exchange})) or "no exchange listed"
-        found.append(Company(legal_name=title, cik=str(cik), website=profile.get("website") or None, place_of_registration=place, hong_kong_incorporated=True if place and "hong kong" in place.casefold() else None,
-                             scope_evidence=f"Files with the SEC as CIK {cik} ({exchanges})"))
-    return found
-
-
-def _merge(matches: list[Company]) -> list[Company]:
-    """Joins records of the same company from different registers. Names that differ stay separate."""
-    merged: list[Company] = []
-    for company in matches:
-        for index, other in enumerate(merged):
-            clash = any(getattr(company, name) and getattr(other, name) and getattr(company, name) != getattr(other, name) for name in ("lei", "cik"))
-            if company_words(company.legal_name) == company_words(other.legal_name) and not clash:
-                values = {name: value for name, value in company.model_dump().items() if value not in (None, False) and getattr(other, name) in (None, False)}
-                values["scope_evidence"] = ". ".join(dict.fromkeys(text for text in (other.scope_evidence, company.scope_evidence) if text))
-                merged[index] = other.model_copy(update=values)
-                break
-        else:
-            merged.append(company)
-    return merged
-
-
-_LISTED = re.compile(r"(?:HKEX|SEHK|HKSE|HKG|Hong Kong Stock Exchange|Stock Exchange of Hong Kong(?: Limited)?|stock code|港交所|聯交所|联交所|股份代號|股票代码|股份代码)[^0-9]{0,40}0*(\d{1,5})(?!\d)|(?<!\d)0*(\d{1,5})\.HK\b", re.I)
-
-
-def listing_in(text: str, name: str, code: str | None) -> str | None:
-    """A Hong Kong stock code printed close to the company's name. If the user gave a code, it has to be that one."""
-    from ..agents.scope import hkex_code
-
-    words = company_words(name)
-    for match in _LISTED.finditer(text):
-        found = hkex_code(match.group(1) or match.group(2))
-        near = text[max(0, match.start() - 160): match.end() + 60]
-        if found and words and words <= company_words(near) and (code is None or found == code):
-            return found
-    return None
-
-
-def _hong_kong_listing(ctx: "Context", name: str, code: str | None, cik: str | None) -> tuple[str, str] | None:
-    """The stock code and where it was seen. Never uses HKEX's own sites."""
-    as_of = ctx.case.as_of_date
-    try:
-        if cik:
-            hits = ctx.services.edgar.full_text(int(cik), '"HKEX" OR "Hong Kong Stock Exchange"', "6-K,8-K,20-F,10-K", as_of - timedelta(days=500), as_of)
-            exhibits = sorted((hit for hit in hits if hit["file_type"].startswith("EX-99")), key=lambda hit: hit["filed"], reverse=True)
-            for hit in exhibits[:3]:
-                url = f"https://www.sec.gov/Archives/edgar/data/{int(cik)}/{hit['accession'].replace('-', '')}/{hit['file']}"
-                if found := listing_in(" ".join(html_blocks(ctx.services.edgar.download(url))[:40]), name, code):
-                    return found, f"Listed on HKEX as {found}, stated in the company's SEC filing of {hit['filed']}"
-        for hit in ctx.services.search.search(f"{name} {code or ''} Hong Kong Stock Exchange stock code".replace("  ", " "), news=False, as_of=as_of):
-            if found := listing_in(f"{hit.title} {hit.extract}", name, code):
-                return found, f"Listed on HKEX as {found}, seen at {urlsplit(hit.url).hostname}"
-    except ServiceError:
-        return None
-    return None
+def _keep_what_was_found(before: list[Company], now: list[Company]) -> list[Company]:
+    """An agent may look twice, and the second answer can be poorer because a service failed. What the first one proved is kept."""
+    kept = []
+    for company in now:
+        known = next((other for other in before if same_record(company, other)), None)
+        kept.append(fill_in(company, known) if known else company)
+    return kept + [other for other in before if (other.lei or other.cik) and not any(same_record(other, company) for company in now)][:4]
 
 
 # ------------------------------------------------------------------ stored documents

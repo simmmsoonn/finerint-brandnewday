@@ -7,10 +7,11 @@ from ..rules.engine import about_a_loan
 from ..schemas import Case, Document, Question
 from ..settings import config
 from ..tools import call_tool
+from ..tools.companies import same_record
 from ..tools.records import adopt_match, plan_rules
 from .common import as_json, case_facts, prompt
 from .models import ModelFailed, run_agent
-from .scope import hkex_code, in_scope
+from .scope import hkex_code, in_scope, registered_in_hong_kong
 
 if TYPE_CHECKING:
     from .context import Context
@@ -40,7 +41,7 @@ def stated_assumptions(case: Case, documents: list[Document] | None = None) -> l
 def run_intake(ctx: "Context") -> str:
     """Returns the next stage: awaiting_approval or out_of_scope. An unknown answer becomes a stated assumption, so nobody is asked."""
     case = ctx.case
-    ctx.say("intake", f"Looking up {case.company.legal_name}")
+    ctx.say("intake", f"Looking up {case.company.legal_name}", "started")
     ctx.store.update_case(ctx.case_id, assumptions=list(dict.fromkeys([*stated_assumptions(case, ctx.store.documents(ctx.case_id)), *case.assumptions])))
     questions = plan_rules(ctx)
     files = [{"document_id": document.id, "title": document.title, "type": document.document_type, "pages": document.page_count} for document in ctx.store.documents(ctx.case_id)]
@@ -52,7 +53,20 @@ def run_intake(ctx: "Context") -> str:
         ctx.say("intake", f"{error}. The standard checklist is used")
     if not ctx.inbox.get("plan_saved"):
         _standard_plan(ctx)
+    _look_once_more(ctx)
     return _scope(ctx)
+
+
+def _look_once_more(ctx: "Context") -> None:
+    """One more look by code, if the agent never looked the company up, or a service failed while it did. In a live run SEC's search failed
+    for one of two runs that started together, and a listed company was then shown as unchecked."""
+    problems = ctx.inbox.get("company_problems")
+    again = problems is None or bool(problems)
+    if again:
+        call_tool(ctx, "intake", "find_company", {"name": ctx.case.company.legal_name[:200], "stock_code": hkex_code(ctx.case.company.stock_code)})
+    case = ctx.case
+    if (again or case.company.confirmed_by_user) and (match := next((company for company in case.company_matches if same_record(company, case.company) and (company.lei or company.cik or company.listed_on_hkex)), None)):
+        adopt_match(ctx, match)
 
 
 def _standard_plan(ctx: "Context") -> None:
@@ -72,21 +86,24 @@ def _scope(ctx: "Context") -> str:
     case = ctx.case
     company = case.company
     if in_scope(company):
-        why = "is listed on HKEX" if company.listed_on_hkex else "is registered in Hong Kong"
-        ctx.say("intake", f"{company.legal_name} {why}, so it is in scope. Confirm the company and the plan")
+        why = "is listed on HKEX" if company.listed_on_hkex else "is registered in Hong Kong" if registered_in_hong_kong(company) else f"has the Hong Kong stock code {hkex_code(company.stock_code)}, which you confirmed"
+        ctx.say("intake", f"{company.legal_name} {why}, so it is in scope. Confirm {'the plan' if company.confirmed_by_user else 'the company and the plan'}", "finished")
         return "awaiting_approval"
-    if other := next((match for match in case.company_matches if in_scope(match)), None):
+    if not company.confirmed_by_user and (other := next((match for match in case.company_matches if in_scope(match)), None)):
         adopt_match(ctx, other)  # The user still confirms it, or picks it from the matches
+        ctx.say("intake", "Confirm the company and the plan", "finished")
         return "awaiting_approval"
     if hkex_code(company.stock_code):
         note = f"The Hong Kong stock code {hkex_code(company.stock_code)} couldn't be checked automatically. Confirm it before research starts."
+    elif ctx.inbox.get("company_problems") and not company.cik and company.place_of_registration:
+        note = f"We couldn't check whether {company.legal_name} is listed in Hong Kong. Add its stock code before research starts, if it has one."
     elif company.place_of_registration or company.cik:
-        ctx.say("intake", f"{company.legal_name} isn't a Hong Kong company")
+        ctx.say("intake", f"{company.legal_name} isn't a Hong Kong company", "finished")
         return "out_of_scope"
     else:
         note = "No public record shows where this company is registered. Confirm that it is registered in Hong Kong before research starts."
     ctx.store.update_case(ctx.case_id, assumptions=list(dict.fromkeys([*case.assumptions, note])))
-    ctx.say("intake", note)
+    ctx.say("intake", note, "finished")
     return "awaiting_approval"
 
 

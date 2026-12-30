@@ -56,11 +56,15 @@ def saved_inputs(owner: Any, case_id: str) -> VerdictInputs:
     raise ApiError(409, "Nothing has been calculated for this case yet", "wrong_stage")
 
 
-@router.get("/progress", response_class=StreamingResponse, responses={200: {"content": {"text/event-stream": {}}, "description": "Events with time, stage, agent, message and counts"}})
+@router.get("/progress", response_class=StreamingResponse, responses={200: {"content": {"text/event-stream": {}}, "description": "Events with time, stage, agent, message, event (started, finished or null), round and counts"}})
 async def progress(case_id: str, owner: CurrentOwner, request: Request, last_event_id: Annotated[str | None, Header()] = None) -> StreamingResponse:
     case = await to_thread.run_sync(owner.store.get_case, case_id)
     jobs, key = request.app.state.jobs, (owner.user_id, case_id)
     after = int(last_event_id) if (last_event_id or "").isdigit() else 0
+    if not jobs.progress.last(key) and (saved := await to_thread.run_sync(owner.store.latest_run, case_id)):
+        jobs.progress.restore(key, saved["state"].get("log") or [])  # The server was restarted
+    if after > jobs.progress.last(key):
+        after = 0  # The server was restarted, so the browser's number means nothing here
 
     def event(body: dict[str, Any]) -> str:
         number = body.pop("id", None)
@@ -70,8 +74,9 @@ async def progress(case_id: str, owner: CurrentOwner, request: Request, last_eve
         yield "retry: 10000\n\n"
         found = await to_thread.run_sync(jobs.progress.since, key, seen)
         if not found and not seen:  # After a restart, or before the first event
-            counts = await to_thread.run_sync(owner.store.counts, case_id)
-            yield event({"time": datetime.now(UTC).isoformat(timespec="seconds"), "stage": case.stage, "agent": "system", "message": case.stage_reason or f"This case is at: {case.stage.replace('_', ' ')}", "counts": counts})
+            counts, run = await to_thread.run_sync(owner.store.counts, case_id), await to_thread.run_sync(owner.store.latest_run, case_id)
+            yield event({"time": datetime.now(UTC).isoformat(timespec="seconds"), "stage": case.stage, "agent": "system", "message": case.stage_reason or f"This case is at: {case.stage.replace('_', ' ')}",
+                         "event": None, "round": (run["state"] if run else {}).get("round", 1), "counts": counts})
         quiet = 0
         while True:
             for item in found:

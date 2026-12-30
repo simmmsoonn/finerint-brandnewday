@@ -24,12 +24,12 @@ export function Verdict() {
       </section>
     );
   const said = verdict.rule_reasons.filter((reason) => reason !== "No row above applies").map((reason) => endStop(plain(reason, view.ratios))).join(" ");
-  const asked = /:? [A-Z]{2,4}-\d+(, [A-Z]{2,4}-\d+)*/;
+  const namesQuestions = verdict.rule_reasons.some((reason) => /\b(?:COM|LEN|EQ|STA|USER)-\d+/.test(reason));
   const openQuestions = () => document.getElementById("coverage")?.setAttribute("open", "");
   const reasons = said && (
     <>
-      {said.replace(asked, "")}
-      {asked.test(said) && (
+      {said}
+      {namesQuestions && (
         <>
           {" "}
           <a href="#coverage" onClick={openQuestions}>
