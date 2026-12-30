@@ -1732,3 +1732,65 @@ The limits listed after rounds 5 and 6 still apply.
 **Not fixed, still known limits:** loss-making growth companies, the DCF of holding companies, a small regulator's fine, paper gold, private credit funds and REITs with a deep discount.
 
 **Two AI reviews of the draft found 17 different points.** All were corrected before the freeze.
+
+# Round 8 (31 December 2026, rule version 10)
+
+The [plan](test_records/round_8/plan.md) was pushed to GitHub before any ratio was worked out. Full records: [first check](test_records/round_8/first_check.md), [second check](test_records/round_8/second_check.md).
+
+**Round 8 did not pass. 21 of 30 cases pass, against a target of 27.** The count of passed rounds stays at zero.
+
+| Standard (C5) | Result | Met? |
+|---|---|---|
+| 1. Crucial figures | SMIC and Phoenix had no usable valuation, but the figures found already gave Sell. China Shenhua and the Allianz fund ended in Hold | Yes |
+| 2. At least 25 full tests | 26 on the strict count. Not full: SMIC, China Shenhua, Phoenix, Allianz | Yes |
+| 3. No wrong decision caused by a rule | **Direct Line and Phoenix are wrong because of rules.** Six more are doubted by both checks | **No** |
+| 4. The same decision in at least 27 | 28. Chinese Estates and BYD Electronic differ | Yes |
+| **Cases that pass, target 27** | **21** | **No** |
+
+| # | Case | First check | Second check | Evidence supports it? | Passes? |
+|---|---|---|---|---|---|
+| 1 | Yuexiu | Lend with conditions | Lend with conditions | yes / yes | Yes |
+| 2 | Chinese Estates | Lend with conditions | No lend | yes / yes | **No** |
+| 3 | DFI Retail | Lend with conditions | Lend with conditions | doubtful / doubtful | **No** |
+| 4 | K-Tech | Lend with conditions | Lend with conditions | yes / yes | Yes |
+| 5 | MasterBeef | Lend with conditions | Lend with conditions | yes / yes | Yes |
+| 6 | Skyline Builders Group | No lend | No lend | yes / yes | Yes |
+| 7 | OCBC Bank (Hong Kong) | Lend | Lend | yes / yes | Yes |
+| 8 | Silvergate Capital Corporation | No lend | No lend | yes / yes | Yes |
+| 9 | Direct Line Insurance Group | No lend | No lend | doubtful / no | **No** |
+| 10 | Hang Lung Properties (0101) | Sell | Sell | doubtful / yes | Yes |
+| 11 | Alibaba Health (0241) | Sell | Sell | yes / yes | Yes |
+| 12 | BYD Electronic (0285) | Buy | Hold | doubtful / yes | **No** |
+| 13 | WH Group (0288) | Hold | Hold | doubtful / doubtful | **No** |
+| 14 | SMIC (0981) | Sell | Sell | yes / yes | Yes |
+| 15 | China Shenhua (1088) | Hold | Hold | yes / yes | Yes |
+| 16 | China Minsheng Bank (1988.HK) | Hold | Hold | yes / yes | Yes |
+| 17 | Swiss Life (SLHN.SW) | Sell | Sell | doubtful / doubtful | **No** |
+| 18 | Phoenix Group (now Standard Life plc) | Sell | Sell | no / doubtful | **No** |
+| 19 | Reddit | Don't invest | Don't invest | doubtful / doubtful | **No** |
+| 20 | Deliveroo | Don't invest | Don't invest | yes / yes | Yes |
+| 21 | Ibotta | Invest with conditions | Invest with conditions | yes / yes | Yes |
+| 22 | Baidu | Hold | Hold | doubtful / doubtful | **No** |
+| 23 | eHi Car Services 12% notes due 2027 | Sell | Sell | yes / yes | Yes |
+| 24 | iShares Core MSCI China ETF (2801) | Buy | Buy | yes / yes | Yes |
+| 25 | Schroder ISF Hong Kong Equity | Hold | Hold | yes / doubtful | Yes |
+| 26 | Allianz Income and Growth (AM USD) | Hold | Hold | yes / yes | Yes |
+| 27 | DBS Bank (Hong Kong) | Deposit with conditions | Deposit with conditions | yes / yes | Yes |
+| 28 | Value Gold ETF (3081) | Buy | Buy | yes / yes | Yes |
+| 29 | Blackstone Real Estate Income Trust (BREIT) | Invest with conditions | Invest with conditions | yes / yes | Yes |
+| 30 | Hui Xian REIT (87001) | Invest with conditions | Invest with conditions | yes / doubtful | Yes |
+
+## What went wrong, by cause
+
+| Cause | Cases in this round | Seen before |
+|---|---|---|
+| **One loss counts in two families** | Direct Line, Phoenix, Reddit | Klaviyo, Figma, Oxford Nanopore |
+| **A small fine or inquiry is High, whatever its size** | WH Group, Baidu, partly SMIC and BYD Electronic | China Mobile, Genting Singapore |
+| **L8 and L9 use property levels and count shop leases** | DFI | Not seen before |
+| **The 8% floor in a currency with very low interest rates** | Swiss Life | Not seen before |
+| **A director's undrawn loan: is it a bank line?** | Chinese Estates | Not seen before |
+| **A value only 0.2% above the price counts as support** | BYD Electronic | AXA |
+
+**Known limits, no wrong decision:** the DCF recipe treats a landlord's building costs as permanent (Hang Lung), growth bought with an acquisition is faded over ten years (BYD Electronic), a contractor's unbilled work isn't covered by the trade loan rule (Skyline), nothing tests falling payouts at a listed REIT (Hui Xian), and A3 doesn't say if a REIT's assets are at cost or fair value (BREIT).
+
+No rule was changed during the round.
