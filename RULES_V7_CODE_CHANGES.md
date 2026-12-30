@@ -4,7 +4,7 @@
 
 The [finance reference](due_diligence_agent_finance_reference_1.md) decides if this list and the rules disagree. Numbers in brackets are the change numbers in C1. This list comes from reading the code. Nothing was run or changed.
 
-**Round 5 is testing version 7 now.** The rules stay frozen until it ends, but it may lead to more proposals.
+**Round 5 is done, and version 8 is likely.** The [review pack](finance_review_pack.md) lists 17 proposed changes, 95 to 111. Don't build them until Dixon and Hans approve them. If they do, this list will be updated for version 8.
 
 ## Do these first: they change decisions
 
@@ -42,6 +42,7 @@ The [finance reference](due_diligence_agent_finance_reference_1.md) decides if t
 | **25** | `startup.py`, `preference_payout` | Never more than the money left after debt and senior preferences |
 | **26** | `events.yaml`, `rating_cut` | Medium now covers a cut of any size that stays at BBB- or Baa3 or above (93) |
 | **27** | `loans.py`, `classify` | If the known figure is already over its limit, don't add the note that the company is treated as an SME |
+| **28** | `lender.py`, L2 and L13 | With a loss, show the negative number instead of "not meaningful". The level stays High. The GDS test then expects L2 of -0.03x |
 
 ## Already right in the code
 
