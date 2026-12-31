@@ -248,7 +248,7 @@ class Tavily:
         self._client = client
         self._resting_until = 0.0
 
-    def search(self, query: str, *, news: bool, as_of: date, limit: int = 6) -> list[SearchHit]:
+    def search(self, query: str, *, news: bool, as_of: date, limit: int = 6, sites: list[str] | None = None) -> list[SearchHit]:
         key = secrets().tavily_api_key
         if not key and self._client is None:
             raise ServiceError("Web search isn't set up: TAVILY_API_KEY is missing")
@@ -256,6 +256,8 @@ class Tavily:
             raise QuotaUsed(QUOTA)  # Without another call. It is tried again after half an hour
         settings = config()
         body: dict[str, Any] = {"query": query, "max_results": limit, "search_depth": settings["search_depth"], "topic": "news" if news else "general", "exclude_domains": [*settings["blocked_sites"], *settings["blocked_mirrors"], *settings["social_sites"]]}
+        if sites:
+            body["include_domains"] = sites
         if as_of < date.today():
             body["end_date"] = as_of.isoformat()
         if news:

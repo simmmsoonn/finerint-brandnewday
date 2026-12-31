@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import re
 import time
+import unicodedata
 from datetime import date
 from typing import TYPE_CHECKING, Any
 from urllib.parse import unquote, urljoin, urlsplit
@@ -24,12 +25,24 @@ _SMALL = {"the", "and", "of", "limited", "ltd", "holdings", "holding", "inc", "c
 _ENDINGS = {"com", "hk", "cn", "net", "org", "co", "ltd", "mo", "sg", "tw", "uk"}
 
 
+_PLACES = {"china", "hong", "kong", "asia", "pacific", "united", "first", "great", "international", "global"}
+
+
+def _plain(name: str) -> str:
+    """Without accents: Café is Cafe."""
+    return "".join(letter for letter in unicodedata.normalize("NFKD", name) if not unicodedata.combining(letter))
+
+
 def site_score(host: str, name: str) -> float:
     """How well a site's name fits the company's: 1 if every distinctive word is in it, 0 if it isn't the company's site. mgmresorts.com is only half of "MGM China"."""
     core = "".join(re.sub(r"[^a-z0-9]", "", label) for label in home_of(host).split(".") if label not in _ENDINGS)
-    words = _NOISE.sub(" ", name).casefold().split()
+    words, whole = _NOISE.sub(" ", _plain(name)).casefold().split(), "".join(word for word in re.findall(r"[a-z0-9]+", _plain(name).casefold()) if word not in _SMALL)
     if not core or not words:
         return 0
+    if core == whole:  # wh-group.com for WH Group
+        return 1
+    if re.match(r"(ir|investors?)\.", host.lower()) and core == words[0] and len(core) >= 4 and core not in _PLACES:  # ir.anta.com for ANTA Sports Products
+        return 0.6
     found = [word for word in words if word in core or (len(word) > 5 and word[:4] in core)]
     if len(words[0]) >= 3 and words[0] in core:
         return len(found) / len(words)
@@ -56,7 +69,7 @@ def find_website(ctx: "Context") -> str | None:
         if not host or on_site(host, others) or blocked_site(hit.url):
             continue
         said = f"{hit.title} {hit.extract}"
-        named = company.legal_name.casefold()[:14] in said.casefold() or bool(code and re.search(rf"(?<!\d)0*{code}(?!\d)", said))
+        named = _plain(company.legal_name).casefold()[:14] in _plain(said).casefold() or bool(code and re.search(rf"(?<!\d)0*{code}(?!\d)", said))
         score = site_score(host, company.legal_name)
         if score < 0.5 and named and home_of(host) not in unlike:
             unlike.append(home_of(host))
@@ -65,16 +78,27 @@ def find_website(ctx: "Context") -> str | None:
     best = max(ranked, key=ranked.get, default=None)
     if best and ranked[best] >= 0.6:
         return f"www.{home_of(best)}" if best.split(".")[0] in ("static", "media", "cdn", "files", "doc", "download") else best
-    return next((f"www.{home}" for home in unlike[:4] if _calls_itself(ctx, home, company.legal_name)), None)
+    return next((f"www.{home}" for home in dict.fromkeys([*unlike[:4], *_likely_homes(company.legal_name)]) if _calls_itself(ctx, home, company.legal_name)), None)
+
+
+def _likely_homes(name: str) -> list[str]:
+    """Addresses that a company with this name would choose. Each is used only if its own front page says that it is this company."""
+    words = _NOISE.sub(" ", _plain(name)).casefold().split()
+    joined = "".join(words)
+    return [f"{joined}{ending}" for ending in (".com", ".com.hk", "group.com", "holdings.com")] if len(joined) >= 5 else []
 
 
 def _calls_itself(ctx: "Context", home: str, name: str) -> bool:
     """Whether the title of a site's own front page is this company's name. The front page of a news or data site never is."""
-    words = _NOISE.sub(" ", name).casefold().split()
+    words = _NOISE.sub(" ", _plain(name)).casefold().split()
     try:
         content = ctx.services.web.fetch(f"https://www.{home}/").content[:200000].decode("utf-8", "replace")
     except (Blocked, ServiceError):
         return False
+    content = _plain(re.sub(r"&copy;|&#169;", "©", content))
+    full = re.sub(r"\s+", r"\\s+", re.escape(re.sub(r"\W*\b(limited|ltd)\b\W*$", "", _plain(name), flags=re.I)).replace(r"\ ", " "))
+    if len(words) >= 2 and re.search(rf"(©|copyright)[^<>]{{0,60}}{full}", re.sub(r"<[^>]+>", " ", content), re.I):
+        return True  # The copyright line of its own front page
     title = " ".join(re.findall(r"<title[^>]*>([^<]{2,200})|og:site_name[^>]*content=[\"']([^\"']{2,100})", content, re.I)[0]).casefold() if re.search(r"<title|og:site_name", content, re.I) else ""
     return bool(words) and all(re.search(rf"\b{re.escape(word)}\b", title) for word in words[:2])
 
@@ -85,7 +109,7 @@ _REPORTS = (
     ("interim", re.compile(r"interim[\s_-]*report|half[\s_-]*year(ly)?[\s_-]*report|中期[报報]告|半年度[报報]告|(?<![a-z])(ir[\s_-]?20\d\d|20\d\d[\s_-]?ir)(?![a-z])", re.I)),
     ("quarter", re.compile(r"(third|3rd)[\s_-]*quarter|第三季度|三季[报報度]|pillar\s*3", re.I)),
 )
-_NOT_ONE = re.compile(r"sustainab|environment|\besg\b|governance|可持[续續]|环境|環境|notice|proxy|circular|summary|presentation|webcast|script|form\b|letter|media|press|transcript|highlights|conference", re.I)
+_NOT_ONE = re.compile(r"sustainab|environment|\besg\b|governance|可持[续續]|环境|環境|notice|proxy|circular|summary|presentation|webcast|script|form\b|letter|media|press|transcript|highlights|conference|brief", re.I)
 _LEADS = re.compile(r"investor|financial|report|result|announce|filing|投[资資]者|[财財]務|财务|[报報]告|公告|业绩|業績", re.I)
 
 
@@ -97,7 +121,9 @@ def label_of(words: str, address: str, as_of: date) -> tuple[str, int] | None:
         return None
     kind = next((kind for kind, pattern in _REPORTS if pattern.search(said)), None)
     of = lambda text: [int(year) for year in re.findall(r"(?<!\d)(20\d\d)(?!\d)", text) if int(year) <= as_of.year]  # noqa: E731
-    years = of(name) or of(words)  # The words around a link can hold the day it was published
+    pattern = dict(_REPORTS).get(kind)
+    beside = pattern and re.search(rf"(20\d\d)(?:\s*[/-]\s*\d\d)?\W{{0,3}}(?:{pattern.pattern})|(?:{pattern.pattern})\W{{0,3}}(?:fy\s*)?(20\d\d)", words, re.I)
+    years = of(name) or (of(beside[0]) if beside else []) or of(words)  # The words around a link can hold the day it was published
     return (kind, max(years)) if kind and years else None
 
 
@@ -125,6 +151,13 @@ def links_of(content: bytes, address: str) -> list[tuple[str, str]]:
     return list(found.items())
 
 
+def _forward(content: bytes, address: str) -> str | None:
+    """Where a page without links sends its visitors at once."""
+    text = content[:20000].decode("utf-8", "replace")
+    match = re.search(r"""http-equiv=["']?refresh["']?[^>]*?url=\s*["']?([^"'>\s]+)""", text, re.I) or re.search(r"""location(?:\.href)?\s*(?:=|\.replace\(|\.assign\()\s*["']([^"']+)["']""", text)
+    return urljoin(address, match[1]) if match else None
+
+
 def own_reports(ctx: "Context") -> list[tuple[str, int, str, str]]:
     """The newest annual, interim and quarterly report on the company's own site: (kind, year, address, words)."""
     company, as_of = ctx.case.company, ctx.case.as_of_date
@@ -133,7 +166,7 @@ def own_reports(ctx: "Context") -> list[tuple[str, int, str, str]]:
         return []
     until, web = time.monotonic() + config()["limits"]["own_report_seconds"] / 3, ctx.services.web
     start = company.website if "//" in company.website else f"https://{company.website}"
-    waiting, seen, reports = [(0, start)], set(), {}
+    waiting, seen, reports, refused = [(0, start)], set(), {}, []
 
     def take(address: str, words: str) -> None:
         label = label_of(words, address, as_of)
@@ -142,33 +175,50 @@ def own_reports(ctx: "Context") -> list[tuple[str, int, str, str]]:
         if label and not blocked_site(address) and as_of.year - label[1] <= 2:
             reports.setdefault(label, (address, words))
 
-    while waiting and len(seen) < 14 and time.monotonic() < until:
-        waiting.sort(key=lambda entry: entry[0])
-        depth, address = waiting.pop(0)
-        if address in seen:
-            continue
-        seen.add(address)
+    def crawl(pages: int) -> None:
+        while waiting and len(seen) < pages and time.monotonic() < until:
+            waiting.sort(key=lambda entry: entry[0])
+            depth, address = waiting.pop(0)
+            if address in seen:
+                continue
+            seen.add(address)
+            try:
+                page = web.fetch(address)
+            except (Blocked, ServiceError):
+                refused.append(address)
+                if len(refused) == len(seen) >= 2:
+                    return  # The site doesn't want automatic visitors
+                continue
+            if page.content[:5] == b"%PDF-":
+                continue
+            found = links_of(page.content, page.url)
+            if not found and (forward := _forward(page.content, page.url)) and on_site(urlsplit(forward).hostname or "", [home]):
+                waiting.append((depth, forward))
+            for target, words in found:
+                if re.search(r"\.pdf($|\?)", target, re.I) or "/download/" in target:
+                    take(target, words)
+                    if not on_site(urlsplit(target).hostname or "", [home]):
+                        ctx.own_files.add(target)
+                elif depth < 3 and on_site(urlsplit(target).hostname or "", [home]) and _LEADS.search(f"{words} {urlsplit(target).path}") and not _NOT_ONE.search(words):
+                    close = 0 if re.search(r"annual|interim|financial|report|年|[财財]", f"{words} {urlsplit(target).path}", re.I) else 1
+                    waiting.append((depth + 1 + close, target))
+
+    crawl(12)
+    held = {kind for kind, _ in reports}
+    asked = [f"annual report {as_of.year - 1}"] * (not held & {"annual", "results"}) + [f"interim report {as_of.year}"] * ("interim" not in held)
+    for words in asked:  # A site that is drawn by scripts shows no links, but a search service has often read its pages and files
         try:
-            page = web.fetch(address)
-        except (Blocked, ServiceError):
-            continue
-        if page.content[:5] == b"%PDF-":
-            continue
-        for target, words in links_of(page.content, page.url):
-            if re.search(r"\.pdf($|\?)", target, re.I) or "/download/" in target:
-                take(target, words)
-                if not on_site(urlsplit(target).hostname or "", [home]):
-                    ctx.own_files.add(target)
-            elif depth < 3 and on_site(urlsplit(target).hostname or "", [home]) and _LEADS.search(f"{words} {urlsplit(target).path}") and not _NOT_ONE.search(words):
-                close = 0 if re.search(r"annual|interim|financial|report|年|[财財]", f"{words} {urlsplit(target).path}", re.I) else 1
-                waiting.append((depth + 1 + close, target))
-    if not any(kind in ("annual", "results") for kind, _ in reports):
-        try:  # A site that is drawn by scripts shows no links, but a search service has often read its files
-            for hit in ctx.services.search.search(f"{company.legal_name} annual report {as_of.year - 1} interim report {as_of.year} site:{home}", news=False, as_of=as_of):
-                if on_site(urlsplit(hit.url).hostname or "", [home]) and re.search(r"\.pdf($|\?)", hit.url, re.I):
-                    take(hit.url, hit.title)
+            hits = ctx.services.search.search(f"{company.legal_name} {words}", news=False, as_of=as_of, limit=10, sites=[home])
         except ServiceError:
-            pass
+            break
+        for hit in hits:
+            if on_site(urlsplit(hit.url).hostname or "", [home]):
+                if re.search(r"\.pdf($|\?)", hit.url, re.I):
+                    take(hit.url, f"{hit.title} {'' if re.search(r'20[0-9][0-9]', hit.title) else hit.extract[:200]}")
+                elif _LEADS.search(f"{hit.title} {urlsplit(hit.url).path}"):
+                    waiting.append((1, hit.url))
+    if asked and len(refused) < 2:
+        crawl(len(seen) + 8)
     chosen = []
     newest = lambda kind: max((year for found, year in reports if found == kind), default=0)  # noqa: E731
     annual, results = newest("annual"), newest("results")

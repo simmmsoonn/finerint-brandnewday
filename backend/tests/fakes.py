@@ -24,7 +24,7 @@ class FakeSearch:
     def __init__(self, hits=()):
         self.hits, self.queries = list(hits), []
 
-    def search(self, query, *, news, as_of, limit=6):
+    def search(self, query, *, news, as_of, limit=6, sites=None):
         self.queries.append(query)
         return [hit for hit in self.hits if hit.published is None or hit.published <= as_of]
 

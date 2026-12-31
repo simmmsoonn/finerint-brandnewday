@@ -108,6 +108,30 @@ def test_a_site_belongs_to_the_company_by_name():
     assert site_score("www.icbc-ltd.com", "Industrial and Commercial Bank of China Limited") >= 0.6 and site_score("www.reuters.com", MGM.legal_name) == 0
 
 
+def test_harder_names_and_addresses():
+    assert site_score("www.wh-group.com", "WH Group Limited") == 1 and site_score("ir.anta.com", "ANTA Sports Products Limited") == 0.6
+    assert site_score("ir.china.com", "China Something Holdings Limited") < 0.6 and site_score("www.anta.com", "ANTA Sports Products Limited") < 0.5
+
+
+@pytest.mark.parametrize("page, found", [("<p>Copyright &copy; 2026 The Hong Kong and China Gas Company Limited</p>", "www.towngas.com"), ("<title>Towngas news</title><p>&copy; Some News Site</p>", None)])
+def test_a_site_with_another_name_needs_the_company_in_its_copyright_line(store, page, found):
+    gas = Company(legal_name="The Hong Kong and China Gas Company Limited", stock_code="0003.HK", listed_on_hkex=True, confirmed_by_user=True)
+    hit = SearchHit("The Hong Kong and China Gas Company annual report", "https://www.towngas.com/ar2024.pdf", "", None)
+    ctx = make_context(store, store.add_case(make_case(company=gas)), search=FakeSearch([hit]), web=web({"https://www.towngas.com/": httpx.Response(200, html=page)}))
+    assert find_website(ctx) == found
+
+
+def test_a_page_that_only_forwards_is_followed_and_a_refusing_site_is_left(store):
+    site = "https://ir.anta.com"
+    case = store.add_case(make_case(company=Company(legal_name="ANTA Sports Products Limited", website=site)))
+    seen = []
+    pages = {site: httpx.Response(200, html='<script>location.href = "/en/index.php"</script>'), f"{site}/en/index.php": httpx.Response(200, html="<a href='/f/2025.pdf'>Annual Report 2025</a><a href='/f/2026.pdf'>Interim Report 2026</a>")}
+    assert [(kind, year) for kind, year, *_ in own_reports(make_context(store, case, web=web(pages)))] == [("annual", 2025), ("interim", 2026)]
+    hits = [SearchHit("ANTA financial reports", f"{site}/reports/{number}", "", None) for number in range(9)]
+    assert own_reports(make_context(store, case, search=FakeSearch(hits), web=web({}, seen))) == []
+    assert len({url for url, *_ in seen if "robots" not in url}) <= 2
+
+
 def test_the_website_is_found_only_if_it_names_the_company(store):
     hits = [SearchHit("MGM China Holdings Limited 2282 quote", "https://www.aastocks.com/2282", "MGM China 2282.HK", None),
             SearchHit("MGM China Holdings Limited Annual report", "https://en.mgmchinaholdings.com/ir", "Stock code 2282", None)]
@@ -121,6 +145,8 @@ def test_links_are_named_by_kind_and_year():
     assert label_of("Annual Report", "https://x.com/image/e02282_2025AR.pdf", AS_OF) == ("annual", 2025)
     assert label_of("Interim Report", "https://x.com/image/e02282+IR_2026.pdf", AS_OF) == ("interim", 2026)
     assert label_of("30 March 2026", "https://x.com/1_2025%20Annual%20Report.pdf", AS_OF) == ("annual", 2025)  # The file name beats the day it was published
+    assert label_of("Annual Report 2025 | 28 April 2026", "https://x.com/933511f1.pdf", AS_OF) == ("annual", 2025)
+    assert label_of("2025/26 Annual Report", "https://x.com/a.pdf", AS_OF) == ("annual", 2025)
     assert label_of("Sustainability Report 2025", "https://x.com/esg.pdf", AS_OF) is None
 
 
