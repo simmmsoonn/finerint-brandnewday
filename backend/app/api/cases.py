@@ -1,16 +1,17 @@
 from __future__ import annotations
 
+import time
 from datetime import date
 from typing import Any
 
 from fastapi import APIRouter, Request
 from pydantic import BaseModel, ConfigDict, Field
 
-from ..agents.scope import in_scope
+from ..agents.scope import hkex_code, in_scope
 from ..data.store import new_id, now
 from ..rules.verdict import label
 from ..schemas import BorrowerType, Case, Company, CompanyType, Goal, Intake, Question
-from ..settings import config
+from ..settings import checklist, config
 from .deps import CurrentOwner
 from .errors import ApiError
 
@@ -26,6 +27,7 @@ class NewCase(BaseModel):
     company_type: CompanyType = "ordinary"
     as_of_date: date | None = None
     intake: Intake = Field(default_factory=Intake)
+    company: Company | None = Field(default=None, description="The match the user confirmed from GET /companies/lookup")
 
 
 class CaseView(Case):
@@ -35,6 +37,7 @@ class CaseView(Case):
     counts: dict[str, int]
     draft_verdict: str | None = None
     draft_verdict_label: str | None = None
+    started: bool = Field(default=True, description="False for a new case whose plan was never asked for")
 
 
 def view(owner: Any, case: Case) -> CaseView:
@@ -42,7 +45,8 @@ def view(owner: Any, case: Case) -> CaseView:
     final = next((decision for decision in reversed(owner.store.decisions(case.id)) if decision.final_draft_verdict), None)
     verdict = final.final_draft_verdict if final else None
     return CaseView(**case.model_dump(), review_status=labels["review_status"], verdict_notice=labels["verdict"], counts=owner.store.counts(case.id),
-                    draft_verdict=verdict, draft_verdict_label=label(case.goal, verdict) if verdict else None)
+                    draft_verdict=verdict, draft_verdict_label=label(case.goal, verdict) if verdict else None,
+                    started=case.stage != "intake" or owner.store.latest_run(case.id) is not None)
 
 
 @router.get("")
@@ -57,9 +61,13 @@ def create_case(body: NewCase, owner: CurrentOwner) -> CaseView:
     as_of = body.as_of_date or date.today()
     if as_of > date.today():
         raise ApiError(422, "The cut-off date can't be in the future")
-    listed = bool(body.stock_code)
+    if body.company:  # A stock code that the records don't show is kept, because the user confirmed it with the company
+        company = body.company.model_copy(update={"confirmed_by_user": True, "stock_code": body.company.stock_code or hkex_code(body.stock_code)})
+    else:
+        company = Company(legal_name=body.company_name.strip(), stock_code=body.stock_code)
+    listed = bool(company.stock_code)
     case = Case(id=new_id("case"), created_at=now(), goal=body.goal, borrower_type="large" if listed and body.goal == "lender" else body.borrower_type,
-                company_type=body.company_type, company=Company(legal_name=body.company_name.strip(), stock_code=body.stock_code), as_of_date=as_of, intake=body.intake)
+                company_type=body.company_type, company=company, as_of_date=as_of, intake=body.intake)
     return view(owner, owner.store.add_case(case))
 
 
@@ -71,7 +79,11 @@ def get_case(case_id: str, owner: CurrentOwner) -> CaseView:
 @router.delete("/{case_id}", status_code=204)
 def delete_case(case_id: str, owner: CurrentOwner, request: Request) -> None:
     owner.store.get_case(case_id)
-    request.app.state.jobs.stop(owner, case_id, wait=True)
+    jobs = request.app.state.jobs
+    if jobs.stop(owner, case_id):
+        end = time.monotonic() + 3  # A run that waits for a model can take minutes to end. Without its case it can't save anything, so it ends by itself
+        while jobs.is_running(owner, case_id) and time.monotonic() < end:
+            time.sleep(0.05)
     owner.store.delete_case(case_id)
     request.app.state.jobs.progress.forget((owner.user_id, case_id))
 
@@ -117,10 +129,10 @@ def edit_plan(case_id: str, body: PlanEdit, owner: CurrentOwner) -> Plan:
     if body.questions is not None:
         if not body.questions:
             raise ApiError(422, "Keep at least one question")
-        planned = {question.id: question for question in owner.store.questions(case_id)}
-        # The user can reword, add, remove and reorder. Which questions are critical is set by the checklist.
+        # The user can reword, add, remove, put back and reorder. Which questions are critical is set by the checklist.
+        critical = {rule["id"]: rule["critical"] for rule in checklist(case.goal)} | {question.id: question.critical for question in owner.store.questions(case_id)}
         owner.store.set_questions(case_id, [question.model_copy(update={"order": index, "status": "open", "status_reason": None,
-                                                                        "critical": planned[question.id].critical if question.id in planned else False}) for index, question in enumerate(body.questions)])
+                                                                        "critical": critical.get(question.id, False)}) for index, question in enumerate(body.questions)])
     return _plan(owner, case)
 
 

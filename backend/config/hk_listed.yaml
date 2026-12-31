@@ -1,0 +1,48 @@
+# Large companies listed in Hong Kong, only to help the lookup on the New case screen. HKEX's own list is never read, and most of these companies
+# don't file with the SEC, so public records alone can't show their stock code. The screen says that such a match comes from our own list.
+#
+# Each row was checked on 31 December 2026:
+#   name, lei, place   against the company's active record in GLEIF (api.gleif.org)
+#   code               against a filing at SEC EDGAR that prints the code beside the company's name. `seen_in` is its accession number, and `filed` its date
+# The rows at the end have `seen_at` instead. Their code isn't in an SEC filing, so it was checked on 31 December 2026 against a web page that prints it beside the name.
+# A company whose code wasn't found in one of these ways isn't here. Check again before adding a row, and now and then for a company that was delisted.
+companies:
+  - {code: 1, name: "CK Hutchison Holdings Limited", lei: 254900Z8HM1VEPOQ2G79, place: Cayman Islands, seen_in: 0001493152-26-026294, filed: 2026-05-29}
+  - {code: 2, name: "CLP Holdings Limited", lei: 25490002BUTSMP94GO68, place: Hong Kong, seen_in: 0001144204-14-024536, filed: 2014-04-24}
+  - {code: 3, name: "The Hong Kong and China Gas Company Limited", lei: 254900P7BETXGC7YU827, place: Hong Kong, seen_in: 0001493152-26-026294, filed: 2026-05-29}
+  - {code: 5, name: "HSBC Holdings plc", lei: MLU0ZO3ML4LN2LL2TL39, place: United Kingdom, seen_in: 0001104659-24-122318, filed: 2024-11-25}
+  - {code: 16, name: "Sun Hung Kai Properties Limited", lei: 529900LUMD393RD3S874, place: Hong Kong, seen_in: 0001493152-25-017407, filed: 2025-10-08}
+  - {code: 17, name: "New World Development Company Limited", lei: 2549008GWMWXTIRL4S48, place: Hong Kong, seen_in: 0001193125-23-029098, filed: 2023-02-09}
+  - {code: 19, name: "Swire Pacific Limited", lei: 549300KZOZHII0DGF611, place: Hong Kong, seen_in: 0001104659-23-009861, filed: 2023-02-02}
+  - {code: 175, name: "Geely Automobile Holdings Limited", lei: 549300YS3T1KVQ2SNI84, place: Cayman Islands, seen_in: 0001047469-21-001088, filed: 2021-05-05}
+  - {code: 288, name: "WH Group Limited", lei: 254900A4AYEDRWYSE928, place: Cayman Islands, seen_in: 0001193125-22-187972, filed: 2022-07-05}
+  - {code: 700, name: "Tencent Holdings Limited", lei: 254900N4SLUMW4XUYY11, place: Cayman Islands, seen_in: 0001213900-24-037720, filed: 2024-04-30}
+  - {code: 857, name: "PetroChina Company Limited", lei: 529900RPY4YG47TRSV05, place: China, seen_in: 0001193125-22-203362, filed: 2022-07-27}
+  - {code: 883, name: "CNOOC Limited", lei: 549300XIVJCBIGMRUD48, place: Hong Kong, seen_in: 0001104659-24-120856, filed: 2024-11-20}
+  - {code: 939, name: "China Construction Bank Corporation", lei: 5493001KQW6DM7KEDR62, place: China, seen_in: 0001213900-21-032286, filed: 2021-06-14}
+  - {code: 941, name: "China Mobile Limited", lei: 529900U2JJ7GK68NI589, place: Hong Kong, seen_in: 0001493152-25-002855, filed: 2025-01-21}
+  - {code: 981, name: "Semiconductor Manufacturing International Corporation", lei: 300300522KCU7YI25841, place: Cayman Islands, seen_in: 0001047469-20-005190, filed: 2020-10-14}
+  - {code: 992, name: "Lenovo Group Limited", lei: 254900VUZRGD5U73RE46, place: Hong Kong, seen_in: 0001193125-20-121989, filed: 2020-04-28}
+  - {code: 1024, name: "Kuaishou Technology", lei: 300300FCDZBE6UP9ED24, place: Cayman Islands, seen_in: 0001193125-21-091333, filed: 2021-03-23}
+  - {code: 1288, name: "Agricultural Bank of China Limited", lei: 549300E7TSGLCOVSY746, place: China, seen_in: 0001104659-21-099193, filed: 2021-08-03}
+  - {code: 1299, name: "AIA Group Limited", lei: ZP5ILWVSYE4LJGMMVD57, place: Hong Kong, seen_in: 0001641172-25-015069, filed: 2025-06-13}
+  - {code: 1810, name: "Xiaomi Corporation", lei: 2549001ACVFAZRNMKL32, place: Cayman Islands, seen_in: 0001213900-25-040764, filed: 2025-05-08}
+  - {code: 2282, name: "MGM China Holdings Limited", lei: 529900VZFN87OS7WJM66, place: Cayman Islands, seen_in: 0001193125-21-215249, filed: 2021-07-14}
+  - {code: 3690, name: "Meituan", lei: 21380033K525E5JLIA77, place: Cayman Islands, seen_in: 0001193125-20-304579, filed: 2020-11-27}
+  - {code: 9618, name: "JD.com, Inc.", lei: 549300HVTWB0GJZ16V92, place: Cayman Islands, seen_in: 0001193125-21-188965, filed: 2021-06-11}
+  - {code: 9888, name: "Baidu, Inc.", lei: 254900AL64IANZYI1E02, place: Cayman Islands, seen_in: 0001213900-24-044509, filed: 2024-05-17}
+  - {code: 9988, name: "Alibaba Group Holding Limited", lei: 5493001NTNQJDH60PM02, place: Cayman Islands, seen_in: 0001193125-24-197868, filed: 2024-08-09}
+  - {code: 9999, name: "NetEase, Inc.", lei: 5299004AF4DSJDB0PA32, place: Cayman Islands, seen_in: 0001193125-25-092670, filed: 2025-04-24}
+  - {code: 6, name: "Power Assets Holdings Limited", lei: 254900JOWYUW1ZX4DF47, place: Hong Kong, seen_at: www.edgepedia.org, checked: 2026-12-31}
+  - {code: 66, name: "MTR Corporation Limited", lei: 254900IH4U9NHH9AQM97, place: Hong Kong, seen_at: zh.wikipedia.org, checked: 2026-12-31}
+  - {code: 669, name: "Techtronic Industries Company Limited", lei: 549300HZW2SBE758OK89, place: Hong Kong, seen_at: en.wikipedia.org, checked: 2026-12-31}
+  - {code: 823, name: "Link Real Estate Investment Trust", also: [Link REIT], lei: 529900XUE70U36QX5M62, place: Hong Kong, seen_at: www.gurufocus.com, checked: 2026-12-31}
+  - {code: 1038, name: "CK Infrastructure Holdings Limited", also: [CKI], lei: 5299005U11RQ1C27MR12, place: Bermuda, seen_at: baike.baidu.com, checked: 2026-12-31}
+  - {code: 1113, name: "CK Asset Holdings Limited", lei: 5299006GJZSGP78B8S35, place: Cayman Islands, seen_at: www.ckah.com, checked: 2026-12-31}
+  - {code: 1211, name: "BYD Company Limited", lei: 5299005557VL7ULJ7A69, place: China, seen_at: baike.baidu.com, checked: 2026-12-31}
+  - {code: 1398, name: "Industrial and Commercial Bank of China Limited", also: [ICBC], lei: 2549005QXSCD8MSHQU78, place: China, seen_at: www.icbc-ltd.com, checked: 2026-12-31}
+  - {code: 2020, name: "ANTA Sports Products Limited", lei: 529900291XG0CTK4LF95, place: Cayman Islands, seen_at: ir.anta.com, checked: 2026-12-31}
+  - {code: 2318, name: "Ping An Insurance (Group) Company of China, Ltd.", lei: 529900M9MC28JLN35U89, place: China, seen_at: doc.irasia.com, checked: 2026-12-31}
+  - {code: 2388, name: "BOC Hong Kong (Holdings) Limited", also: [BOCHK], lei: 254900JB98W77JDJMW15, place: Hong Kong, seen_at: www.researchinchina.com, checked: 2026-12-31}
+  - {code: 2628, name: "China Life Insurance Company Limited", lei: 549300J6TFLDXGH6S048, place: China, seen_at: stockanalysis.com, checked: 2026-12-31}
+  - {code: 3988, name: "Bank of China Limited", lei: 54930053HGCFWVHYZX42, place: China, seen_at: en.wikipedia.org, checked: 2026-12-31}

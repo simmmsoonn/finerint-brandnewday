@@ -1,0 +1,30 @@
+{
+  "name": "fineprint-web",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "dev": "next dev -p 5173",
+    "build": "next build",
+    "start": "next start -p 5173",
+    "types": "openapi-typescript http://localhost:8000/openapi.json -o src/api/schema.d.ts",
+    "check": "tsc --noEmit && oxlint src",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@tanstack/react-query": "^5",
+    "next": "16.5.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-markdown": "^10",
+    "remark-gfm": "^4"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "openapi-typescript": "^7",
+    "oxlint": "^1.98.0",
+    "typescript": "^5",
+    "vitest": "^4"
+  }
+}

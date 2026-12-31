@@ -64,7 +64,7 @@ def run_writing(ctx: "Context", inputs: VerdictInputs, rewrite: bool = False) ->
         _rewrite(ctx, material)
         return
     report = ctx.store.start_report(ctx.case_id)
-    ctx.say("writer", "Writing the report from stored facts")
+    ctx.say("writer", "Writing the report from stored facts", "started")
     with ThreadPoolExecutor(config()["limits"]["sections_at_once"], thread_name_prefix="writer") as pool:
         jobs = {key: pool.submit(_write_section, ctx.child(), key, material) for key in WRITTEN}
         for job in jobs.values():
@@ -81,7 +81,7 @@ def run_writing(ctx: "Context", inputs: VerdictInputs, rewrite: bool = False) ->
     _add_verdict(ctx, inputs, report.id)
     for section in (_coverage(ctx), _sources(ctx)):
         ctx.store.save_section(ctx.case_id, report.id, section)
-    ctx.say("writer", "All eight sections are written")
+    ctx.say("writer", "All eight sections are written", "finished")
 
 
 def _written(ctx: "Context", key: str) -> bool:
@@ -258,13 +258,13 @@ def run_verification(ctx: "Context") -> list[Sentence]:
     facts, ratios = {fact.id: fact for fact in ctx.store.facts(ctx.case_id)}, {ratio.id: ratio for ratio in ctx.store.ratios(ctx.case_id)}
     conflicts, sources = {conflict.id: conflict for conflict in ctx.store.conflicts(ctx.case_id)}, page_sources(ctx)
     waiting = [sentence for section in ctx.store.report(ctx.case_id).sections for sentence in section.sentences if sentence.kind == "fact" and sentence.citation_result is None]
+    ctx.say("citation_checker", f"Checking {len(waiting)} factual sentences against their sources", "started")
     if waiting:
-        ctx.say("citation_checker", f"Checking {len(waiting)} factual sentences against their sources")
         with ThreadPoolExecutor(config()["limits"]["citation_checks_at_once"], thread_name_prefix="citations") as pool:
             for job in [pool.submit(_check_sentence, ctx.child(), sentence, facts, ratios, conflicts, sources) for sentence in waiting]:
                 job.result()
     weak = [sentence for section in ctx.store.report(ctx.case_id).sections for sentence in section.sentences if sentence.kind == "fact" and sentence.citation_result != "supported"]
-    ctx.say("citation_checker", f"{len(weak)} sentences aren't fully supported" if weak else "Every factual sentence is supported")
+    ctx.say("citation_checker", f"{len(weak)} sentences aren't fully supported" if weak else "Every factual sentence is supported", "finished")
     return weak
 
 
@@ -299,10 +299,11 @@ def _rewrite(ctx: "Context", material: dict[str, Any]) -> None:
     """One rewrite of the weak sentences only. The supported ones stay as they are."""
     report = ctx.store.report(ctx.case_id)
     sections = [section for section in report.sections if any(sentence.kind == "fact" and sentence.citation_result != "supported" for sentence in section.sentences)]
-    ctx.say("writer", f"Rewriting unsupported sentences in {len(sections)} sections")
+    ctx.say("writer", f"Rewriting unsupported sentences in {len(sections)} sections", "started")
     with ThreadPoolExecutor(config()["limits"]["sections_at_once"], thread_name_prefix="writer") as pool:
         for job in [pool.submit(_rewrite_section, ctx.child(), report.id, section, material) for section in sections]:
             job.result()
+    ctx.say("writer", "The rewritten sentences are ready", "finished")
 
 
 def _rewrite_section(ctx: "Context", report_id: str, section: Section, material: dict[str, Any]) -> None:

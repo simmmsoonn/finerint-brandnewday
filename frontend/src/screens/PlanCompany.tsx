@@ -1,0 +1,52 @@
+"use client";
+import Link from "next/link";
+import { useState } from "react";
+import type { Company, Plan } from "@/api/types";
+import { choices, nameAndCode, proofOf } from "@/lib/company";
+
+/** Asks which company is meant, or whether it is the right one. Approving the plan confirms the company that is shown. */
+export function CompanyCheck({ plan, busy, onConfirm }: { plan: Plan; busy: boolean; onConfirm: (company: Company) => void }) {
+  const { company } = plan;
+  const [asked] = useState(!company.confirmed_by_user); // It stays after the answer, so the answer can be changed
+  const [known] = useState(() => choices(company, plan.company_matches));
+  if (!asked) return null;
+
+  if (known.length > 1) {
+    return (
+      <div className="msg" aria-live="polite">
+        <div className="grow">
+          <p>
+            <b>{company.confirmed_by_user ? `We'll research ${nameAndCode(company)}` : "Several companies match. Which one?"}</b>
+          </p>
+          <p>{proofOf(company)}</p>
+        </div>
+        <div className="row" role="group" aria-label="Companies that match">
+          {known.map((match, index) => (
+            <button key={index} className="btn" type="button" disabled={busy} aria-pressed={company.confirmed_by_user && nameAndCode(match) === nameAndCode(company) && proofOf(match) === proofOf(company)} onClick={() => onConfirm(match)}>
+              {nameAndCode(match)}
+            </button>
+          ))}
+        </div>
+      </div>
+    );
+  }
+  const shown = company.confirmed_by_user ? company : known[0]!;
+  return (
+    <div className={shown.confirmed_by_user ? "msg good" : "msg"} aria-live="polite">
+      <div className="grow">
+        <p>
+          <b>{shown.confirmed_by_user ? `We'll research ${nameAndCode(shown)}` : `Is ${nameAndCode(shown)} the right company?`}</b>
+        </p>
+        <p>{proofOf(shown)}</p>
+      </div>
+      {!shown.confirmed_by_user && (
+        <button className="btn" type="button" disabled={busy} onClick={() => onConfirm(shown)}>
+          Yes, this one
+        </button>
+      )}
+      <Link className="btn" href="/cases/new">
+        Not this one?
+      </Link>
+    </div>
+  );
+}

@@ -1,45 +1,59 @@
 # Front end
 
-The web app goes here. The app itself isn't started yet. These folders are ready for it.
+The Fine Print web app: Next.js 16, React 19 and TypeScript. It follows the [approved design](https://claude.ai/artifact/3YJZi3de6hrXdDRKWGaiw3).
 
-| Folder | What goes in |
+## Run it
+
+**Quick way:** `./run_app.sh` in the main folder starts the backend and the finished app together. The steps below are for working on it.
+
+1. **Start the backend first.** See the [backend README](../backend/README.md). It runs on `http://localhost:8000`.
+2. In this folder, run `npm install` once, then `npm run dev`.
+3. Open <http://localhost:5173>.
+
+Use `localhost`, not `127.0.0.1`. The backend accepts one address, `FRONTEND_ORIGIN` in `backend/.env`, and the default is `http://localhost:5173`.
+
+If the backend runs somewhere else, copy `.env.example` to `.env.local` and change `NEXT_PUBLIC_API_URL`.
+
+| Command | What it does |
 |---|---|
-| `samples/screens` | **Hans's samples:** one file or folder for each screen |
-| `samples/assets` | Logos, icons, images and fonts that the samples use |
-| `public` | Files the app serves as they are, such as the favicon |
-| `src/api` | Requests to the backend, and the shared types |
-| `src/pages` | One file for each screen |
-| `src/components` | Parts used on several screens, such as buttons and tables |
-| `src/styles` | Colours, fonts and shared styles |
+| `npm run dev` | Runs the app while you work on it |
+| `npm run build`, then `npm start` | Runs the finished app. It is faster, so use it for the demo |
+| `npm run check` | Checks types and style |
+| `npm test` | Tests the logic, such as the progress bar and number formats |
+| `npm run types` | Makes `src/api/schema.d.ts` again from the running backend. Do this after a response format changes |
 
-## Upload the samples
+## Screens
 
-1. On GitHub, open `frontend/samples/screens`.
-2. Click **Add file**, then **Upload files**, and drag the files in.
-3. Click **Commit changes**.
+| Address | Screen | Files in `src/screens` |
+|---|---|---|
+| `/login`, `/reset-password` | Sign in, create an account, forgot password, new password | `Login`, `ResetPassword` |
+| `/` | My cases | `Cases` |
+| `/cases/new` | New case | `NewCase` |
+| `/cases/[id]/plan` | Making the plan, approve the plan, not a Hong Kong company | `Plan`, `MakingPlan`, `NotHongKong` |
+| `/cases/[id]/research` | Watch the research, stopped, something went wrong | `Research`, `Ended` |
+| `/cases/[id]/report` | Report and chat | `report/`, `chat/` |
+| `/cases/[id]/report/edit` | View and edit the report | `editor/` |
+| `/cases/[id]/source/[pageId]` | One source page and how a figure was worked out | `Source` |
 
-Start each name with its screen number, so the files stay in order:
+## Folders
 
-| Name | Screen |
+| Folder | What is in it |
 |---|---|
-| `0-login` | Sign in, with a password or Google |
-| `0-create-account` | Create an account |
-| `0-forgot-password` | Forgot password, and choose a new one |
-| `1-my-cases` | My cases |
-| `2-new-case` | New case |
-| `3-approve-plan` | Approve the plan |
-| `4-progress` | Watch the research |
-| `5-report` | Final report and verdict |
-| `6-source` | Open a source |
+| `src/app` | One small file for each address |
+| `src/screens` | The screens |
+| `src/components` | Parts used on several screens, such as the top bar and icons |
+| `src/api` | All requests to the backend, and its formats. Screens never call `fetch` themselves |
+| `src/lib` | Logic without any screen, with tests |
+| `src/styles` | `globals.css` is shared. Each other file belongs to one screen |
+| `public/ducks` | The duck animations |
 
-"When a person must decide" and "Review and finish" aren't used any more. The backend has no requests for them.
+## Good to know
+
+- **The login is a cookie that scripts can't read,** so the app never holds a password or a token.
+- **The progress bar is an estimate.** Each step fills slowly and jumps to 100% when the backend says it is done.
+- **The microphone uses the browser's own speech service.** In Chrome, Google handles the sound. To use another service, such as Wispr Flow, add it in `src/lib/speech.ts`.
+- **An edited report is a separate copy.** The agents' report never changes, and the copy says that its changes weren't checked.
+- **Chat answers** follow [CHATBOT_RESPONSE_GUIDE.md](../CHATBOT_RESPONSE_GUIDE.md).
+- **Google sign-in** works once `GOOGLE_CLIENT_ID` is in `backend/.env`.
 
 **Never upload** keys, `.env` files or client documents.
-
-## Build it
-
-- **What each screen calls:** [technical specification, section 4](../TECH_SPEC.md#4-requests-between-frontend-and-backend)
-- **Order of work:** [build plan](../BUILD_PLAN.md)
-- **Run the backend:** [backend README](../backend/README.md)
-
-The `.gitkeep` files only keep empty folders on GitHub. Delete one once its folder has a real file.

@@ -1,0 +1,20 @@
+/* cases: from the approved canvas design. Every rule applies only inside .pg-cases */
+.pg-cases {
+  .app .btn.stop{color:var(--bad);border-color:var(--bad)}
+  .case{padding-left:16px;border-left:1px solid var(--edge);font-size:18px}
+  .app .bul{padding-left:18px;list-style:disc}.bul li{padding:3px 0;list-style:disc}
+  .card h2{overflow-wrap:anywhere}
+  .del{position:absolute;top:8px;right:8px;z-index:1;display:grid;place-items:center;width:44px;height:44px;padding:0;color:var(--soft);background:none;border:0;border-radius:6px;cursor:pointer}
+  .del:hover{color:var(--bad);background:var(--bad-soft)}
+  @media(hover:hover){.del{opacity:0}.card:is(:hover,:focus-within) .del{opacity:1} }
+  .empty{display:grid;gap:14px;justify-items:center;margin-top:28px;padding:44px 24px 48px;text-align:center;background:var(--ground);border:1px solid var(--line);border-radius:14px}
+  .empty p{max-width:46ch;font-size:16px}
+  .seek{width:92px;height:66px;background:url(/ducks/detective.png) 0 0/3128px 66px no-repeat;image-rendering:pixelated;animation:seek 5530ms steps(1) infinite}
+  @media(prefers-reduced-motion:reduce){.seek{animation:none} }
+  .app .nomatch{margin-top:28px}
+  .ask{width:min(440px,calc(100vw - 32px));padding:26px 28px;color:var(--ink);background:var(--ground);border:1px solid var(--edge);border-radius:14px;box-shadow:0 18px 50px rgb(22 20 15/28%)}
+  .ask::backdrop{background:rgb(22 20 15/45%)}
+  .ask[open]{display:flex;flex-direction:column;gap:12px}.ask p{overflow-wrap:anywhere}.ask .row{justify-content:flex-end;margin-top:8px}
+  @media(max-width:480px){.home .row>.field{flex:1 1 140px;width:auto!important} }
+}
+@keyframes seek{0.00%{background-position-x:0px}5.79%{background-position-x:-92px}8.50%{background-position-x:-184px}11.21%{background-position-x:-276px}13.92%{background-position-x:0px}18.63%{background-position-x:-368px}19.89%{background-position-x:-460px}21.16%{background-position-x:-552px}22.42%{background-position-x:-644px}23.69%{background-position-x:-736px}24.95%{background-position-x:-828px}26.22%{background-position-x:-920px}27.49%{background-position-x:-1012px}33.27%{background-position-x:-1104px}35.99%{background-position-x:-1196px}38.70%{background-position-x:-1288px}41.41%{background-position-x:-1012px}46.11%{background-position-x:-1380px}47.38%{background-position-x:-1472px}48.64%{background-position-x:-1564px}49.91%{background-position-x:-1656px}51.18%{background-position-x:-1748px}52.44%{background-position-x:-1840px}68.72%{background-position-x:-1932px}69.98%{background-position-x:-2024px}71.25%{background-position-x:-2116px}72.51%{background-position-x:-2208px}73.78%{background-position-x:-2300px}75.05%{background-position-x:-2392px}80.83%{background-position-x:-2484px}83.54%{background-position-x:-2392px}86.26%{background-position-x:-2576px}88.97%{background-position-x:-2392px}93.67%{background-position-x:-2668px}94.94%{background-position-x:-2760px}96.20%{background-position-x:-2852px}97.47%{background-position-x:-2944px}98.73%{background-position-x:-3036px} }

@@ -69,7 +69,7 @@
 |**Purpose**|A new, separate product with its own roadmap. It reuses nothing from earlier work. It stays inside the Finance & Business Track, scenario (1), “Information Research and Rapid Decision-Making”.|
 |**Goals in version 1**|Three: lender, listed-equity investor, start-up investor.|
 |**Companies**|Hong Kong companies only: listed on HKEX, or incorporated or registered in Hong Kong. Listed companies come first, then private SMEs for the lender goal and one private start-up case.|
-|**Product form**|A new web app with its own server and login. The server is built, the web app isn't started.|
+|**Product form**|A new web app with its own server and login. The server and the web app are built.|
 |**First version**|All three goals, used by our team only, with public documents. Ready before the demo video, for the 3 January 2027 deadline.|
 |**Login**|Sign in with Google or with an email address and a password, and owner-only access, are built. Use public documents only until the model provider's data terms are in writing (section 11).|
 |**Company filings**|User uploads and companies’ own investor-relations sites, where their terms allow it. No scraping of HKEX sites.|
@@ -656,7 +656,7 @@ Every demo uses a real company, real documents and, for the lender, a real bank 
 
 ### Delivery plan for 3 January 2027
 
-**Status on 30 December 2026:** the backend for all three goals is built, with login, encryption and export. Still to do: the web app, the video and the proposal.
+**Status on 31 December 2026:** the backend and the web app for all three goals are built, with login, encryption, chat, an editable report and export. Still to do: the video and the proposal.
 
 |Date|Build|Done when|
 |---|---|---|

@@ -2,15 +2,15 @@
 
 **Deadline: 3 January 2027 · Two people · Follows [PRD](PRD_Goal_Based_Due_Diligence_Agent.md) version 1.13. The backend follows finance rule version 6**
 
-> **Where we are, 30 December 2026.** The backend is built for all three goals. **The web app isn't started, and it is the next big task.** A tick means the backend part is built and its automatic tests pass. Tasks with a screen stay open.
+> **Where we are, 31 December 2026.** The backend and the web app are built for all three goals, on the branch `feat/frontend`. Real runs for GDS (loan and shares) and Prenetics (start-up) finished from start to end. A tick means that the part is built and its automatic tests pass.
 
-### Start here: the web app
+### Start here: run the app
 
-1. **Run the server** with the [backend README](backend/README.md). You need your own `backend/.env`, with the same `GOOGLE_CLIENT_ID` as the team. Ask for the keys privately, never through GitHub.
-2. **Open** <http://localhost:8000/docs>. It lists every request, and you can try them there.
-3. **Read** sections 3 and 4 of the [technical specification](TECH_SPEC.md): the run stages, and what each screen calls.
-4. **Change the design first.** The backend has one step for the user: approving the company and the plan. Remove the screens "When a person must decide" and "Review and finish". The table [Changes the web app design needs](TECH_SPEC.md#changes-the-web-app-design-needs) goes through all eight screens.
-5. **Build in this order:** login, new case (1.8), plan approval, progress (2.8), then the final report with citations and export (2.9, 3.9).
+1. **Get your own `backend/.env`** with the [backend README](backend/README.md). Ask for the keys privately, never through GitHub.
+2. **Run** `./run_app.sh` in the main folder, and open <http://localhost:5173>.
+3. **To change a screen,** read the [frontend README](frontend/README.md).
+
+**Still open:** Google sign-in needs `GOOGLE_CLIENT_ID`, and "Forgot password?" needs the `SMTP` lines. Both go in `backend/.env`. The rules still follow version 6. The [list for version 9](RULES_V9_CODE_CHANGES.md) isn't built.
 
 **The user's path:** sign in with Google or a password → `POST /cases` → upload files → `POST /runs` → approve at `awaiting_approval` → watch `/progress` → at `finished`, read `/report` → `/export`.
 
@@ -82,7 +82,7 @@ If the number hasn't arrived by 3 January, ask the organiser how to submit witho
 |**1.5**|Document reader for PDF, Word, Excel and PowerPoint, with page numbers and scanned pages|Data|L|1.2|A GDS filing is stored page by page. English and Chinese search work, and the index is never saved to disk||[x]|
 |**1.6**|One shared way to call the models, with a retry and a log|Agents|S|0.3, 1.2|All four models work through it and each call is logged||[x]|
 |**1.7**|Tools: `search_documents`, `read_page`, `save_fact`, `report_gap`|Data|M|1.5|`save_fact` refuses a quote that isn't on the page, and a document newer than the cut-off date||[x]|
-|**1.8**|Web app screens with sample data: login, my cases, new case, plan, progress, report and source page|App|L|0.4|You can click through all of them||[ ]|
+|**1.8**|Web app screens with sample data: login, my cases, new case, plan, progress, report and source page|App|L|0.4|You can click through all of them||[x]|
 
 **Checkpoint 1:** a GDS filing is in the database, and the calculator gives the A13.1 results.
 
@@ -99,8 +99,8 @@ Build a simple straight line first: one researcher, no supervisor.
 |**2.5**|Report writer|Agents|M|2.4|Every factual sentence has a fact ID||[x]|
 |**2.6**|Citation checker|Agents|S|2.5|A sentence made wrong on purpose is caught||[x]|
 |**2.7**|Join steps 2.1 to 2.6 into one run that reports its progress|Agents|M|2.3, 2.6|One command goes from documents to a finished report||[x]|
-|**2.8**|Connect the new case, upload and progress screens to the server. **Requests and live progress are ready. Still to do: the screens**|App|M|1.8, 2.7|A run can be started and watched in the browser||[ ]|
-|**2.9**|Connect the report screen. Clicking a citation opens the exact page. **The report request and the page request are ready. Still to do: the screen**|App|M|1.8, 2.7|Verdict, ratios, conflicts, gaps and sources all show||[ ]|
+|**2.8**|Connect the new case, upload and progress screens to the server. **Built**|App|M|1.8, 2.7|A run can be started and watched in the browser||[x]|
+|**2.9**|Connect the report screen. Clicking a citation opens the exact page. **Built**|App|M|1.8, 2.7|Verdict, ratios, conflicts, gaps and sources all show||[x]|
 
 **Checkpoint 2:** a complete GDS lender report, made in the browser from start to finish. **Don't start Step 3 until this works.** It is already enough for a basic video.
 
@@ -116,7 +116,7 @@ Build a simple straight line first: one researcher, no supervisor.
 |**3.6**|Equity goal: checklist and goal specialist. **Backend built. Still to do: compare a live GDS equity run with the lender report**|Agents|M|3.2, 3.5|GDS gives a different report from the lender goal, using the same facts||[ ]|
 |**3.7**|Start-up ratios S1 to S8 and M1 to M4, and claim labels|Rules|S|1.4|Missing inputs give "not found", never a guess||[x]|
 |**3.8**|Start-up goal: checklist, goal specialist and `save_claim`. **Backend built. Still to do: check a live Prenetics run against B5**|Agents|M|3.2, 3.7|Prenetics claims are sorted as in PRD B5, using 2021 documents only. The report mentions nothing from after December 2021||[ ]|
-|**3.9**|Export to PDF and Word from the final report. **Server side built. Still to do: the buttons**|App|S|2.9|Both files open, and every page says that no person reviewed the report||[ ]|
+|**3.9**|Export to PDF and Word from the final report. **Built. The app has a PDF button only. Word still works through `/export`**|App|S|2.9|Both files open, and every page says that no person reviewed the report||[x]|
 |**3.10**|Test the hard cases: Evergrande, the GDS rounding difference, and a file with hidden instructions. **Rounding and hidden instructions are covered by tests. Still to do: Evergrande**|All|M|3.2|Evergrande is flagged, rounding is not, and the hidden instructions are ignored||[ ]|
 
 **Checkpoint 3:** one full run for each goal. **No new features after this.**

@@ -78,7 +78,7 @@ class Models:
         """One request, without a retry."""
         rule = config()["model_call"]
         body = {"model": model, "messages": messages, "max_tokens": rule["max_tokens"], "temperature": float(rule["temperature"]), **options}
-        known = {name: body.pop(name) for name in list(body) if name in ("model", "messages", "max_tokens", "temperature", "tools", "tool_choice", "response_format")}
+        known = {name: body.pop(name) for name in list(body) if name in ("model", "messages", "max_tokens", "temperature", "tools", "tool_choice", "response_format", "timeout")}
         with self._slots:
             reply = self._open().chat.completions.create(**known, extra_body=body or None)
         if not reply.choices:

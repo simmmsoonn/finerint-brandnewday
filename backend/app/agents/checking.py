@@ -194,7 +194,7 @@ def loose_ends(ctx: "Context") -> dict[str, list[Fact]]:
 
 
 def run_cross_check(ctx: "Context") -> None:
-    ctx.say("cross_checker", "Comparing facts from different sources")
+    ctx.say("cross_checker", "Comparing facts from different sources", "started")
     confirm_events(ctx)
     confirm_passages(ctx)
     sources = page_sources(ctx)
@@ -236,7 +236,7 @@ def run_cross_check(ctx: "Context") -> None:
         ctx.say("cross_checker", f"{error}. Code sets the remaining statuses")
     settle(ctx, differences)
     counts = ctx.store.counts(ctx.case_id)
-    ctx.say("cross_checker", f"{counts['questions_answered']} of {counts['questions_total']} questions answered, {counts['conflicts']} conflicts logged")
+    ctx.say("cross_checker", f"{counts['questions_answered']} of {counts['questions_total']} questions answered, {counts['conflicts']} conflicts logged", "finished")
 
 
 def _not_logged(ctx: "Context", differences: list[dict[str, Any]]) -> list[dict[str, Any]]:

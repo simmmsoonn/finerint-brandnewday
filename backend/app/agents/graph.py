@@ -7,6 +7,7 @@ from typing import TypedDict
 
 from langgraph.graph import END, START, StateGraph
 
+from ..rules.equity import describe_valuation
 from ..rules.verdict import VerdictInputs
 from ..settings import config
 from .checking import run_cross_check, worth_another_round
@@ -33,7 +34,7 @@ def _saved(ctx: Context) -> dict:
 
 def _save(ctx: Context, **changes: object) -> None:
     """The checkpoint. It is encrypted with the rest of the owner's data, never written by LangGraph itself."""
-    ctx.store.save_run(ctx.run_id, state={**_saved(ctx), "round": ctx.round, **changes})
+    ctx.store.save_run(ctx.run_id, state={**_saved(ctx), "round": ctx.round, "log": ctx.progress.since(ctx.key, 0), **changes})
 
 
 def _inputs(ctx: Context) -> VerdictInputs:
@@ -65,7 +66,7 @@ def build_graph(ctx: Context):
 
     def calculating(state: RunState) -> dict:
         results = run_calculation(ctx)
-        return move("deciding", verdict_inputs=results.inputs.model_dump(mode="json"))
+        return move("deciding", verdict_inputs=results.inputs.model_dump(mode="json"), valuation=describe_valuation(results.valuation) if results.valuation else None)
 
     def deciding(state: RunState) -> dict:
         stage = run_decision(ctx, _inputs(ctx))
@@ -115,11 +116,13 @@ def run_case(ctx: Context) -> None:
             ctx.run_id = ctx.store.start_run(ctx.case_id, dict(config()["models"]), {"rule_version": config()["rule_version"], "limits": limits, "as_of_date": str(case.as_of_date)}, {})
         else:
             ctx.run_id, ctx.round = run["id"], run["state"].get("round", 1)
+            ctx.progress.restore(ctx.key, run["state"].get("log") or [])
         build_graph(ctx).invoke({"stage": case.stage, "rewrites": 0}, {"recursion_limit": 60})
         stage = ctx.case.stage
         if stage in ("out_of_scope", "finished"):
             ctx.store.save_run(ctx.run_id, ended=True)
         ctx.say("system", {"awaiting_approval": "The plan is ready for you to approve", "finished": "The report is ready", "out_of_scope": OUT_OF_SCOPE}.get(stage, stage))
+        _save(ctx)
     except Stopped:
         _end(ctx, "stopped", "You stopped this run. Everything found so far is kept.")
     except (WritingFailed, ModelFailed) as error:
@@ -138,5 +141,7 @@ def _end(ctx: Context, stage: str, reason: str) -> None:
             ctx.store.save_run(ctx.run_id, error=reason, ended=True)
         ctx.store.set_stage(ctx.case_id, stage, reason)
         ctx.say("system", reason)
+        if ctx.run_id:
+            _save(ctx)
     except Exception as error:  # noqa: BLE001
         log.error("couldn't save the end of a run: %s", type(error).__name__)

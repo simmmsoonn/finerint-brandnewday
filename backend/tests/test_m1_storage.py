@@ -54,6 +54,8 @@ def filled(store):
                                                    actions=[Action(what="Request the facility letters", why="Lines are unproven", owner="Relationship manager", when="Before approval", finding_id=finding.id)]))
     run = store.start_run(case.id, {"research": "Qwen3.8-Flash"}, {"rounds": 3}, {"note": "checkpoint words"})
     store.log_call(case.id, run, agent="financial", tool="web_search", input={"query": "GDS lenders"}, result={"hits": 3}, error=None, milliseconds=5)
+    store.add_message(case.id, {"role": "user", "text": "How much are the Consolidated borrowings of GDS Holdings?"})
+    store.save_report_edit(case.id, report.id, {"sections": [{"text": "Leverage is modest, the treasurer says"}]})
     return {"case": case, "document": document, "page": page, "fact": fact, "claim": claim, "conflict": conflict, "report": report}
 
 

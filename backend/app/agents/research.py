@@ -34,7 +34,7 @@ def run_research(ctx: "Context") -> bool:
     if ctx.round > limits["research_rounds"] or ctx.out_of_time() or not (waiting or missing or any(loose.values())):
         close_open_questions(ctx)
         return False
-    ctx.say("supervisor", f"Research round {ctx.round} of {limits['research_rounds']}")
+    ctx.say("supervisor", f"Research round {ctx.round} of {limits['research_rounds']}", "started")
     done = lambda: bool(ctx.finished_reason) or len(ctx.assignments) >= limits["researchers_at_once"]  # noqa: E731
     try:
         if waiting:
@@ -43,7 +43,7 @@ def run_research(ctx: "Context") -> bool:
     except ModelFailed as error:
         ctx.say("supervisor", f"{error}. Questions go to their usual researchers")
     if ctx.finished_reason and ctx.round > 1 and not missing and not any(loose.values()):
-        ctx.say("supervisor", ctx.finished_reason)
+        ctx.say("supervisor", ctx.finished_reason, "finished")
         close_open_questions(ctx)
         return False
     if not ctx.finished_reason:
@@ -53,8 +53,10 @@ def run_research(ctx: "Context") -> bool:
     if any(loose.values()):
         _tie_up(ctx, loose)
     if not ctx.assignments:
+        ctx.say("supervisor", "Nothing is left to look up", "finished")
         close_open_questions(ctx)
         return False
+    ctx.say("supervisor", f"Questions given to {len(ctx.assignments)} researcher{'s' if len(ctx.assignments) > 1 else ''}", "finished")
     with ThreadPoolExecutor(limits["researchers_at_once"], thread_name_prefix="researcher") as pool:
         jobs = [pool.submit(_research, ctx.child(), assignment) for assignment in ctx.assignments]
         for job in jobs:
@@ -292,10 +294,23 @@ def _figures_for(ctx: "Context", question_ids: list[str]) -> dict[str, str]:
 
 
 def _research(ctx: "Context", assignment: Assignment) -> None:
+    """One researcher's work. It always says once that it started and once that it finished, however it ends."""
     role, name = assignment.researcher, NAMES[assignment.researcher]
     questions = {question.id: question for question in ctx.store.questions(ctx.case_id)}
     mine = [questions[question_id] for question_id in assignment.question_ids if question_id in questions]
-    ctx.say(role, f"{name} started on {', '.join(question.id for question in mine)}")
+    ctx.say(role, f"{name} started on {', '.join(question.id for question in mine)}", "started")
+    ending = f"{name} finished"
+    try:
+        _look_for_answers(ctx, assignment, mine)
+    except Stopped:
+        ending = f"{name} was stopped"
+        raise
+    finally:
+        ctx.say(role, ending, "finished")
+
+
+def _look_for_answers(ctx: "Context", assignment: Assignment, mine: list[Question]) -> None:
+    role, name = assignment.researcher, NAMES[assignment.researcher]
     facts = ctx.store.facts(ctx.case_id)
     events = {code: rule["text"] for code, rule in event_rules().items() if ctx.case.goal in rule.get("goals", [ctx.case.goal])} if role in ("legal", "business") else {}
     user = as_json({**case_facts(ctx), "round": ctx.round, "your_questions": [{"id": question.id, "text": question.text} for question in mine], "focus": assignment.focus or None, "figure_names": _figures_for(ctx, assignment.question_ids),
@@ -335,7 +350,6 @@ def _research(ctx: "Context", assignment: Assignment) -> None:
     for question in mine:
         if question.id not in answered():
             ctx.store.add_gap(ctx.case_id, question_id=question.id, item=question.text[:200], reason="limit_reached", tried=[f"{name}, round {ctx.round}"], request="Provide a document that answers this question")
-    ctx.say(role, f"{name} finished")
 
 
 def close_open_questions(ctx: "Context") -> None:

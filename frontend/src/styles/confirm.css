@@ -1,0 +1,6 @@
+/* The question before something that can't be undone. Used on more than one screen. */
+.app dialog.confirm{width:min(420px,calc(100vw - 32px));padding:24px;text-align:left;color:var(--ink);background:var(--ground);border:1px solid var(--line);border-radius:12px;box-shadow:0 20px 60px rgb(22 20 15/30%)}
+.app dialog.confirm::backdrop{background:rgb(22 20 15/40%)}
+.app dialog.confirm h2{font-size:23px}
+.app dialog.confirm p{margin:8px 0 20px;font-size:15px}
+.app dialog.confirm .row{justify-content:flex-end}

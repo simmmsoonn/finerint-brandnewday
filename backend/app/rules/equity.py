@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import date
 from decimal import Decimal
 from statistics import median
+from typing import Any
 
 from ..schemas import Intake, Ratio
 from ..settings import config
@@ -203,6 +205,7 @@ class Method:
     value: Decimal  # Per share, in the share price's currency
     facts: tuple[str, ...] = ()
     notes: tuple[str, ...] = ()
+    cases: dict[str, Decimal] = field(default_factory=dict)  # bear, base and bull value per share, if the method has them
 
 
 @dataclass
@@ -219,6 +222,20 @@ class Valuation:
     caps_confidence: list[str] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
     ratios: list[Ratio] = field(default_factory=list)
+    price_currency: str | None = None
+    price_date: date | None = None
+    price_given: bool = False  # The user gave the price, so it has no stored source
+    dcf: dict[str, Decimal] = field(default_factory=dict)  # Discount rate, growth and the values at other rates, for the report
+
+
+def describe_valuation(valuation: Valuation) -> dict[str, Any]:
+    """The saved form for the report: decimals as text, nothing worked out again later."""
+    text = lambda value: None if value is None else format(value, "f")  # noqa: E731
+    price = valuation.price
+    return {"currency": valuation.price_currency or None, "price": text(price.value) if price else None, "price_date": str(valuation.price_date) if valuation.price_date else None, "price_fact_ids": list(price.facts) if price else [], "price_given_by_user": valuation.price_given,
+            "leading_method": valuation.source, "expected_return": text(valuation.expected_return), "required_return": text(valuation.required_return), "required_is_estimate": valuation.required_is_estimate, "bear_return": text(valuation.bear_return),
+            "methods": [{"name": method.name, "value": text(method.value), "cases": {name: text(value) for name, value in method.cases.items()}, "fact_ids": list(method.facts), "notes": list(method.notes)} for method in valuation.methods],
+            "methods_agree": valuation.agree, "dcf": {name: text(value) for name, value in valuation.dcf.items()}, "missing": list(valuation.missing), "limits_confidence": list(valuation.caps_confidence), "notes": list(valuation.notes)}
 
 
 def yearly_return(value: Decimal, price: Decimal, required: Decimal) -> Decimal:
@@ -337,10 +354,14 @@ def dcf_method(history: History, intake: Intake, base: Base, price: Fig, equity_
 
     for name, amount in cases.items():
         line("DCF", "DCF value per share", amount, "currency", "Default DCF recipe", variant=f"{name} case")
-    if discount - recipe["rate_grid_points"] > recipe["long_run_growth"]:
+    step_rate = recipe["rate_grid_points"]
+    out.dcf = {"discount_rate": discount, "last_growth": sold.value, "higher_rate": discount + step_rate, "value_at_higher_rate": value(sold.value, discount + step_rate), "value_without_growth": value(ZERO)}
+    if discount - step_rate > recipe["long_run_growth"]:
+        out.dcf |= {"lower_rate": discount - step_rate, "value_at_lower_rate": value(sold.value, discount - step_rate)}
         line("DCF", "DCF value per share", value(sold.value, discount - recipe["rate_grid_points"]), "currency", "Default DCF recipe", variant="discount rate 1 point lower")
     line("DCF", "DCF value per share", value(sold.value, discount + recipe["rate_grid_points"]), "currency", "Default DCF recipe", variant="discount rate 1 point higher")
     if (implied := reverse_dcf(value, price.value)) is not None:
+        out.dcf["growth_the_price_needs"] = implied
         line("REVERSE_DCF", "First-year growth that today's price needs", implied, "percent", "Growth at which the DCF value equals the price", notes=(f"Last year's actual growth was {(sold.value * 100).quantize(Decimal('0.1'))}%",))
     if abs(sold.value) > recipe["big_sales_change"]:
         flat = yearly_return(value(ZERO), price.value, required)
@@ -348,8 +369,9 @@ def dcf_method(history: History, intake: Intake, base: Base, price: Fig, equity_
         if band(flat, required) != band(expected, required):
             out.caps_confidence.append("Sales changed by more than 10%, and a DCF with 0% first-year growth gives a different decision")
     if associates := figures.get("associates"):
-        line("DCF", "DCF value per share", weighted + associates.value / shares.value / rate.value, "currency", "Default DCF recipe", variant="with stakes in other companies")
-    return Method("Discounted cash flow", weighted, facts, tuple(notes)), expected, bear
+        out.dcf["value_with_other_stakes"] = weighted + associates.value / shares.value / rate.value
+        line("DCF", "DCF value per share", out.dcf["value_with_other_stakes"], "currency", "Default DCF recipe", variant="with stakes in other companies")
+    return Method("Discounted cash flow", weighted, facts, tuple(notes), cases), expected, bear
 
 
 def reverse_dcf(value, price: Decimal) -> Decimal | None:
@@ -436,7 +458,7 @@ def peer_book_method(history: History, intake: Intake) -> Method | None:
 
 def value_shares(history: History, intake: Intake, *, financial: bool = False) -> Valuation:
     figures, rule = history.current, config()["equity"]
-    out = Valuation(price=share_price(figures, intake), agree=True)
+    out = Valuation(price=share_price(figures, intake), agree=True, price_currency=price_currency(history, intake), price_date=None if intake.share_price else history.dates.get("share_price"), price_given=bool(intake.share_price))
     if out.price is None or out.price.value <= 0:
         out.missing.append("Share price at the cut-off date")
         out.price = None
@@ -462,7 +484,7 @@ def value_shares(history: History, intake: Intake, *, financial: bool = False) -
             notes.append("No expected dividends were given, so none are included")
         if intake.holding_years is None:
             notes.append("No holding period was given, so one year is assumed")
-        candidates.append((Method("User target prices", weighted, price.facts, tuple(notes)), expected, bear))
+        candidates.append((Method("User target prices", weighted, price.facts, tuple(notes), {name: D(cases[name].price) for name in ("bear", "base", "bull")}), expected, bear))
     if financial:
         for method in (fair_price_to_book(history, intake, equity_cost, out), peer_book_method(history, intake)):
             if method:

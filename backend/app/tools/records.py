@@ -16,6 +16,7 @@ from ..rules.figures import NET_INVESTING, company_words, fact_amount
 from ..schemas import Action, BorrowerType, Company, CompanyType, Decision, Fact, Judgement, Question, Scale, Section, SectionKey, Sentence
 from ..settings import checklist, config, event_rules, figure_names
 from .base import Arguments, ToolProblem, tool
+from .companies import fill_in, same_record
 from .services import has_id_number
 
 if TYPE_CHECKING:
@@ -402,8 +403,14 @@ class SavePlan(Arguments):
 
 def adopt_match(ctx: "Context", match: Company) -> None:
     """Uses a public record for the user's company, but only if the name is the same. "Prenetics Global" isn't "Prenetics":
-    a parent or sister company never replaces the one the user typed. They choose it themselves if they meant it."""
+    a parent or sister company never replaces the one the user typed. They choose it themselves if they meant it.
+
+    A company that the user already confirmed stays as it is. A record of the same company only fills in what is missing."""
     case = ctx.case
+    if case.company.confirmed_by_user:
+        if same_record(case.company, match) and not (match.stock_code and case.company.stock_code and match.stock_code != case.company.stock_code):
+            ctx.store.update_case(ctx.case_id, company=fill_in(case.company, match).model_copy(update={"confirmed_by_user": True}))
+        return
     if company_words(match.legal_name) == company_words(case.company.legal_name):
         ctx.store.update_case(ctx.case_id, company=match.model_copy(update={"stock_code": match.stock_code or case.company.stock_code, "confirmed_by_user": False}))
         return

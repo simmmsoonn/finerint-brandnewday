@@ -114,6 +114,19 @@ def list_documents(case_id: str, owner: CurrentOwner) -> list[Document]:
     return owner.store.documents(case_id)
 
 
+@router.delete("/documents/{document_id}", status_code=204)
+def delete_document(case_id: str, document_id: str, owner: CurrentOwner, request: Request) -> None:
+    """Takes an uploaded file out of the case before research starts. A search index is built again for every run, so none keeps its pages."""
+    case, document = owner.store.get_case(case_id), owner.store.document(case_id, document_id)
+    if request.app.state.jobs.is_running(owner, case_id):
+        raise ApiError(409, "Wait until the plan is ready, or stop the run first", "already_running")
+    if case.stage not in ("intake", "awaiting_approval"):
+        raise ApiError(409, "Files can only be removed before the research starts", "wrong_stage")
+    if document.kind != "upload":
+        raise ApiError(409, "Only your own files can be removed", "not_an_upload")
+    owner.store.delete_document(case_id, document_id)
+
+
 class PageView(BaseModel):
     page: Page
     document: Document
@@ -121,6 +134,19 @@ class PageView(BaseModel):
     quote: str | None = None
     quote_start: int | None = None
     quote_end: int | None = None
+    page_count: int = 0
+    previous_page_id: str | None = None
+    next_page_id: str | None = None
+
+
+@router.get("/documents/{document_id}/first-page")
+def first_page(case_id: str, document_id: str, owner: CurrentOwner) -> PageView:
+    """For opening a source from the list, without a fact."""
+    owner.store.document(case_id, document_id)
+    ids = owner.store.page_ids(case_id, document_id)
+    if not ids:
+        raise ApiError(404, "This source has no readable pages", "no_pages")
+    return get_page(case_id, ids[0], owner)
 
 
 @router.get("/pages/{page_id}")
@@ -130,5 +156,7 @@ def get_page(case_id: str, page_id: str, owner: CurrentOwner, fact_id: Annotated
         quote = next((fact.quote for fact in owner.store.facts(case_id) if fact.id == fact_id and fact.page_id == page_id), None)
     place = find_quote(page.text, quote) if quote else None
     image = owner.store.page_image(case_id, page_id)
-    return PageView(page=page, document=owner.store.document(case_id, page.document_id), image="data:image/png;base64," + base64.b64encode(image).decode() if image else None, quote=quote,
+    ids = owner.store.page_ids(case_id, page.document_id)
+    place_in_file = ids.index(page_id)
+    return PageView(page=page, document=owner.store.document(case_id, page.document_id), page_count=len(ids), previous_page_id=ids[place_in_file - 1] if place_in_file else None, next_page_id=ids[place_in_file + 1] if place_in_file + 1 < len(ids) else None, image="data:image/png;base64," + base64.b64encode(image).decode() if image else None, quote=quote,
                     quote_start=place[0] if place else None, quote_end=place[1] if place else None)

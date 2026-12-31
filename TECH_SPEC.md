@@ -33,8 +33,8 @@ The PRD says **what** to build. The [finance reference](due_diligence_agent_fina
 | **Export** | `reportlab` (PDF), `python-docx` (Word) |
 | **Login** | Google, or an email address and a password. `google-auth` checks Google's signed token, `argon2-cffi` hashes passwords. `cryptography` locks the owner keys |
 | **Backend tests** | `pytest` |
-| **Frontend (not started)** | React, TypeScript, Vite, React Router |
-| **Shared types** | `openapi-typescript` can generate `frontend/src/api/types.ts` from <http://localhost:8000/openapi.json> |
+| **Frontend** | Next.js 16, React 19, TypeScript, TanStack Query. See the [frontend README](frontend/README.md) |
+| **Shared types** | `openapi-typescript` generates `frontend/src/api/schema.d.ts` from <http://localhost:8000/openapi.json> |
 
 The backend runs on `http://localhost:8000` and the frontend on `http://localhost:5173`.
 
@@ -249,7 +249,8 @@ All addresses start with `/api`. Every request except `GET /health`, `/auth/goog
 | Request | Purpose | Screen | File |
 |---|---|---|---|
 | `GET /cases` | List the owner's cases | CaseList | `cases.py` |
-| `POST /cases` | Create a case from goal, company name and intake answers | NewCase | `cases.py` |
+| `GET /companies/lookup?name=&stock_code=` | Find a company in public records before a case exists. Each match has `company`, `proof` and `in_scope` | NewCase | `companies.py` |
+| `POST /cases` | Create a case from goal, company name and intake answers. Send the match the user confirmed as `company` | NewCase | `cases.py` |
 | `GET /cases/{id}` | Case, stage and assumptions | All | `cases.py` |
 | `DELETE /cases/{id}` | Delete a case and everything in it | CaseList | `cases.py` |
 | `GET /cases/{id}/plan` | Company matches and draft questions | PlanApproval | `cases.py` |
@@ -257,12 +258,17 @@ All addresses start with `/api`. Every request except `GET /health`, `/auth/goog
 | `POST /cases/{id}/plan/approve` | Approve and start research | PlanApproval | `cases.py` |
 | `POST /cases/{id}/documents` | Upload a file with its type and date | NewCase, PlanApproval | `documents.py` |
 | `GET /cases/{id}/documents` | List documents and any that couldn't be read | NewCase, Report | `documents.py` |
-| `GET /cases/{id}/pages/{page_id}` | Page text, image and quote position | Report | `documents.py` |
+| `DELETE /cases/{id}/documents/{document_id}` | Remove an uploaded file before the research starts | PlanApproval | `documents.py` |
+| `GET /cases/{id}/documents/{document_id}/first-page` | Open a source from the list, without a fact | Report | `documents.py` |
+| `GET /cases/{id}/pages/{page_id}` | Page text, image, quote position, and the previous and next page | Source | `documents.py` |
 | `POST /cases/{id}/runs` | Start the intake step. After a run has ended, start a new one on the same documents and facts | NewCase | `runs.py` |
 | `GET /cases/{id}/progress` | Live progress as a stream | Progress | `runs.py` |
 | `POST /cases/{id}/stop` | Stop and keep partial results | Progress | `runs.py` |
 | `GET /cases/{id}/report` | Report, verdict, decisions, ratios, findings, conflicts, claims, gaps, coverage, facts, sources, `citations`, `source_labels` and models. Works before the report is finished | Report | `reports.py` |
 | `GET /cases/{id}/export?format=pdf` | Download as `pdf` or `docx`. Works at `finished` | Report | `reports.py` |
+| `GET`, `PUT`, `DELETE /cases/{id}/report/document` | The report as editable sheets. `PUT` saves the person's own copy, `DELETE` goes back to the agents' report, which never changes | Editor | `editor.py` |
+| `GET /cases/{id}/report/document/pdf` | The person's copy as a PDF if there is one, otherwise the agents' report | Report, Editor | `editor.py` |
+| `GET`, `POST`, `DELETE /cases/{id}/chat` | The chat about one case. Rules: [CHATBOT_RESPONSE_GUIDE.md](CHATBOT_RESPONSE_GUIDE.md) | Report | `chat.py` |
 | `GET /auth/google` | The Google client ID and a one-time code (`nonce`), for Google's button | Login | `auth.py` |
 | `POST /auth/google` | Sign in with what the button gives back. The first time, this makes the account | Login | `auth.py` |
 | `POST /auth/login` | Sign in with `email` and `password` | Login | `auth.py` |
@@ -272,28 +278,23 @@ All addresses start with `/api`. Every request except `GET /health`, `/auth/goog
 | `POST /auth/logout`, `GET /auth/me` | Log out, and the person's `name` and `email` | All | `auth.py` |
 | `GET /health` | Whether the server runs | None | `main.py` |
 
-**Progress stream:** server-sent events. Each event has `time`, `stage`, `agent`, `message` and `counts` (`questions_answered`, `questions_total`, `sources_read`, `conflicts`, `gaps`).
+**Progress stream:** server-sent events. Each event has `time`, `stage`, `agent`, `message`, `event` (`started`, `finished` or null), `round` and `counts` (`questions_answered`, `questions_total`, `sources_read`, `conflicts`, `gaps`).
 
 Each event has a number. After a lost connection, send the last one as `Last-Event-ID`, and the stream goes on from there.
 
 **What to show as the verdict:** `verdict.headline` from the report. It is the label, plus "covers the borrower only, not a specific loan" if nobody asked for a loan. Show `verdict.notice` and `verdict.review_status` beside it. `verdict.label` is the short form. If `verdict.settled_because` has text, show it too: it says that the decision runs disagreed, and what was used.
 
-### Changes the web app design needs
+### What each screen calls
 
-The [current design](https://claude.ai/artifact/3YJZi3de6hrXdDRKWGaiw3#page-dcb81aee8d83) has eight screens. The backend has no requests for two of them.
-
-| Screen in the design | Keep it? | Backend |
-|---|---|---|
-| **1. My cases** | Yes | `GET /cases`. Each case has `stage` and `draft_verdict_label` |
-| **2. New case** | Yes | `POST /cases`, then `POST /cases/{id}/documents` for files, then `POST /cases/{id}/runs`. The loan part is optional |
-| **3. Approve the plan** | Yes. **The only step where the user confirms something** | `GET` and `PUT /cases/{id}/plan`, then `POST /cases/{id}/plan/approve` |
-| **4. Watch the research** | Yes. At `finished`, go straight to screen 6 | `GET /cases/{id}/progress`, `POST /cases/{id}/stop` |
-| **5. When a person must decide** | **Remove** | Code settles it. Show `verdict.settled_because` on screen 6 |
-| **6. Report** | Yes. This is the last step. Replace the review button with the PDF and Word downloads | `GET /cases/{id}/report`, `GET /cases/{id}/export` |
-| **7. Open a source** | Yes | `GET /cases/{id}/pages/{page_id}?fact_id=...` gives the page and where the quote is |
-| **8. Review and finish** | **Remove** | No accept, edit, reject or finish request exists |
-
-**Also change:** take the steps for screens 5 and 8 out of the bar at the top. The **login** screen has two ways in: email and password, or Google. The section below says what each part calls. A lender plan without a loan request has 9 questions. Bank reports show K ratios, not L ratios, so build the ratio table from the `ratios` list and not from fixed names.
+| Screen | Requests |
+|---|---|
+| **My cases** | `GET /cases`, `DELETE /cases/{id}` |
+| **New case** | `GET /companies/lookup`, then `POST /cases`, `POST /cases/{id}/documents` for each file, and `POST /cases/{id}/runs`. The loan part is optional |
+| **Approve the plan** | `GET` and `PUT /cases/{id}/plan`, then `POST /cases/{id}/plan/approve`. **The only step where the user confirms something.** A lender plan without a loan request has 9 questions |
+| **Watch the research** | `GET /cases/{id}/progress`, `POST /cases/{id}/stop`. At `finished` it opens the report |
+| **Report** | `GET /cases/{id}/report`, the chat requests, and the PDF. If code settled a tie, `verdict.settled_because` says how. Banks have K ratios and not L ratios, so the ratio table is built from the `ratios` list and not from fixed names |
+| **Editor** | The four `/cases/{id}/report/document` requests |
+| **Source** | `GET /cases/{id}/pages/{page_id}?fact_id=...` gives the page and where the quote is |
 
 ### Show sources as short links
 

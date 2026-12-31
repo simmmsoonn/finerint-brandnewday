@@ -1,0 +1,20 @@
+/* Additions to the chat. The approved look itself is in report.css. */
+.pg-report {
+  .me p{white-space:pre-wrap;overflow-wrap:anywhere}
+  .agent{overflow-wrap:anywhere}
+  .app .agent:not(.finding)>*+*{margin-top:10px}
+  .app .agent>h3{margin-top:18px}.app .agent>h3:first-child{margin-top:0}
+  .app .agent .nums{padding-left:36px;list-style:decimal}.app .agent .nums li{padding:3px 0;list-style:decimal}
+  .agent .t :is(th,td):not(:first-child){padding-left:12px}
+  .app .cbox textarea{max-height:240px;field-sizing:content}
+  .app .round:disabled{opacity:.55;cursor:not-allowed}
+  .failed{display:flex;flex-wrap:wrap;gap:4px 14px;justify-content:space-between}
+  .app .quiet{font-size:inherit;color:var(--soft)}.app .quiet:disabled{opacity:.55;cursor:default}
+  .msgs:focus-visible{outline-offset:-3px}
+  /* .app .chat also wins when report.css is loaded after this file */
+  .app .chat .land{grid-template-columns:minmax(0,1fr)}
+  @media(max-width:600px){
+    .app .chat .land h1{padding:0 0 60px;font-size:30px}
+    .app .chat{height:auto;min-height:460px}.app .chat :is(.msgs,.ask){padding-inline:0}.app .chat .msgs{max-height:70vh}
+  }
+}
