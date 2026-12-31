@@ -12,6 +12,7 @@ from typing import Any
 from ..data.net import WebReader
 from ..data.search_index import CaseIndex
 from ..data.store import OwnerStore
+from ..observe.trace import QUIET
 from ..schemas import Case
 from ..settings import config
 from ..tools.services import Edgar, Gleif, SearchHit, Tavily
@@ -95,6 +96,7 @@ class Context:
         self.progress = progress or Progress()
         self.key = (owner_id, case_id)
         self.run_id: str | None = None
+        self.trace: Any = QUIET  # The internal evaluation log. run_case opens it. Users never see it
         self.round = 1
         self.assignments: list[Assignment] = []
         self.finished_reason: str | None = None
@@ -138,6 +140,7 @@ class Context:
 
     def say(self, agent: str, message: str, event: str | None = None) -> None:
         """event: "started" or "finished" when an agent begins or ends its work, so a screen doesn't have to read the words."""
+        self.trace.note(agent, message, event)
         self.progress.add(self.key, {"time": datetime.now(UTC).isoformat(timespec="seconds"), "stage": self.case.stage, "agent": agent, "message": message, "event": event, "round": self.round, "counts": self.store.counts(self.case_id)})
 
     def use_search(self, agent: str) -> int:

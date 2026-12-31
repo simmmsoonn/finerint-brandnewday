@@ -9,6 +9,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from ..agents.scope import hkex_code, in_scope
 from ..data.store import new_id, now
+from ..observe.jsonl import forget_case
+from ..observe.settings import observe_settings
 from ..rules.verdict import label
 from ..schemas import BorrowerType, Case, Company, CompanyType, Goal, Intake, Question
 from ..settings import checklist, config
@@ -86,6 +88,7 @@ def delete_case(case_id: str, owner: CurrentOwner, request: Request) -> None:
             time.sleep(0.05)
     owner.store.delete_case(case_id)
     request.app.state.jobs.progress.forget((owner.user_id, case_id))
+    forget_case(observe_settings().log_dir, case_id)  # The internal logs of a deleted case go too
 
 
 # ------------------------------------------------------------------ the research plan

@@ -12,6 +12,11 @@ backend/var/
 backend/uploads/
 uploads/
 
+# Internal evaluation logs. They hold what agents read and wrote
+backend/logs/
+logs/
+*.jsonl
+
 # Python
 __pycache__/
 *.py[cod]

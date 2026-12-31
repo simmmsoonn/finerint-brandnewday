@@ -15,6 +15,7 @@ from .data.accounts import AccountStore
 from .data.google import GoogleUser, Nonces, verify_google
 from .data.mail import ResetCodes, send_reset
 from .data.sessions import SessionStore
+from .observe import langfuse_sink
 from .settings import Secrets, config, secrets
 
 
@@ -23,9 +24,11 @@ def create_app(keys: Secrets | None = None, services: Services | None = None, ve
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
+        langfuse_sink.client()  # Says in the server's log once if Langfuse isn't used
         yield
         app.state.jobs.close()
         app.state.sessions.close_all()
+        langfuse_sink.shutdown()  # The last spans are sent before the server ends
 
     app = FastAPI(title="Goal-Based Due Diligence Agent", version="1.0.0", lifespan=lifespan)
     app.state.accounts = AccountStore(keys.data_dir, keys.master_key)

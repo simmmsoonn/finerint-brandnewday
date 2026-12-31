@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import threading
 import base64
 from datetime import date
 from typing import Annotated, Any
@@ -14,6 +15,8 @@ from ..agents.models import ModelFailed
 from ..data.quotes import find_quote
 from ..data.reader import Unreadable, Unsupported, read_file
 from ..data.sessions import Owner
+from ..data.store import new_id
+from ..observe.trace import QUIET, open_trace
 from ..rules.sources import TIERS, origin_of, tier_for
 from ..schemas import Document, Page
 from ..settings import config
@@ -89,7 +92,13 @@ def _import(jobs: Any, owner: Owner, case_id: str, content: bytes, name: str, de
     owner.store.check_date(case, details.published_on)
     ctx = Context(owner.store, case_id, services=jobs.services, progress=jobs.progress, owner_id=owner.user_id)
 
+    scanned = threading.Lock()
+
     def transcribe(image: bytes) -> str:
+        with scanned:  # A file of its own, only if a page really has to be read by a model
+            if ctx.trace is QUIET:
+                ctx.trace = open_trace(ctx, kind="upload", run_id=new_id("upload"))
+                ctx.trace.run_start(models={"vision": config()["models"]["vision"]})
         try:
             return jobs.services.models.transcribe(ctx, image)
         except ModelFailed:
@@ -103,6 +112,8 @@ def _import(jobs: Any, owner: Owner, case_id: str, content: bytes, name: str, de
         raise ApiError(415, str(error)) from error
     except Unreadable as error:
         problem = str(error)
+    finally:
+        ctx.trace.run_end("completed")
     tier = tier_for(details.document_type, case.borrower_type, signed_and_complete=details.signed_and_complete, from_bank=details.from_bank, agrees_with_statements=details.agrees_with_statements)
     return owner.store.add_document(case_id, title=details.title or name, kind="upload", document_type=details.document_type, tier=tier, content=content, pages=pages, published_on=details.published_on, publisher=details.publisher,
                                     file_name=name, problem=problem, origin=origin_of(details.document_type, details.publisher, None))

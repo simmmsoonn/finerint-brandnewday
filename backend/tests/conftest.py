@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 from app.data.encryption import new_key
 from app.data.store import OwnerStore, new_id, now
 from app.main import create_app
+from app.observe import langfuse_sink
 from app.schemas import Case, Company, Intake, Question
 from app.settings import Secrets, checklist
 
@@ -23,6 +24,16 @@ def pytest_collection_modifyitems(config, items):
     for item in items:
         if "live" in item.keywords:
             item.add_marker(pytest.mark.skip(reason="needs real services: run pytest -m live"))
+
+
+@pytest.fixture(autouse=True)
+def quiet_observation(tmp_path, monkeypatch):
+    """No test ever writes into the real log folder or sends anything to Langfuse, whatever backend/.env says."""
+    monkeypatch.setenv("EVAL_LOG_DIR", str(tmp_path / "eval-logs"))
+    monkeypatch.setenv("LANGFUSE_ENABLED", "false")
+    langfuse_sink.shutdown()
+    yield
+    langfuse_sink.shutdown()
 
 
 @pytest.fixture

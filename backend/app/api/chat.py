@@ -13,6 +13,7 @@ from ..agents.chat import answer
 from ..agents.context import Context, Stopped
 from ..agents.models import ModelFailed
 from ..data.store import now
+from ..observe.trace import recorded
 from ..settings import config
 from .deps import CurrentOwner
 from .errors import ApiError
@@ -87,7 +88,8 @@ def ask(case_id: str, body: ChatQuestion, owner: CurrentOwner, request: Request)
     ctx = Context(store, case_id, stop, jobs.services, jobs.progress, owner.user_id)
     try:
         timer.start()
-        found = answer(ctx, collect(owner, case_id), store.messages(case_id), text)
+        with recorded(ctx, "chat"):
+            found = answer(ctx, collect(owner, case_id), store.messages(case_id), text)
         # Both are saved only now, so a failure never leaves a question without an answer.
         question = store.add_message(case_id, {"role": "user", "text": text, "sources": [], "created_at": asked_at})
         reply = store.add_message(case_id, {"role": "assistant", "text": found.text, "sources": found.sources})

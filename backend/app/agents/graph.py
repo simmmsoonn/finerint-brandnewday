@@ -7,6 +7,10 @@ from typing import TypedDict
 
 from langgraph.graph import END, START, StateGraph
 
+from ..data.store import NotFound
+from ..observe.jsonl import forget_case
+from ..observe.settings import observe_settings
+from ..observe.trace import open_trace, start_of
 from ..rules.equity import describe_valuation
 from ..rules.verdict import VerdictInputs
 from ..settings import config
@@ -88,17 +92,20 @@ def build_graph(ctx: Context):
     steps = {"intake": intake, "researching": researching, "cross_checking": cross_checking, "calculating": calculating, "deciding": deciding, "writing": writing, "verifying": verifying}
     graph = StateGraph(RunState)
 
-    def guarded(step):
+    def guarded(name, step):
         def run(state: RunState) -> dict:
             ctx.check_stop()
-            return step(state)
+            with ctx.trace.node(name, {"stage": state["stage"], "round": ctx.round, "counts": ctx.store.counts(ctx.case_id)}) as outcome:
+                went = step(state)
+                outcome.update({"next_stage": went["stage"], "reason": ctx.case.stage_reason, "round": ctx.round, "counts": ctx.store.counts(ctx.case_id)})
+            return went
         return run
 
     def where(state: RunState) -> str:
         return state["stage"] if state["stage"] in steps else END
 
     for name, step in steps.items():
-        graph.add_node(name, guarded(step))
+        graph.add_node(name, guarded(name, step))
         graph.add_conditional_edges(name, where, [*steps, END])
     graph.add_conditional_edges(START, where, [*steps, END])
     return graph.compile()
@@ -106,6 +113,7 @@ def build_graph(ctx: Context):
 
 def run_case(ctx: Context) -> None:
     """Runs a case from its saved stage until it pauses or ends. Partial results are always kept."""
+    problem: BaseException | None = None
     try:
         case = ctx.case
         if case.stage not in WORKING:
@@ -117,6 +125,8 @@ def run_case(ctx: Context) -> None:
         else:
             ctx.run_id, ctx.round = run["id"], run["state"].get("round", 1)
             ctx.progress.restore(ctx.key, run["state"].get("log") or [])
+        ctx.trace = open_trace(ctx)
+        ctx.trace.run_start(**start_of(ctx))
         build_graph(ctx).invoke({"stage": case.stage, "rewrites": 0}, {"recursion_limit": 60})
         stage = ctx.case.stage
         if stage in ("out_of_scope", "finished"):
@@ -126,12 +136,28 @@ def run_case(ctx: Context) -> None:
     except Stopped:
         _end(ctx, "stopped", "You stopped this run. Everything found so far is kept.")
     except (WritingFailed, ModelFailed) as error:
+        problem = error
         _end(ctx, "failed", f"{error}. All facts, ratios and any verdict are kept.")
     except Exception as error:  # noqa: BLE001 - the run must end in a visible state, whatever happened
+        problem = error
         log.error("run failed: %s", type(error).__name__)  # Never the message: it could hold document text
         _end(ctx, "failed", f"The run stopped because of an unexpected problem ({type(error).__name__}). Everything found so far is kept.")
     finally:
+        _close_trace(ctx, problem)
         ctx.close()
+
+
+_STATUS = {"finished": "completed", "awaiting_approval": "paused", "out_of_scope": "out_of_scope", "stopped": "stopped"}
+
+
+def _close_trace(ctx: Context, problem: BaseException | None) -> None:
+    """The last line of the evaluation log, with the full error of a failed run."""
+    try:
+        ctx.trace.run_end("failed" if problem else _STATUS.get(ctx.case.stage, "failed"), str(problem) if problem else ctx.case.stage_reason, type(problem).__name__ if problem else None)
+    except Exception as error:  # noqa: BLE001 - such as a case that was deleted meanwhile
+        ctx.trace.run_end("failed", None, type(error).__name__)
+        if isinstance(error, NotFound):  # The case was deleted while it ran, so its log goes too
+            forget_case(observe_settings().log_dir, ctx.case_id)
 
 
 def _end(ctx: Context, stage: str, reason: str) -> None:

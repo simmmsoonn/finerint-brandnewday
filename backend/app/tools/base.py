@@ -76,9 +76,10 @@ def _plain(error: ValidationError) -> str:
 def call_tool(ctx: "Context", agent: str, name: str, raw: str | dict[str, Any]) -> dict[str, Any]:
     """Runs one tool for one agent. Always returns an answer the model can read, and always logs the call."""
     ctx.check_stop()
-    started, error = time.monotonic(), None
+    started, error, wrong = time.monotonic(), None, None
     result: dict[str, Any]
     given: Any = raw
+    record = ctx.trace.tool_start(agent, name, raw)
     try:
         if name not in AGENT_TOOLS[agent]:
             raise ToolProblem(f"The {agent} agent doesn't have a tool called {name}")
@@ -96,23 +97,27 @@ def call_tool(ctx: "Context", agent: str, name: str, raw: str | dict[str, Any]) 
             time.sleep(1)
             result = chosen.run(ctx, agent, arguments)  # Once more, then a gap
     except ValidationError as problem:
-        error = _plain(problem)
+        error, wrong = _plain(problem), problem
         result = {"error": error}
     except (ToolProblem, Refused, Blocked) as problem:
-        error = str(problem)
+        error, wrong = str(problem), problem
         result = {"error": error}
     except NotFound as problem:
-        error = f"{problem}"
+        error, wrong = f"{problem}", problem
         result = {"error": f"{error}. Use an ID from this case"}
     except QuotaUsed as problem:
-        error = str(problem)
+        error, wrong = str(problem), problem
         result = {"error": f"{error}. Don't search the web again. Use stored documents, or pages whose address you know"}
         if _record_gap(ctx, agent, name, given, error, item="Web search for news and newer documents", request="Run this case again when the search service has credits, or upload the latest results and announcements"):
             ctx.say("system", f"{error}. This run goes on with the documents it has")
     except ServiceError as problem:
-        error = str(problem)
+        error, wrong = str(problem), problem
         result = {"error": f"{error}. It was tried twice. Use another source, or report a gap"}
         _record_gap(ctx, agent, name, given, error)
+    except BaseException as problem:  # A stop, or a fault in the tool itself. It ends the agent, but it is still written down
+        ctx.trace.tool_end(record, {"error": type(problem).__name__}, problem, given)
+        raise
+    ctx.trace.tool_end(record, result, wrong, given)
     ctx.store.log_call(ctx.case_id, ctx.run_id, agent=agent, tool=name, input=given, result=_short(result), error=error, milliseconds=int((time.monotonic() - started) * 1000))
     return result
 
