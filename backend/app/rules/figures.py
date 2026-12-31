@@ -417,7 +417,9 @@ def _year_ends(usable: list[Fact], kinds: dict) -> list[date]:
 # These are defined over their own period, so a full year isn't needed.
 _ANY_LENGTH = {"monthly_net_burn", "net_burn_period", "new_recurring_revenue_period", "bank_receipts_6m", "bank_payments_6m", "bank_statement_tax_paid", "monthly_revenue_per_customer",
                "sales_marketing_spend", "capex_next_12m", "dividends_and_distributions", *_QUARTER}
-_CORE_FLOWS = ("revenue", "operating_profit", "depreciation_amortisation", "adjusted_ebitda", "interest_expense", "net_profit", "operating_cash_flow", "capital_spending", "income_tax_expense", "cash_tax")
+_CORE_FLOWS = ("revenue", "operating_profit", "depreciation_amortisation", "adjusted_ebitda", "interest_expense", "net_profit", "operating_cash_flow", "capital_spending", "income_tax_expense")  # Not cash_tax: a half-year's shortened cash flow statement rarely has that line
+_SAME_DEBT = {"short_term_debt": "short_term_borrowings", "short_term_borrowings": "short_term_debt", "long_term_debt": "long_term_borrowings", "long_term_borrowings": "long_term_debt"}
+_ONE_DATE = ("cash_unrestricted", "short_term_debt", "short_term_borrowings", "long_term_debt", "long_term_borrowings", "total_equity", "total_assets")
 
 
 def _part_year_results(history: History, usable: list[Fact], choose, year_end: date | None) -> None:
@@ -475,6 +477,10 @@ def _last_twelve_months(history: History, usable: list[Fact], kinds: dict, choos
         updated[item] = history.current.values[item] + now_part - old_part
     if not needed:
         return
+    at_end = {fact.item for fact in usable if fact.period_end == end and kinds[fact.item]["kind"] == "balance"}
+    if missing := [item for item in _ONE_DATE if item in history.current.values and not {item, _SAME_DEBT.get(item, item)} & at_end]:
+        history.notes.append(f"The balance sheet of {end} is incomplete ({', '.join(missing)}), so the last full year is used")
+        return
     # The other flows follow where they can. One that can't keeps its full-year figure, and says so.
     for item, held in list(history.current.values.items()):
         if kinds[item]["kind"] != "flow" or item in updated or item in _ANY_LENGTH:
@@ -485,12 +491,26 @@ def _last_twelve_months(history: History, usable: list[Fact], kinds: dict, choos
         now_part, old_part = choose(item, new, "part-year") if new else None, choose(item, old, "part-year before") if old else None
         updated[item] = held + now_part - old_part if now_part and old_part else held.noted(f"{item} is for the last full year, not the last 12 months")
     history.current.values.update(updated)
+    for item, other in _SAME_DEBT.items():
+        if item not in at_end and other in at_end:
+            history.current.values.pop(item, None)  # The year-end figure under the other name
+    if "total_debt_reported" not in at_end:
+        history.current.values.pop("total_debt_reported", None)  # Beside newer debt, the larger old total would win
+    for item, held in list(history.current.values.items()):
+        if kinds[item]["kind"] == "balance" and item not in at_end and item not in _LOOKS_AHEAD and any(fact.id in held.facts and fact.period_end == year_end for fact in usable):
+            history.current.values[item] = held.noted(f"{item} is dated {year_end}, because no figure for {end} was found")
     history.current.label = f"last 12 months to {end}"
     history.current.balance_date = end
     for item in {fact.item for fact in usable if kinds[fact.item]["kind"] in ("balance", "count")}:
         matches = [fact for fact in usable if fact.item == item and fact.period_end == end]
         if matches and (found := choose(item, matches, history.current.label)):
             history.current.values[item] = found
+    if "principal_due_12m" in history.current.values:  # A schedule from the year-end starts at another date than this balance sheet
+        fresh = [fact for fact in usable if fact.item == "principal_due_12m" and fact.period_end and 350 <= (fact.period_end - end).days <= 380]
+        if fresh and (found := choose("principal_due_12m", fresh, history.current.label)):
+            history.current.values["principal_due_12m"] = found
+        elif {"short_term_debt", "short_term_borrowings"} & at_end:
+            del history.current.values["principal_due_12m"]
 
 
 def _debt_schedule(history: History, facts: list[Fact], currency: str | None, start: date | None) -> None:

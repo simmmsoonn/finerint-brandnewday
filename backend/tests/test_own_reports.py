@@ -15,7 +15,7 @@ from app.rules.verdict import Allowed, VerdictInputs, as_decided
 from app.schemas import Company, Decision
 from app.tools import call_tool
 from app.tools.own_site import _published_by, find_website, label_of, own_reports, site_score
-from app.tools.records import dated_ratios
+from app.tools.records import _covenant_named, dated_ratios
 from app.tools.services import SearchHit
 from app.tools.statements import adjusted_ebitda, statement_figures
 
@@ -209,6 +209,40 @@ def test_a_yes_or_no_figure_needs_a_yes_or_no(store):
     assert "yes or no" in str(call_tool(ctx, "financial", "save_fact", {**asked, "text_value": "The page has a table of adjustments"}))
     net = {**asked, "item": "current_liabilities", "value": "5,414,327", "currency": "HKD", "scale": "thousand", "period_end": "2025-12-31", "quote": "Net current liabilities 5,414,327"}
     assert "less current assets" in str(call_tool(ctx, "financial", "save_fact", net))
+
+
+def test_a_loan_limit_is_saved_under_its_own_name():
+    quote = "In addition, the Group is required to maintain an interest coverage ratio of no less than 2.5 to 1.0 at each quarter end"
+    assert _covenant_named(quote, "covenant_min_debt_service_cover") == "covenant_min_interest_cover" and _covenant_named(quote, "covenant_min_interest_cover") is None
+    assert _covenant_named("a debt service coverage ratio of at least 1.2", "covenant_min_interest_cover") == "covenant_min_debt_service_cover"
+    assert _covenant_named("The ratio must be at least 1.2", "covenant_min_debt_service_cover") is None
+
+
+def half_year(case, **changed):
+    start, half, end = date(2025, 1, 1), date(2025, 6, 30), date(2025, 12, 31)
+    flows = {"revenue": (100, 45, 55), "interest_expense": (10, 5, 4), "cash_tax": (6, None, None)}
+    facts = [fact(item, str(value), case=case, start=begin, end=last) for item, values in flows.items() for value, begin, last in zip(values, (start, start, date(2026, 1, 1)), (end, half, date(2026, 6, 30))) if value is not None]
+    balances = {"cash_unrestricted": (20, 30), "short_term_borrowings": (40, 50), "principal_due_12m": (41, None), **changed}
+    dates = {"principal_due_12m": date(2026, 12, 31)}
+    facts += [fact(item, str(value), case=case, end=dates.get(item, day)) for item, values in balances.items() for value, day in zip(values, (end, date(2026, 6, 30))) if value is not None]
+    return build_history(facts, {item.id: SourceInfo("A") for item in facts}, case.company.legal_name)
+
+
+def test_a_missing_tax_line_does_not_stop_the_last_12_months():
+    now = half_year(make_case()).current
+    assert "last 12 months" in now.label and now.get("revenue").value == D("110000000") and now.get("cash_tax").value == D("6000000")
+    assert now.get("cash_unrestricted").value == D("30000000") and now.get("principal_due_12m") is None  # That schedule started at the year-end
+
+
+def test_debt_under_two_names_is_one_debt():
+    now = half_year(make_case(), short_term_borrowings=(None, 50), short_term_debt=(40, None), total_debt_reported=(99, None), goodwill=(7, None)).current
+    assert now.get("total_debt_reported") is None and "2025-12-31" in now.get("goodwill").notes[0]
+    assert "last 12 months" in now.label and now.get("short_term_debt") is None and now.get("short_term_borrowings").value == D("50000000")
+
+
+def test_two_balance_sheet_dates_are_never_mixed():
+    history = half_year(make_case(), cash_unrestricted=(20, None))
+    assert "12 months to" not in history.current.label and any("balance sheet of 2026-06-30 is incomplete" in note for note in history.notes)
 
 
 def test_a_clear_answer_beats_a_vague_one():

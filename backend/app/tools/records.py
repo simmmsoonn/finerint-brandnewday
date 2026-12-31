@@ -112,6 +112,16 @@ class SaveFact(Arguments):
     _number = field_validator("value", mode="before")(clean_number)
 
 
+_COVENANT_WORDS = {"covenant_min_debt_service_cover": r"debt[\s-]+service|\bdscr\b", "covenant_min_interest_cover": r"interest[\s-]+cover|times\s+interest|ebitda\W+(to|/)\W+(\w+\s+){0,3}(interest|finance)"}
+
+
+def _covenant_named(words: str, item: str) -> str | None:
+    """The right name, if the loan's own words name the other kind of cover. A live run tested MGM China's interest cover limit of 2.5x on its debt service cover, and called it broken."""
+    if item not in _COVENANT_WORDS or re.search(_COVENANT_WORDS[item], words, re.I):
+        return None
+    return next((name for name, pattern in _COVENANT_WORDS.items() if name != item and re.search(pattern, words, re.I)), None)
+
+
 @tool("save_fact", "Saves one fact with its page and an exact quote. Refused if the quote isn't on the page, the number isn't in the quote, or the document is newer than the cut-off date.", SaveFact)
 def save_fact(ctx: "Context", agent: str, args: SaveFact) -> dict[str, Any]:
     _question(ctx, args.question_id)
@@ -123,6 +133,8 @@ def save_fact(ctx: "Context", agent: str, args: SaveFact) -> dict[str, Any]:
         raise ToolProblem(f"Unknown event code {args.event_rule}. Use one of: {', '.join(event_rules())}")
     if known and args.item.startswith("covenant_m") and args.period_end is None:
         raise ToolProblem("Give period_end, the loan's final repayment date. If the loan has been repaid or its end date isn't known, don't save its covenant as a figure")
+    if known and args.item.startswith("covenant_m") and (right := _covenant_named(f"{args.quote} {args.text_value or ''}", args.item)):
+        raise ToolProblem(f"This loan limit is about something else. Save it as {right}")
     if args.event_rule and (words := event_rules()[args.event_rule].get("words")) and not re.search(words, args.quote, re.I):
         raise ToolProblem(f"The quote doesn't say that this happened: {event_rules()[args.event_rule]['text']}. Quote the words that do. If the page doesn't have them, save the fact without event_rule")
     if re.search(r"wholesale", args.item) and _LCR_TABLE.search(ctx.store.page(ctx.case_id, args.page_id).text) and _LCR_ROW.search(args.quote):
