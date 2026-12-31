@@ -416,6 +416,7 @@ def _research(ctx: "Context", assignment: Assignment) -> None:
     questions = {question.id: question for question in ctx.store.questions(ctx.case_id)}
     mine = [questions[question_id] for question_id in assignment.question_ids if question_id in questions]
     ctx.say(role, f"{name} started on {', '.join(question.id for question in mine)}", "started")
+    ctx.working_on = [question.id for question in mine]
     ending = f"{name} finished"
     try:
         _look_for_answers(ctx, assignment, mine)

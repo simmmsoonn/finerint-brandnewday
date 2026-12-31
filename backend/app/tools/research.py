@@ -18,7 +18,7 @@ from ..rules.figures import company_words, same_company
 from ..rules.sources import home_of, on_site, origin_of, tier_for, web_document_type
 from ..schemas import Company, Page
 from ..settings import CONFIG, config, figure_names, load_yaml
-from .base import Arguments, ToolProblem, tool
+from .base import Arguments, ToolProblem, clipped, tool
 from .companies import fill_in, from_edgar, hong_kong_listing, listing_in, merge, same_record, twice
 from .services import ANNUAL_FORMS, Filing, has_id_number
 
@@ -171,7 +171,7 @@ def web_search(ctx: "Context", agent: str, args: WebSearch) -> dict[str, Any]:
 
 class FetchPage(Arguments):
     url: str = Field(min_length=8, max_length=1000)
-    about: str = Field(default="", max_length=200, description="What you are looking for, so the right part is kept")
+    about: clipped(200) = Field(default="", max_length=200, description="What you are looking for, so the right part is kept")
 
 
 @tool("fetch_page", "Reads one public page and stores a short extract with its link, or the whole file if it is a filing on the company's own or an official site. HKEX sites are blocked.", FetchPage)
@@ -368,7 +368,8 @@ def _cik(ctx: "Context") -> int:
     company = ctx.case.company
     if company.cik:
         return int(company.cik)
-    found = ctx.services.edgar.find(company.legal_name)
+    # Only the same name. "Tencent Holdings" isn't "Tencent Music Entertainment", whose accounts would then count as its own
+    found = [row for row in ctx.services.edgar.find(company.legal_name) if company_words(row[1]) == company_words(company.legal_name)]
     if not found:
         raise ToolProblem(f"{company.legal_name} doesn't file with the SEC. Use other sources")
     return found[0][0]

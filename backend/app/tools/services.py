@@ -51,6 +51,14 @@ def _get(client: httpx.Client, url: str, **options: Any) -> httpx.Response:
     return reply
 
 
+def _data(reply: httpx.Response, **options: Any) -> Any:
+    """The JSON of an answer. A maintenance page with HTTP 200 is a failed service, not a fault of ours."""
+    try:
+        return json.loads(reply.text, **options)
+    except ValueError:
+        raise ServiceError(f"{reply.url.host} sent something other than data") from None
+
+
 # ------------------------------------------------------------------ SEC EDGAR
 @dataclass(frozen=True)
 class Filing:
@@ -97,7 +105,7 @@ class Edgar:
         return _get(self._open(), url, **options)
 
     def json(self, url: str, **options: Any) -> Any:
-        return json.loads(self.get(url, **options).text, parse_float=Decimal)
+        return _data(self.get(url, **options), parse_float=Decimal)
 
     def names(self) -> list[tuple[int, str, str]]:
         if self._names is None:
@@ -184,7 +192,7 @@ class Gleif:
         try:
             found: dict[str, Company] = {}
             for field in ("entity.legalName", "entity.names"):
-                reply = _get(client, "https://api.gleif.org/api/v1/lei-records", params={f"filter[{field}]": name, "page[size]": "6"}).json()
+                reply = _data(_get(client, "https://api.gleif.org/api/v1/lei-records", params={f"filter[{field}]": name, "page[size]": "6"}))
                 for record in reply.get("data", []):
                     entity = record["attributes"]["entity"]
                     if not same_company(entity["legalName"]["name"], name) and not any(same_company(other["name"], name) for other in entity.get("otherNames") or []):
@@ -208,15 +216,15 @@ class Gleif:
         """For a name that is still being typed: active companies, each with every name that GLEIF has for it. The caller checks that a name fits."""
         client = self._kept_open()
         plain = {"filter[entity.status]": "ACTIVE", "filter[entity.category]": "GENERAL"}
-        offered = _get(client, "https://api.gleif.org/api/v1/autocompletions", params={"field": "fulltext", "q": name}).json().get("data", [])
+        offered = _data(_get(client, "https://api.gleif.org/api/v1/autocompletions", params={"field": "fulltext", "q": name})).get("data", [])
         leis = [link["id"] for row in offered if (link := ((row.get("relationships") or {}).get("lei-records") or {}).get("data"))]
-        records = _get(client, "https://api.gleif.org/api/v1/lei-records", params={"filter[lei]": ",".join(dict.fromkeys(leis)), **plain, "page[size]": "20"}).json().get("data", []) if leis else []
+        records = _data(_get(client, "https://api.gleif.org/api/v1/lei-records", params={"filter[lei]": ",".join(dict.fromkeys(leis)), **plain, "page[size]": "20"})).get("data", []) if leis else []
         return [_with_names(record) for record in records]
 
     def near_home(self, name: str) -> list[tuple[Company, list[str]]]:
         """The same, by whole words, only in the places where most companies listed in Hong Kong are registered. "GDS" alone matches 56 companies worldwide."""
         client = self._kept_open()
-        reply = _get(client, "https://api.gleif.org/api/v1/lei-records", params={"filter[entity.names]": name, "filter[entity.jurisdiction]": "HK,KY,BM,CN", "filter[entity.status]": "ACTIVE", "filter[entity.category]": "GENERAL", "page[size]": "20"}).json()
+        reply = _data(_get(client, "https://api.gleif.org/api/v1/lei-records", params={"filter[entity.names]": name, "filter[entity.jurisdiction]": "HK,KY,BM,CN", "filter[entity.status]": "ACTIVE", "filter[entity.category]": "GENERAL", "page[size]": "20"}))
         return [_with_names(record) for record in reply.get("data", [])]
 
     def parent(self, lei: str) -> str | None:
@@ -276,7 +284,7 @@ class Tavily:
         if reply.status_code != 200:
             raise ServiceError(f"Web search answered with HTTP {reply.status_code}")
         cut = settings["limits"]["news_extract_characters"]
-        hits = [SearchHit(row.get("title") or row["url"], row["url"], (row.get("content") or "")[:cut], to_date(row.get("published_date"))) for row in reply.json().get("results", [])]
+        hits = [SearchHit(row.get("title") or row["url"], row["url"], (row.get("content") or "")[:cut], to_date(row.get("published_date"))) for row in _data(reply).get("results", [])]
         # Never trust the service to respect the exclusions, or the cut-off date.
         return [hit for hit in hits if not blocked_site(hit.url) and (hit.published is None or hit.published <= as_of)]
 

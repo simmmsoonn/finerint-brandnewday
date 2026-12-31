@@ -251,6 +251,7 @@ def _passages(ctx: "Context", sentence: Sentence, facts: dict[str, Fact], ratios
 
 def _check_sentence(ctx: "Context", sentence: Sentence, facts: dict, ratios: dict, conflicts: dict, sources: dict) -> None:
     evidence, used, counted, extra = _passages(ctx, sentence, facts, ratios, conflicts, sources)
+    ctx.inbox["sentence_id"] = sentence.id  # Each check has a context of its own
     cited = [facts[fact_id] for fact_id in sentence.fact_ids if fact_id in facts]
     wrong = unproven_numbers(sentence.text, used, counted, extra, cited)
     problem = f"These figures aren't in the cited evidence: {', '.join(wrong)}" if wrong else mixed_profit(sentence.text, cited) or wrong_act(sentence.text, [fact.quote for fact in used])

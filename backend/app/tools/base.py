@@ -6,13 +6,14 @@ import logging
 import re
 import time
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Callable
+from typing import TYPE_CHECKING, Annotated, Any, Callable
 
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import BaseModel, BeforeValidator, ConfigDict, ValidationError
 
 from ..data.encryption import KeyDropped
 from ..data.net import Blocked, QuotaUsed, ServiceError
 from ..data.store import NotFound, Refused
+from ..settings import checklist, figures_for
 
 if TYPE_CHECKING:
     from ..agents.context import Context
@@ -23,6 +24,13 @@ log = logging.getLogger("finerint")
 
 class Arguments(BaseModel):
     model_config = ConfigDict(extra="forbid")
+
+
+def clipped(most: int) -> Any:
+    """Text for an explanation, shortened between two words if it is too long. Refusing it would cost a turn and change nothing. Never used for quotes, facts or claims."""
+    def cut(value: Any) -> Any:
+        return value if not isinstance(value, str) or len(value) <= most else value[: most - 1].rsplit(" ", 1)[0].rstrip(" ,.;:") + "…"
+    return Annotated[str, BeforeValidator(cut)]
 
 
 class ToolProblem(Exception):
@@ -93,6 +101,8 @@ def call_tool(ctx: "Context", agent: str, name: str, raw: str | dict[str, Any]) 
         except json.JSONDecodeError:
             raise ToolProblem("The arguments weren't valid JSON. Send them again") from None
         chosen = TOOLS[name]
+        if isinstance(given, dict) and name in ("save_fact", "report_gap") and not given.get("question_id") and (home := _home(ctx, given.get("item"))):
+            given = {**given, "question_id": home}
         arguments = chosen.arguments(**given) if isinstance(given, dict) else chosen.arguments()
         try:
             result = chosen.run(ctx, agent, arguments)
@@ -131,6 +141,15 @@ def call_tool(ctx: "Context", agent: str, name: str, raw: str | dict[str, Any]) 
     ctx.trace.tool_end(record, result, wrong, given)
     ctx.store.log_call(ctx.case_id, ctx.run_id, agent=agent, tool=name, input=given, result=_short(result), error=error, milliseconds=int((time.monotonic() - started) * 1000))
     return result
+
+
+def _home(ctx: "Context", item: Any) -> str | None:
+    """The question that a researcher forgot to name, if only one can be meant: their only question, or the only one of theirs that needs this figure."""
+    if len(ctx.working_on) < 2:
+        return ctx.working_on[0] if ctx.working_on else None
+    case = ctx.case
+    homes = [rule["id"] for rule in checklist(case.goal) if rule["id"] in ctx.working_on and item in figures_for(rule, case.company_type)]
+    return homes[0] if len(homes) == 1 else None
 
 
 def _record_gap(ctx: "Context", agent: str, name: str, given: Any, error: str, item: str | None = None, request: str = "Try this source again later, or upload the document") -> bool:

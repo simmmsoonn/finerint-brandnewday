@@ -8,14 +8,14 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import Field, field_validator
 
-from ..data.quotes import in_percentage_row, is_percentage, number_in_quote
-from ..data.store import new_id
+from ..data.quotes import find_quote, in_percentage_row, is_percentage, number_in_quote
+from ..data.store import NotFound, new_id
 from ..rules.compare import compare, compare_words
 from ..rules.engine import about_a_loan
 from ..rules.figures import NET_INVESTING, company_words, fact_amount
 from ..schemas import Action, BorrowerType, Company, CompanyType, Decision, Fact, Judgement, Question, Scale, Section, SectionKey, Sentence
 from ..settings import checklist, config, event_rules, figure_names
-from .base import Arguments, ToolProblem, tool
+from .base import Arguments, ToolProblem, clipped, tool
 from .companies import fill_in, same_record
 from .services import has_id_number
 
@@ -112,6 +112,33 @@ class SaveFact(Arguments):
     _number = field_validator("value", mode="before")(clean_number)
 
 
+_SAYS_NOTHING = {"and", "its", "subsidiaries", "subsidiary", "consolidated", "hkex", "sehk", "hkse", "stock", "code", "nasdaq", "nyse", "together", "with", "adr", "ads"}
+
+
+def _is_longer_name(given: str, own: str) -> bool:
+    """True for "Tencent Music Entertainment" in a case about Tencent Holdings. "Tencent Holdings Ltd and its subsidiaries (HKEX: 700)" is the company itself."""
+    name, mine = company_words(re.sub(r"\([^)]*\)", " ", given)), company_words(own)
+    return bool(mine) and mine < name and any(word not in _SAYS_NOTHING and not word.isdigit() for word in name - mine)
+
+
+def _check_place(ctx: "Context", page_id: str, quote: str) -> None:
+    """If the quote isn't on that page, says where it is. The fact is never moved by itself: the agent has to look at the right page."""
+    try:
+        page = ctx.store.page(ctx.case_id, page_id)
+    except NotFound:
+        return  # The store says so itself
+    if find_quote(page.text, quote) is not None:
+        return
+    rows = [row for row in quote.split("\n") if len(row.strip()) >= 8]
+    if len(rows) > 1 and all(find_quote(page.text, row) is not None for row in rows):
+        raise ToolProblem("These lines are on that page, but not together. Quote one continuous passage or one table row")
+    longest = max(re.findall(r"[^\s|]+", quote), key=len, default="")
+    others = [other for other in ctx.store.pages(ctx.case_id) if other.id != page.id and longest in other.text and find_quote(other.text, quote) is not None]
+    others.sort(key=lambda other: other.document_id != page.document_id)
+    if others:
+        raise ToolProblem(f"The quote isn't on that page. It is on page_id {others[0].id} (page {others[0].number} of {ctx.store.document(ctx.case_id, others[0].document_id).title[:80]}). If that is the page you mean, save it with that page_id")
+
+
 _COVENANT_WORDS = {"covenant_min_debt_service_cover": r"debt[\s-]+service|\bdscr\b", "covenant_min_interest_cover": r"interest[\s-]+cover|times\s+interest|ebitda\W+(to|/)\W+(\w+\s+){0,3}(interest|finance)"}
 
 
@@ -129,6 +156,8 @@ def save_fact(ctx: "Context", agent: str, args: SaveFact) -> dict[str, Any]:
     if args.item not in kinds and args.period_end and (stem := _EARLIER.sub("", _BEFORE.sub("", args.item))) in kinds:
         args = args.model_copy(update={"item": stem})  # An earlier period has the same name (TECH_SPEC 6), and its own date
     known = kinds.get(args.item)
+    if known and known["kind"] != "text" and args.company and not args.item.startswith("peer_") and _is_longer_name(args.company, ctx.case.company.legal_name):
+        raise ToolProblem(f"{args.company} seems to be another company or a subsidiary of {ctx.case.company.legal_name}. Save the group's own figure. For a peer use the names that start with peer_, and for anything else save a fact in words")
     if args.event_rule and args.event_rule not in event_rules():
         raise ToolProblem(f"Unknown event code {args.event_rule}. Use one of: {', '.join(event_rules())}")
     if known and args.item.startswith("covenant_m") and args.period_end is None:
@@ -182,6 +211,8 @@ def save_fact(ctx: "Context", agent: str, args: SaveFact) -> dict[str, Any]:
             value = tax_sign(value, args.quote)
     if currency:
         currency = _CURRENCIES.get(currency.strip().upper(), currency.strip().upper())
+    if value is not None or args.text_value:
+        _check_place(ctx, args.page_id, args.quote)
     company = args.company or ctx.case.company.legal_name
     for fact in ctx.store.facts(ctx.case_id):
         # The question is part of the comparison: one passage can answer two questions.
@@ -441,10 +472,10 @@ def _tier(ctx: "Context", fact: Fact) -> str:
 
 class ReportGap(Arguments):
     question_id: str
-    item: str = Field(min_length=2, max_length=200, description="What is missing")
+    item: clipped(200) = Field(min_length=2, max_length=200, description="What is missing")
     reason: Literal["not_found", "no_access"] = "not_found"
     tried: list[str] = Field(min_length=1, max_length=12, description="Where you looked")
-    request: str = Field(min_length=5, max_length=500, description="What to ask the user or the company for")
+    request: clipped(500) = Field(min_length=5, max_length=500, description="What to ask the user or the company for")
 
 
 @tool("report_gap", "Records what couldn't be found, and where you looked. Never guess instead.", ReportGap)
@@ -555,7 +586,7 @@ def get_progress(ctx: "Context", agent: str, args: NoArguments) -> dict[str, Any
 class AssignResearch(Arguments):
     researcher: Literal["financial", "legal", "business", "goal"]
     question_ids: list[str] = Field(min_length=1, description="One to three questions")
-    focus: str = Field(default="", max_length=2000, description="What is still missing, and where to look next. Two sentences at most")
+    focus: clipped(2000) = Field(default="", max_length=2000, description="What is still missing, and where to look next. Two sentences at most")
 
 
 @tool("assign_research", "Gives one to three questions to one researcher for this round. Up to four researchers work at once.", AssignResearch)
@@ -578,7 +609,7 @@ def assign_research(ctx: "Context", agent: str, args: AssignResearch) -> dict[st
 
 
 class FinishResearch(Arguments):
-    reason: str = Field(min_length=5, max_length=500)
+    reason: clipped(500) = Field(min_length=5, max_length=500)
 
 
 @tool("finish_research", "Ends the research stage. Questions that are still open are recorded as gaps.", FinishResearch)
@@ -706,7 +737,7 @@ def log_conflict(ctx: "Context", agent: str, args: LogConflict) -> dict[str, Any
 class SetQuestionStatus(Arguments):
     question_id: str
     status: Literal["verified", "single_source", "conflicting", "not_found", "no_access"]
-    reason: str = Field(min_length=5, max_length=500)
+    reason: clipped(500) = Field(min_length=5, max_length=500)
 
 
 def evidence_status(ctx: "Context", question_id: str) -> tuple[bool, bool, int]:
@@ -843,10 +874,12 @@ def submit_section(ctx: "Context", agent: str, args: SubmitSection) -> dict[str,
 class MarkCitation(Arguments):
     sentence_id: str
     result: Literal["supported", "partly_supported", "unsupported"]
-    reason: str = Field(min_length=3, max_length=500)
+    reason: clipped(500) = Field(min_length=3, max_length=500)
 
 
 @tool("mark_citation", "Marks whether the cited passages support a sentence, with a reason.", MarkCitation)
 def mark_citation(ctx: "Context", agent: str, args: MarkCitation) -> dict[str, Any]:
+    if (mine := ctx.inbox.get("sentence_id")) and args.sentence_id != mine:
+        raise ToolProblem(f"You are checking {mine}. Mark that one")
     ctx.store.update_sentence(ctx.case_id, args.sentence_id, citation_result=args.result, citation_reason=args.reason)
     return {"status": args.result}
