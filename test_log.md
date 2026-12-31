@@ -1794,3 +1794,67 @@ The [plan](test_records/round_8/plan.md) was pushed to GitHub before any ratio w
 **Known limits, no wrong decision:** the DCF recipe treats a landlord's building costs as permanent (Hang Lung), growth bought with an acquisition is faded over ten years (BYD Electronic), a contractor's unbilled work isn't covered by the trade loan rule (Skyline), nothing tests falling payouts at a listed REIT (Hui Xian), and A3 doesn't say if a REIT's assets are at cost or fair value (BREIT).
 
 No rule was changed during the round.
+
+# Round 9 (31 December 2026, rule version 11)
+
+The [plan](test_records/round_9/plan.md) was pushed to GitHub before any ratio was worked out. Full records: [first check](test_records/round_9/first_check.md), [second check](test_records/round_9/second_check.md). The screens and the review before version 11 are in [screens.md](test_records/version_11/screens.md).
+
+**Round 9 did not pass. 24 of 30 cases pass, against a target of 27.** The count of passed rounds stays at zero. The counting rule was the same as in round 8.
+
+| Standard (C5) | Result | Met? |
+|---|---|---|
+| 1. Crucial figures | CK Asset had only one usable valuation method, but the figures found already gave Sell | Yes |
+| 2. At least 25 full tests | 29. Not full: CK Asset | Yes |
+| 3. No wrong decision caused by a rule | **The Las Vegas Sands bond is wrong because of rules** (both checks). CK Asset is wrong in one check and doubtful in the other. Studio City and WuXi Biologics are doubted by both | **No** |
+| 4. The same decision in at least 27 | 28. The CSI 300 ETF and Regal REIT differ | Yes |
+| **Cases that pass, target 27** | **24** | **No** |
+
+| # | Case | First check | Second check | Evidence supports it? | Passes? |
+|---|---|---|---|---|---|
+| 1 | Hongkong Land | Lend with conditions | Lend with conditions | yes / yes | Yes |
+| 2 | HK Electric Investments | Lend with conditions | Lend with conditions | yes / yes | Yes |
+| 3 | Studio City International | Lend with conditions | Lend with conditions | doubtful / doubtful | **No** |
+| 4 | Ming Shing Group | Lend with conditions | Lend with conditions | yes / yes | Yes |
+| 5 | Wellchange Holdings | Lend with conditions | Lend with conditions | yes / yes | Yes |
+| 6 | Raytech Holding | Lend with conditions | Lend with conditions | yes / yes | Yes |
+| 7 | China Construction Bank (Asia) | Lend | Lend | yes / yes | Yes |
+| 8 | HomeStreet, Inc. (US) | Lend with conditions | Lend with conditions | yes / yes | Yes |
+| 9 | QBE Insurance Group (Australia) | Lend with conditions | Lend with conditions | doubtful / yes | Yes |
+| 10 | CK Asset (1113) | Sell | Sell | doubtful / no | **No** |
+| 11 | Sino Biopharmaceutical (1177) | Buy | Buy | yes / yes | Yes |
+| 12 | China Hongqiao (1378) | Buy | Buy | yes / yes | Yes |
+| 13 | WuXi Biologics (2269) | Sell | Sell | doubtful / doubtful | **No** |
+| 14 | ZTO Express (2057) | Hold | Hold | yes / yes | Yes |
+| 15 | Shenzhou International (2313) | Hold | Hold | yes / yes | Yes |
+| 16 | DBS Group (Singapore) | Hold | Hold | yes / yes | Yes |
+| 17 | Aflac Incorporated (US) | Hold | Hold | yes / yes | Yes |
+| 18 | Admiral Group (UK) | Hold | Hold | yes / yes | Yes |
+| 19 | Rubrik, US$32 offer price | Don't invest | Don't invest | yes / doubtful | Yes |
+| 20 | Klarna, US$40 offer price | Don't invest | Don't invest | yes / yes | Yes |
+| 21 | Zeekr, US$21 offer price | Don't invest | Don't invest | yes / yes | Yes |
+| 22 | Las Vegas Sands 5.900% bond due 2027 | Sell | Sell | no / no | **No** |
+| 23 | AMC Entertainment 10.500% bond due 2025 | Sell | Sell | yes / yes | Yes |
+| 24 | ChinaAMC CSI 300 Index ETF (3188) | Buy | Hold | doubtful / yes | **No** |
+| 25 | BlackRock World Mining Fund | Hold | Hold | yes / yes | Yes |
+| 26 | FSSA China Growth Fund | Hold | Hold | yes / yes | Yes |
+| 27 | China CITIC Bank International, 3 months | Deposit with conditions | Deposit with conditions | yes / yes | Yes |
+| 28 | Chong Hing Bank Paper Gold Scheme | Buy | Buy | yes / yes | Yes |
+| 29 | Ares Strategic Income Fund | Don't invest | Don't invest | yes / yes | Yes |
+| 30 | Regal REIT (1881) | Invest with conditions | Don't invest | doubtful / yes | **No** |
+
+## What went wrong, by cause
+
+| Cause | Case in this round | Seen before |
+|---|---|---|
+| **The DCF takes off all spending on new plants, for ever, but gives no extra growth for it** | WuXi Biologics | Hang Lung (building costs) |
+| **The DCF leaves out large joint ventures but takes off the debt behind them** | CK Asset | Not seen before in shares |
+| **A covenant waiver stays High for 12 months after it ended**, and a subsidiary's waiver isn't covered | Las Vegas Sands | Not seen before |
+| **Nothing tests if a REIT can renew its debt** | Regal REIT | Hui Xian is a different gap (falling payouts) |
+| **F4 doesn't say how many similar funds are needed, or which count** | CSI 300 ETF | "Similar" was unclear in round 7 |
+| **T3 ignores planned building, so a loss-making borrower with much cash can pass** | Studio City | Not seen before |
+
+**Not fully blind.** Several searches in both checks showed news from after the test dates. The checkers say they didn't use it. In the second check, the four checkers wrote to one shared folder and saw each other's file names, but not the first check, which was locked elsewhere.
+
+**Locks.** First check SHA-256 `49945b13...`, pushed before the second started. Second check SHA-256 `09392d6bbc43d78f2e3713045970e955e24715752e7070b3a72cc50d01c6a0c7`.
+
+No rule was changed during the round.
