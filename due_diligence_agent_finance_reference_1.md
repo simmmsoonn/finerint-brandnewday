@@ -153,7 +153,7 @@ A purchase and a sale cost **HK$217 (0.217%)** before broker and settlement char
 - **Levels marked with an asterisk (\*) have no professional benchmark.** They are capped at Warning and don't count towards the rule above. Approving a group in C2 approves the cap. A level becomes High only if it is added to the exceptions below. **If a ratio's High column has an asterisk, its Warning column is treated the same way:** both are shown as Warnings, and neither counts towards the three families.
 - **First exception, approved by Hans:** bank deposits down more than 10% in a quarter are High (K7), although the 10% line has no benchmark. A fall that size counts as a large withdrawal.
 - **Second exception, approved by Hans:** a gold price at 2.0x or more on G3 is High. The 2.0x line is our own, but it rests on published research and our own price test (A9.5).
-- **Third exception, approved by Hans after round 1:** K4 above 4%, S7 above 50%, F4 above 0.5 points, F6 below 0, G1 above 6%, A2 above 25% and K8 above 50% are High, although none has a benchmark. Capped at Warning, they hid clear problems.
+- **Third exception, approved by Hans after round 1:** K4 above 4%, S7 above 50%, F4 above 0.5 points (unless it rests on only one or two similar funds, A8.2), F6 below 0, G1 above 6%, A2 above 25% and K8 above 50% are High, although none has a benchmark. Capped at Warning, they hid clear problems.
 - **Fourth exception, approved by Hans after round 2:** K9 above 80%, S8 in its High column and F1 in its High column are High, although none has a benchmark.
 - **Fifth exception, added in version 6:** L18 in its High column is High, and so is a bank's quarterly loss with a dividend cut of half or more (K7), although neither has a benchmark.
 - **Sixth exception, added in version 7:** L19 above 50% is High, although it has no benchmark.
@@ -278,6 +278,8 @@ Read from the top and stop at the first row that fits. "High findings" are count
 
 **Life insurers as shares.** If the expected return is below 0%, run the second calculation in A4.9 before giving Sell.
 
+**Companies that are still building (D).** If the expected return is below 0%, run the second look in A4.7 before giving Sell.
+
 **SMEs without accounts.** If there are no audited accounts and no bank statements, the step is "hold for information" (A3.11).
 
 **Unproven bank lines.** Use the figure with lines to pick the row. If the figure without lines would give a worse row, the best possible step is "send with conditions", and the condition is proof that the lines are committed.
@@ -327,15 +329,16 @@ Accounts are always months old. This check looks for what has happened since. It
 | **High** | Asking lenders for a waiver or a restructuring, or for more time because a loan can't be repaid when due (see the notes below). Large deposit or fund withdrawals, or limits on them. An open regulator or criminal investigation into suspected wrongdoing by the company, its managers or its controlling shareholder. A fine, order or settlement, unless it is closed as described under Medium, or passes the size test below. Fraud claim with evidence. Auditor resigns, or reports a material uncertainty about going concern. A confirmed consumer boycott, or products removed from sale, in a main market. CEO or CFO leaves suddenly. Rating cut below BBB-. Rating at BBB- or Baa3 placed on review for a downgrade, also called CreditWatch negative or Rating Watch Negative [A121]. Coupon deferred as the terms allow (A7.5). Loss of a main customer or licence |
 | **Medium** | Profit warning, a rating cut of any size that stays at BBB- / Baa3 or above, ordinary lawsuit, planned management change. A fine, order or settlement that is closed, if an official source says the fault is fixed and no limit on the business remains. A merger review. A tax or local inspection, until a charge or a claim against the company is reported |
 
-- **Waivers and renewals:** a waiver counts while it runs and for 12 months after it ends, unless it passes the test for ended waivers below. A renewal is routine, and only listed, if it was agreed before the due date, L17 is 1.00x or more, and no waiver ran in the last 12 months.
+- **Waivers and renewals:** a waiver counts while it runs and for 12 months after it ends, unless it passes the test for ended waivers below. A renewal is routine, and only listed, if it was agreed before the due date, L17 is 1.00x or more, and no waiver ran in the last 12 months, unless that waiver is Medium under the test below.
 - **Ended waivers (D).** A waiver of a loan condition that has ended is **Medium**, not High, if all four are true:
   1. A company report or official filing dated after it ended says that the borrower meets its loan conditions.
-  2. The latest figure is also inside the limit that applied **before** the waiver, not only inside a looser one. If the old limit or the latest figure isn't known, the waiver stays High.
-  3. No new waiver, extension or restructuring was asked for since, and the latest auditor's report has no going concern paragraph.
+  2. For **every** condition that was waived, the latest figure is also inside the limit that applied **before** the waiver, not only inside a looser one. If the company doesn't publish the latest figure, work it out from its accounts, in the most cautious way, and label it an estimate. If an old limit isn't known, or a figure can't be worked out, the waiver stays High.
+  3. Since it ended, the company hasn't asked for a new waiver, a restructuring, or more time because a loan can't be repaid when due. The latest auditor's report has no going concern paragraph.
   4. L16 and L17 are both 1.00x or more for the company being tested.
 
   A waiver at a subsidiary that is in the group accounts counts as the group's event, and the same test applies.
-- **Listed REITs:** the note on renewals applies to them too. Work out L16 and L17 for a REIT and show them. They set no level of their own for a REIT, but they decide if a renewal is routine.
+- **Listed REITs:** the note on renewals applies to them too. When someone buys units of a REIT (A10), work out L16 and L17 and show them. They then set no level of their own, but they decide if a renewal is routine and if an ended waiver is Medium. When the REIT is the borrower or must repay a bond, L16 and L17 count in full, as in A2.4 and A2.6.
+- **L17 for the note on renewals:** for every company, work it out after the renewal, so that the renewed loan is due on its new date.
 - **Size test for fines (D).** A fine, order or settlement that isn't closed is **Medium**, not High, if all three are true. This also applies if it is reported but not yet confirmed, as long as the amount is known. It doesn't apply to start-ups, where it stays High and the note on regulators in A2.4 also applies.
   1. All penalties confirmed or reported in the last 12 months, plus older ones that are still open, add up to 5% or less of the average yearly profit before tax of the last three years. If that average is zero or negative, or if an amount isn't known, the event stays High. The 5% is an example of a size limit in the auditing standard ISA 320 [A127].
   2. It doesn't stop or limit the main business, and none of the company's own licences was lost, suspended or shortened.
@@ -940,8 +943,10 @@ $$\text{Expected yearly return} = \left(\frac{\text{Weighted value per share} \t
 - **Capital spending** here means all cash paid for property, plant and equipment (including prepayments), investment property, land use rights and intangible assets. Data sites often leave some of these out, so take the figures from the cash flow statement.
 - **Second look for a company that is still building (D).** The recipe takes off all spending on new plants, for ever, but gives no extra growth for it. If the main result is below 0% a year, work out a second result when both are true: the company made a net profit in the latest year, and its capital spending over the last three years was at least 1.5 times its depreciation and amortisation. In the second result:
   1. Replace each year's capital spending with that year's depreciation and amortisation, if that is lower. Then apply the "unusual" test again.
-  2. Use 3% growth in every year and in every case. A company that only replaces what wears out can't also grow fast.
+  2. Use 3% growth in every year and in every case. A company that only replaces what wears out can't also grow fast. **If last year's sales growth was below 3%, use the growth path and the three cases of the main result instead,** so that a shrinking company never gets more growth here.
   3. Keep everything else the same, such as the discount rate, net debt and minority interests.
+
+  Depreciation here leaves out leased assets, because lease payments are already taken off. Investment property at fair value has no depreciation. So leave spending on it out of the 1.5 times test, and keep taking it off in the second result.
 
   **If the second result is 0% a year or more, the core test isn't failed, and the best decision is Hold.** If it is below 0%, or can't be worked out, the first result stands. The second look never gives a Buy, a target price or a method that "agrees", and it doesn't change High findings. Show both results. The 1.5 times is our own judgement.
 - **Count leases once.** Lease payments are already taken off the cash flow, so leave lease liabilities out of net debt here. This is the one exception to the rule in A2.1.
@@ -984,7 +989,7 @@ $$\text{Target price} = \text{Current price} \times (1 + \text{Expected yearly r
 
 - Give bull, base and bear cases, each with the evidence that would disprove it.
 - Probabilities are the reviewer's judgement and must be labelled that way.
-- The decision shown is **Buy, Hold or Sell** (A2.7). **Buy** needs a yearly return at or above the required return, a bear case of 0% a year or more, two valuation methods that agree, no High finding, and confidence that isn't Low (A2.4). List any open question beside the decision. **Sell** is a return below 0%, High findings in two or more families, or a confirmed Critical event (A2.4). Everything else is **Hold**.
+- The decision shown is **Buy, Hold or Sell** (A2.7). **Buy** needs a yearly return at or above the required return, a bear case of 0% a year or more, two valuation methods that agree, no High finding, and confidence that isn't Low (A2.4). List any open question beside the decision. **Sell** is a return below 0% that a second look (A4.7 or A4.9) doesn't change to Hold, High findings in two or more families, or a confirmed Critical event (A2.4). Everything else is **Hold**.
 
 ### A4.8 Extra checks for a Hong Kong IPO
 
@@ -1293,7 +1298,7 @@ Three-year term, HK$50 billion target, interest linked to inflation with a **4.2
 | **F6** | Active funds only: five-year result | Fund return - index return, five years | 0 pts or more | n/a | Below 0 pts | No benchmark. Replaces F1 for active funds |
 
 - **F3:** add together everything the fund holds in one company: all its share classes and listings, such as its A and H shares, and its bonds.
-- **F4, which funds count (D).** Use only live funds that a Hong Kong retail buyer can buy today, in the share class that this buyer can buy. Closed, leveraged and inverse funds don't count. Name every fund used, with its charge.
+- **F4, which funds count (D).** Use only live funds that the SFC has authorised for the public in Hong Kong, in the share class that a retail buyer can buy. Closed, leveraged and inverse funds and funds listed only abroad don't count. Name every fund used, with its charge.
   - **Index funds:** if at least one other fund follows the same index, compare with the **cheapest** of them. The same index in another currency counts as the same index. A buyer can get the same shares for less, so dearer funds must not hide the gap.
   - **If no other fund follows the same index, and for active funds and gold funds:** use the median of similar funds of the same type. Use at least three. With one or two, show the result, but F4 is at most a Warning.
 - **F6 needs an index named by the fund itself,** in its offering document, key facts statement, factsheet or report. An index that the fund names only for comparing results counts, even if the fund says that it isn't managed against it. If the fund names no index at all, F6 is "not found" and the decision is **Hold** at best. Any mix of indexes that we choose is shown for information only.
@@ -2309,12 +2314,14 @@ On the same day Hans confirmed the version 6 fixes, the version 7 changes and th
 
 | # | Change | Where | Companies that showed the problem | Can it loosen a decision? |
 |---|---|---|---|---|
-| **137** | A second look for companies that are still building | A4.7 | Hang Lung, WuXi Biologics. The rough screen changes 13 companies | Yes, from Sell to Hold, never to Buy |
+| **137** | A second look for companies that are still building | A4.7 | Hang Lung, WuXi Biologics. The rough screen changes 9 other companies or dates | Yes, from Sell to Hold, never to Buy |
 | **138** | F4 compares an index fund with the cheapest fund on the same index, and says which funds count | A8.2 | ChinaAMC CSI 300, CSOP Hang Seng TECH | Only with fewer than three similar funds. For index funds it is stricter |
-| **139** | A waiver that has ended is Medium if the old limit is met again | A2.5 | Las Vegas Sands, Penn, Howmet, Stoneridge, EPR, Cheesecake Factory [A128] | Yes, from Sell or Hold upwards |
+| **139** | A waiver that has ended is Medium if the old limit is met again | A2.5 | Las Vegas Sands, Howmet [A128] | Yes, from Sell or Hold upwards |
 | **140** | The renewal note covers listed REITs. This says how to read the older rule | A2.5 | Regal REIT | No |
 
-**Tested before writing** (lists in [test_records/version_12/screens.md](test_records/version_12/screens.md)). Weak points: 137 would **not** have changed WuXi Biologics, the case that led to it. The shares that 137 moves to Hold didn't do better afterwards than those that stay at Sell, so it rests on logic, not on results. 139 was screened on companies' reports, not with full tests. 140 rests on one REIT.
+**Tested before writing** (lists in [test_records/version_12/screens.md](test_records/version_12/screens.md)). Weak points: 137 would **not** have changed the round 9 case of WuXi Biologics, or the round 8 case of Hang Lung, which has two other High findings and builds investment property. The later share prices don't prove it right either, so it rests on logic. 139 was compared with the old limits for two companies only. 140 rests on one REIT, and it doesn't test a REIT that hasn't asked for a renewal yet. Many Hong Kong REITs trade far below net assets, so it may give Don't invest often.
+
+**An AI review of the draft found eight problems.** All were corrected before the freeze. The main one: 137 gave a shrinking company more growth than the main result. After the correction it changes 9 companies in the screen, not 13.
 
 **Not changed, because only one company shows the problem:** CK Asset (stakes left out of the DCF, and E1 and E9 for property groups), and Studio City (T3 ignores planned building). They stay known limits.
 
