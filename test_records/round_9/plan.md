@@ -5,6 +5,9 @@
 **Rules frozen.** SHA-256 of the rules file: `83e15cae91e7faf8d0c6ec3b025ee446889625cb1389d8daff8689c623031b04`. This plan is pushed to GitHub before any ratio is worked out.
 
 **How the cases were chosen.** None was a test case before.
+
+> **Correction added after the round (31 December 2026):** this is wrong for case 5. WellChange was a test case in round 3. See the test log.
+
 - **The six ordinary shares** follow the same rule as in round 8: the next stock codes in the Hang Seng Index (from memory) that were never a test case or a peer, and whose own website or US filings open. Skipped because the documents were blocked: CSPC, China Resources Land, China Resources Mixc.
 - **SMEs:** the next most recent first-time US listings of Hong Kong companies.
 - **Weak names added on purpose:** Studio City, HomeStreet, Rubrik, Zeekr, AMC, Regal REIT.
