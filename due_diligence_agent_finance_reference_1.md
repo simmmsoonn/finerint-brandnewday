@@ -8,7 +8,7 @@ This file joins the investment workflow, the ratios, the warning levels and the 
 
 > **Not signed off yet.** An AI assistant compared the levels and rules with professional sources. No qualified person has approved them. Reviewers sign in part C. **Section C4 shows how well each part has been checked.**
 
-> **Rule version 12, 31 December 2026.** It adds four changes after round 9 (C1). Dixon told the AI assistant to go ahead without asking for each approval, and hasn't read the wording yet. **Hans hasn't approved versions 10, 11 and 12. Version 9 is the last version he approved.** Frozen means no formula, level or decision rule changes during a test round. It doesn't mean a qualified person has signed it off. Section C5 has the terms, including the standard for passing a test round. Rounds 1 to 9 ran 262 tests under older versions, and none passed. Results of later rounds are in the test log.
+> **Rule version 12, 31 December 2026.** It adds four changes after round 9 (C1). Dixon told the AI assistant to go ahead without asking for each approval, and hasn't read the wording yet. **Hans approved changes 124 to 140 and the changes to C5 on 31 December 2026, before round 10,** from a short summary, not the exact wording. Frozen means no formula, level or decision rule changes during a test round. It doesn't mean a qualified person has signed it off. Section C5 has the terms, including the standard for passing a test round. Rounds 1 to 9 ran 262 tests under older versions, and none passed. **Round 10 tested version 12 on 30 cases and did not pass: 25 of 30, against a target of 27.**
 
 **What this file is ready for**
 
@@ -16,7 +16,7 @@ This file joins the investment workflow, the ratios, the warning levels and the 
 |---|---|---|
 | **Building the calculator and agent** | Yes, but keep every level easy to change | The PRD, specification, build plan and backend must match version 12 of this file |
 | **Internal testing and a labelled demo** | Yes | Say that the rules aren't signed off |
-| **Real lending or investment decisions** | **No** | **1.** Two passed test rounds under the standard in C5: **zero** passed after round 9. **2.** Two qualified people's signatures (C2): two AI reviews are recorded, but no person has signed. **3.** The Listing Rules check by a person (C3): not started |
+| **Real lending or investment decisions** | **No** | **1.** Two passed test rounds under the standard in C5: **zero** passed after round 10. **2.** Two qualified people's signatures (C2): two AI reviews are recorded, but no person has signed. **3.** The Listing Rules check by a person (C3): not started |
 
 ### Contents
 
@@ -1782,6 +1782,8 @@ Expected results under version 7. HSBC's uninsured deposits (K9) weren't checked
 - [x] Round 7 run on 30 new cases under version 9. It did not pass
 - [x] Round 8 run on 30 new cases under version 10. It did not pass: 21 of 30
 - [x] Round 9 run on 30 new cases under version 11. It did not pass: 24 of 30
+- [x] Round 10 run on 30 new cases under version 12. It did not pass: 25 of 30
+- [ ] **Decide what to do with the five causes from round 10** (test log)
 - [ ] **Hans to approve or reject versions 10, 11 and 12** (C1, changes 124 to 140). Changes 124 and 125 deal with the two limits that gave wrong or doubtful decisions in round 7. Changes 126, 127, 129 and 130 deal with four more, and 131 and 132 partly with loss-making growth companies and small fines. The limits that are left are in the test log
 - [x] A3.11 tested on six real SMEs with audited accounts (test log, version 6 rerun and round 4)
 - [ ] Test the bank statement method. No company publishes its bank statements, so this needs a real applicant or an invented one
@@ -2273,7 +2275,7 @@ On the same day Hans confirmed the version 6 fixes, the version 7 changes and th
 
 **Tested before writing.** 119 reaches 10 of 38 travel, leisure and casino companies in a rough screen, from six kinds of business. It changes the decision only for Galaxy, from Sell to Hold, and makes no other decision worse. **Details chosen while writing, not in the approved wording:** an audited report also counts as proof of the closure, only one closed year can be left out, and a negative average counts as Hold.
 
-**Version 10: 7 changes (31 December 2026). Dixon gave a general go-ahead before seeing the wording. Hans hasn't approved them**
+**Version 10: 7 changes (31 December 2026). Dixon gave a general go-ahead before seeing the wording. Hans approved them on 31 December 2026, before round 10**
 
 | # | Change | Where | Can it loosen a decision? |
 |---|---|---|---|
@@ -2293,7 +2295,7 @@ On the same day Hans confirmed the version 6 fixes, the version 7 changes and th
 
 - **127 to 130** follow from cases in the test log. 129 and 130 use a 12-month line of our own, the same as for waivers. The three years in 130 is our own too, set just below the 3.5 years in [A126].
 
-**Version 11: 6 changes (31 December 2026). Dixon gave a general go-ahead before seeing the wording. Hans hasn't approved them**
+**Version 11: 6 changes (31 December 2026). Dixon gave a general go-ahead before seeing the wording. Hans approved them on 31 December 2026, before round 10**
 
 | # | Change | Where | Companies that showed the problem | Can it loosen a decision? |
 |---|---|---|---|---|
@@ -2310,7 +2312,7 @@ On the same day Hans confirmed the version 6 fixes, the version 7 changes and th
 
 **Not changed, because only one company shows the problem:** Swiss Life (the 8% floor in a currency with very low interest rates), Direct Line (a loss and a sudden CEO exit give No lend for an insurer), DFI (shop leases in L8 and L9), and the iQIYI investigation at Baidu.
 
-**Version 12: 4 changes (31 December 2026). Dixon gave a general go-ahead before seeing the wording. Hans hasn't approved them**
+**Version 12: 4 changes (31 December 2026). Dixon gave a general go-ahead before seeing the wording. Hans approved them on 31 December 2026, before round 10**
 
 | # | Change | Where | Companies that showed the problem | Can it loosen a decision? |
 |---|---|---|---|---|
@@ -2531,6 +2533,6 @@ A smaller bank's own liquidity ratios take the place of K2 and K3. A check that 
 | 30 December 2026 | **Version 8:** changes 56, 59 and 95 to 118, and 16 wording corrections | Approved by Hans, who said that Dixon approves too. Made between rounds |
 | 30 December 2026 | Versions 6 and 7 and their small details | Confirmed by Hans |
 | 30 December 2026 | **Version 9:** changes 119, 120 and 123 | Approved by Hans, who said that Dixon approves too. Made between rounds |
-| 31 December 2026 | **Version 10:** changes 124 to 130, the wording of point 1, the count of cases that pass, and no fixed last round | Dixon's general go-ahead. **Hans still has to approve.** Made between rounds |
-| 31 December 2026 | **Version 11:** changes 131 to 136 | Dixon's general go-ahead. **Hans still has to approve.** Made between rounds, after round 8 |
-| 31 December 2026 | **Version 12:** changes 137 to 140 | Dixon's general go-ahead. **Hans still has to approve.** Made between rounds, after round 9 |
+| 31 December 2026 | **Version 10:** changes 124 to 130, the wording of point 1, the count of cases that pass, and no fixed last round | Dixon's general go-ahead. Hans approved on 31 December 2026, before round 10. Made between rounds |
+| 31 December 2026 | **Version 11:** changes 131 to 136 | Dixon's general go-ahead. Hans approved on 31 December 2026, before round 10. Made between rounds, after round 8 |
+| 31 December 2026 | **Version 12:** changes 137 to 140 | Dixon's general go-ahead. Hans approved on 31 December 2026, before round 10. Made between rounds, after round 9 |

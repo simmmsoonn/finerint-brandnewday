@@ -1862,3 +1862,82 @@ The [plan](test_records/round_9/plan.md) was pushed to GitHub before any ratio w
 **Locks.** First check SHA-256 `49945b13...`, pushed before the second started. Second check SHA-256 `09392d6bbc43d78f2e3713045970e955e24715752e7070b3a72cc50d01c6a0c7`.
 
 No rule was changed during the round.
+
+# Round 10 (31 December 2026, rule version 12)
+
+The [plan](test_records/round_10/plan.md) was pushed to GitHub before any ratio was worked out. Full records: [first check](test_records/round_10/first_check.md), [second check](test_records/round_10/second_check.md). Before the round started, Hans approved changes 124 to 140 and the three changes to the pass standard in C5.
+
+**Round 10 did not pass. 25 of 30 cases pass, against a target of 27.** The count of passed rounds stays at zero. The counting rule was the same as in rounds 8 and 9.
+
+| Standard (C5) | Result | Met? |
+|---|---|---|
+| 1. Crucial figures | The JPMorgan fund had no five-year index figure and ended in Hold. Carvana had no B1, but the figures found already gave Sell | Yes |
+| 2. At least 25 full tests | 29. Not full: JPMorgan Pacific Technology Fund | Yes |
+| 3. No wrong decision caused by a rule | No case was called wrong. **Four are doubted by both checks because of rules or gaps in them,** and under our counting rule that means the evidence doesn't support them: Junee, Top Wealth, the Boeing bond and the JPMorgan fund | **No** |
+| 4. The same decision in at least 27 | 29. Only the ChinaAMC Digital Gold ETF differs | Yes |
+| **Cases that pass, target 27** | **25** | **No** |
+
+| # | Case | First check | Second check | Evidence supports it? | Passes? |
+|---|---|---|---|---|---|
+| 1 | CTF Services | Lend with conditions | Lend with conditions | yes / yes | Yes |
+| 2 | Hang Lung Group | Lend with conditions | Lend with conditions | yes / yes | Yes |
+| 3 | Mandarin Oriental | Lend with conditions | Lend with conditions | yes / yes | Yes |
+| 4 | Junee | Lend with conditions | Lend with conditions | doubtful / doubtful | **No** |
+| 5 | Neo-Concept | No lend | No lend | yes / yes | Yes |
+| 6 | Top Wealth Group | Lend with conditions | Lend with conditions | doubtful / doubtful | **No** |
+| 7 | Chiyu Banking Corporation | Lend with conditions | Lend with conditions | yes / yes | Yes |
+| 8 | Republic First Bancorp | No lend | No lend | yes / yes | Yes |
+| 9 | Chubb Limited | Lend | Lend | yes / yes | Yes |
+| 10 | Sunny Optical (2382) | Hold | Hold | yes / yes | Yes |
+| 11 | Haidilao (6862) | Hold | Hold | yes / yes | Yes |
+| 12 | New Oriental (9901) | Buy | Buy | yes / doubtful | Yes |
+| 13 | Trip.com (9961) | Hold | Hold | yes / yes | Yes |
+| 14 | NetEase (9999) | Hold | Hold | yes / yes | Yes |
+| 15 | JD.com (9618) | Buy | Buy | yes / doubtful | Yes |
+| 16 | KB Financial Group | Hold | Hold | yes / yes | Yes |
+| 17 | Primerica | Hold | Hold | yes / yes | Yes |
+| 18 | Travelers | Hold | Hold | yes / yes | Yes |
+| 19 | Hinge Health (offer price US$32.00, May 2025) | Invest with conditions | Invest with conditions | yes / yes | Yes |
+| 20 | CoreWeave (offer price US$40.00, March 2025) | Don't invest | Don't invest | yes / yes | Yes |
+| 21 | StubHub (offer price US$23.50, September 2025) | Don't invest | Don't invest | yes / yes | Yes |
+| 22 | Boeing bond due 2034 | Sell | Sell | doubtful / doubtful | **No** |
+| 23 | Carvana bond due 2030 | Sell | Sell | yes / yes | Yes |
+| 24 | iShares Core Hang Seng Index ETF (3115) | Buy | Buy | yes / yes | Yes |
+| 25 | JPMorgan Pacific Technology Fund, (acc) USD | Hold | Hold | doubtful / doubtful | **No** |
+| 26 | Franklin Technology Fund, A (acc) USD | Hold | Hold | yes / yes | Yes |
+| 27 | China Construction Bank (Asia), time deposit | Deposit with conditions | Deposit with conditions | yes / yes | Yes |
+| 28 | ChinaAMC Digital Gold ETF (3418) | Hold | Buy | yes / doubtful | **No** |
+| 29 | Apollo Debt Solutions BDC | Don't invest | Don't invest | yes / doubtful | Yes |
+| 30 | Spring REIT (1426) | Invest with conditions | Invest with conditions | yes / doubtful | Yes |
+
+## What went wrong, by cause
+
+| Cause | Case in this round | Seen before |
+|---|---|---|
+| **One open investigation plus weak payer ratios gives Sell for a bond,** whatever the spread, rating and cash say (A2.2, A2.6) | Boeing. Both checks would say Hold | Similar: Las Vegas Sands in round 9 also became Sell because of one event |
+| **F6 has no answer for an index that is younger than five years** (A8.2) | JPMorgan Pacific Technology. One missing month blocks a Buy | F6 was unclear in round 7 (Schroder) |
+| **A fee from one related company counts as normal EBITDA** (A3.2, A3.10). Without it, Junee's core test fails | Junee | No |
+| **Profit held in stock and unpaid bills passes L16, L17 and T3.** L18 is only a Warning after one bad year | Top Wealth | Yes. Masonglory led to L18 (change 65), but L18 wasn't enough here |
+| **The rules don't say if the fund checks (A8) apply to a gold ETF** (A2.6, A9). With them, the small size is High and the answer is Hold. Without them it is Buy | ChinaAMC Digital Gold ETF | Open for every gold ETF. Earlier ones all ended in Buy |
+
+**Rule questions that changed no decision here:**
+- **N1 for US insurers:** Chubb and Travelers publish no group ratio. Chubb is Lend only if N1 may be worked out from two published totals. Otherwise it is No lend for now.
+- **Growth in the DCF (A4.7):** New Oriental is a Buy with last year's growth of 18.7%, but a Hold with the company's own guidance of 10% to 13%. The rules don't say if "last year" means the last full year or the last 12 months.
+- **Long-term deposits as net cash (A4.7):** JD.com is a Buy with them and a Hold without them.
+- **E6 and new shares in an offer:** the two checks read this in different ways for Hinge Health.
+- **The 30% borrowing line (A10.2, A3):** Apollo is the third US private credit fund that is High, after Blue Owl and Ares. Nearly all funds of this type would be.
+- **Peer price-to-book:** it can hardly ever support a Buy for Primerica or a Korean bank.
+
+**Differences between the checks**
+- **Gold (G3):** 1.62x in the first check and 1.45x in the second. We worked it out again: 1.44x on 30 December and 1.45x on 31 December. **The first figure is wrong.** It is close to the 1.64x you get without adjusting old prices for inflation. It adds a Warning, but doesn't change the decision.
+- **New Oriental:** the first check took one old sales figure (US$860.6m) from memory. It isn't in the kit. The second check worked out the same growth rate.
+
+**Not fully blind.** Several searches in both checks showed news from after the test dates. The checkers say they didn't use it. One second checker also saw one entry of another group in the same check, not in the first check. Some searches ran without the list of blocked sites, so a few summaries quoted them. None of those sites was opened.
+
+**One document was too new.** Carvana's report for the first quarter of 2022 came out a few days after the test date, and both checks used its figures. The second check says the 2021 report alone gives the same decision.
+
+**No auditor's report** was in the kit for cases 24, 27 and 28.
+
+**Locks.** First check SHA-256 `2d9d0eae03b002fe650a189194ab0930d73867fdbb472336dec89807d64d0417`, pushed at 16:55 before the second started. Second check SHA-256 `0352a20aae463dd07476528f6a7f3c7badf55c15ac0ac0cb736d0f9b960e5289`, locked at 17:05.
+
+No rule was changed during the round.

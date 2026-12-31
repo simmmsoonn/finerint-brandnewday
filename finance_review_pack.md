@@ -1,6 +1,6 @@
 # Finance review pack
 
-**31 December 2026 · Rule version 12, after round 9 · For the two finance reviewers**
+**31 December 2026 · Rule version 12, after round 10 · For the two finance reviewers**
 
 This prepares the sign-off in sections C2 and C3 of the [finance reference](due_diligence_agent_finance_reference_1.md). An AI assistant wrote it. **It isn't a review by a qualified person, and nothing here is signed.** The numbers behind it are in the [test log](test_log.md).
 
@@ -10,25 +10,25 @@ This prepares the sign-off in sections C2 and C3 of the [finance reference](due_
 
 | What is missing | Where it stands | Who |
 |---|---|---|
-| **Two passed test rounds under the standard in C5** | Zero after nine rounds. Round 10 is planned and frozen, but not run yet | Hans, see section 0 |
+| **Two passed test rounds under the standard in C5** | Zero after ten rounds. Round 10 reached 25 of 30, against a target of 27 | Hans and Dixon, see section 0 |
 | **Two qualified reviewers' signatures** | An AI review is recorded in C2. No person has signed | Reviewer 1: a qualified person is still needed. Reviewer 2: Dixon |
 | **The Listing Rules check** | Not started | A person, by hand. HKEX's terms don't allow automated access |
 
 **Reviewer 1:** Dixon asked the AI assistant to do the first review. Its decisions are in C2 and are marked as an AI review. They don't replace a qualified person, such as a finance lecturer or a bank credit analyst.
 
-**Order of work:** run round 10, decide on changes 124 to 140 in section 0, then have qualified people review the rules. Signing first means signing rules that may change.
+**Order of work:** decide what to do with the causes from round 10 in the [test log](test_log.md), then have qualified people review the rules. Signing first means signing rules that may change.
 
-## 0. Update after round 9
+## 0. Update after round 10
 
-**Read this first.** Versions 10 and 11 were each tested on 30 cases, and **neither passed**. Version 12 is frozen for round 10.
+**Read this first.** Versions 10, 11 and 12 were each tested on 30 cases, and **none passed**.
 
-| Pass standard | Round 8, version 10 | Round 9, version 11 |
-|---|---|---|
-| Crucial figures | Met | Met |
-| At least 25 full tests | 26, met | 29, met |
-| No wrong decision caused by a rule | **Not met:** Direct Line, Phoenix | **Not met:** Las Vegas Sands bond |
-| Two checks agree on at least 27 | 28, met | 28, met |
-| **Cases that pass, target 27** | **21** | **24** (23 of 29 without WellChange, a repeat by mistake) |
+| Pass standard | Round 8, version 10 | Round 9, version 11 | Round 10, version 12 |
+|---|---|---|---|
+| Crucial figures | Met | Met | Met |
+| At least 25 full tests | 26, met | 29, met | 29, met |
+| No wrong decision caused by a rule | **Not met:** Direct Line, Phoenix | **Not met:** Las Vegas Sands bond | **Not met:** Junee, Top Wealth, Boeing bond and JPMorgan fund are doubted by both checks |
+| Two checks agree on at least 27 | 28, met | 28, met | 29, met |
+| **Cases that pass, target 27** | **21** | **24** (23 of 29 without WellChange, a repeat by mistake) | **25** |
 
 **Hans approved all 17 changes, 124 to 140, on 31 December 2026,** before round 10 started. They were approved together, from a short summary, not the exact wording of each one. Hans approved the three changes to the pass standard in C5 separately the same day. Dixon gave a general go-ahead and merged version 10 into `main`. The table with the effect and weak point of each change is in [context.md](context.md), and the exact wording is in C1 of the finance reference.
 
