@@ -103,6 +103,8 @@ class Context:
         self.inbox: dict[str, Any] = {}  # Results handed in by submit_decision, for one agent at a time
         self.search_hits: dict[str, SearchHit] = {}
         self.own_files: set[str] = set()  # Addresses outside the company's site that its own site sent us to, such as its investor relations file server
+        self.wrapping_up = False  # True once the research is over. The time limit ends the research, never the report
+        self.checked_events: set[str] = set()  # Warning events that a second model has confirmed
         self.checked_facts: set[str] = set()  # Facts in words whose passage was already checked
         self.deadline = time.monotonic() + config()["limits"]["run_minutes"] * 60
         self._searches: dict[tuple[int, str], int] = defaultdict(int)

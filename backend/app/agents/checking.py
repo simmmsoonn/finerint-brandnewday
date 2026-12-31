@@ -54,7 +54,7 @@ def confirm_events(ctx: "Context") -> None:
     Researchers sometimes tag a risk factor, or "no breach was reported", with the event's code.
     """
     rules = event_rules()
-    tagged = [fact for fact in ctx.store.facts(ctx.case_id) if fact.event_rule]
+    tagged = [fact for fact in ctx.store.facts(ctx.case_id) if fact.event_rule and fact.id not in ctx.checked_events]
 
     def check(fact: Fact) -> None:
         text = ctx.store.page(ctx.case_id, fact.page_id).text
@@ -72,6 +72,8 @@ def confirm_events(ctx: "Context") -> None:
         if not (answer.happened and answer.about_this_company):
             ctx.store.clear_event(ctx.case_id, fact.id)
             ctx.say("cross_checker", f"Not counted as an event: {rules[fact.event_rule]['text']}. {answer.reason[:200]}")
+        else:
+            ctx.checked_events.add(fact.id)
 
     with ThreadPoolExecutor(config()["limits"]["citation_checks_at_once"], thread_name_prefix="events") as pool:
         list(pool.map(check, tagged))

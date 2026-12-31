@@ -95,6 +95,7 @@ def build_graph(ctx: Context):
     def guarded(name, step):
         def run(state: RunState) -> dict:
             ctx.check_stop()
+            ctx.wrapping_up = name in ("calculating", "deciding", "writing", "verifying")
             with ctx.trace.node(name, {"stage": state["stage"], "round": ctx.round, "counts": ctx.store.counts(ctx.case_id)}) as outcome:
                 went = step(state)
                 outcome.update({"next_stage": went["stage"], "reason": ctx.case.stage_reason, "round": ctx.round, "counts": ctx.store.counts(ctx.case_id)})

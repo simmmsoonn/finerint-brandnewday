@@ -199,6 +199,20 @@ def _drop_newest_results(messages: list[dict[str, Any]]) -> bool:
     return dropped
 
 
+def _repair_calls(messages: list[dict[str, Any]]) -> bool:
+    """Empties tool calls whose arguments aren't a JSON object. Some platforms refuse a whole conversation because of one. False if there were none."""
+    repaired = False
+    for message in messages:
+        for call in message.get("tool_calls") or []:
+            try:
+                fine = isinstance(json.loads(call["function"]["arguments"]), dict)
+            except ValueError:
+                fine = False
+            if not fine:
+                call["function"]["arguments"], repaired = "{}", True
+    return repaired
+
+
 def run_agent(ctx: "Context", agent: str, role: str, system: str, user: str, *, steps: int, finished: Callable[[], bool], unfinished: Callable[[], str | None], name: str | None = None, minutes: int | None = None, halfway: Callable[[], str | None] | None = None) -> None:
     """Lets one agent work with its own tools until its job is done or its steps run out.
 
@@ -216,7 +230,7 @@ def _work(ctx: "Context", agent: str, role: str, system: str, user: str, *, step
     reminders = refusals = 0
     end = time.monotonic() + minutes * 60 if minutes else None
     for number in range(steps):
-        if ctx.out_of_time() or (end is not None and time.monotonic() > end):
+        if (ctx.out_of_time() and not ctx.wrapping_up) or (end is not None and time.monotonic() > end):
             return "out_of_time"
         if halfway and (number >= steps // 2 or (end is not None and time.monotonic() > end - minutes * 30)):
             if note := halfway():
@@ -228,7 +242,7 @@ def _work(ctx: "Context", agent: str, role: str, system: str, user: str, *, step
         except ModelRefused:
             # Usually one page that the platform won't process. Go on without the newest results.
             refusals += 1
-            if refusals > 2 or not _drop_newest_results(messages):
+            if refusals > 2 or not (_repair_calls(messages) or _drop_newest_results(messages)):
                 raise
             continue
         messages.append(reply.as_message())

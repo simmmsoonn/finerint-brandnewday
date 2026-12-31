@@ -366,7 +366,7 @@ def test_deleting_a_case_doesnt_wait_for_a_slow_model(tmp_path):
         started = time.monotonic()
         assert client.delete(f"/api/cases/{case_id}", headers=alice).status_code == 204 and time.monotonic() - started < 4.5
         time.sleep(2.5)  # The run has ended by now, and brought nothing back
-        assert client.get("/api/cases", headers=alice).json() == [] and client.app.state.jobs.progress.since(next(iter(client.app.state.jobs._running)), 0) == []
+        assert client.get("/api/cases", headers=alice).json() == [] and client.app.state.jobs.progress.since((client.app.state.sessions.owner(alice["Authorization"][7:]).user_id, case_id), 0) == [] and not client.app.state.jobs._running
 
 
 # ------------------------------------------------------------------ limits and the valuation

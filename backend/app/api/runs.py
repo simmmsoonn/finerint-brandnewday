@@ -4,7 +4,7 @@ import json
 from datetime import UTC, datetime
 from typing import Annotated, Any, AsyncIterator
 
-from anyio import to_thread
+from anyio import CapacityLimiter, to_thread
 from fastapi import APIRouter, Header, Request
 from fastapi.responses import StreamingResponse
 
@@ -14,6 +14,8 @@ from ..rules.verdict import VerdictInputs
 from .cases import CaseView, view
 from .deps import CurrentOwner
 from .errors import ApiError
+
+_WAITING = CapacityLimiter(500)  # Threads of their own for open progress pages. The normal 40 answer every other request
 
 router = APIRouter(prefix="/api/cases/{case_id}", tags=["runs"])
 
@@ -60,7 +62,7 @@ def saved_inputs(owner: Any, case_id: str) -> VerdictInputs:
 async def progress(case_id: str, owner: CurrentOwner, request: Request, last_event_id: Annotated[str | None, Header()] = None) -> StreamingResponse:
     case = await to_thread.run_sync(owner.store.get_case, case_id)
     jobs, key = request.app.state.jobs, (owner.user_id, case_id)
-    after = int(last_event_id) if (last_event_id or "").isdigit() else 0
+    after = int(last_event_id) if (last_event_id or "").isdecimal() else 0
     if not jobs.progress.last(key) and (saved := await to_thread.run_sync(owner.store.latest_run, case_id)):
         jobs.progress.restore(key, saved["state"].get("log") or [])  # The server was restarted
     if after > jobs.progress.last(key):
@@ -85,7 +87,7 @@ async def progress(case_id: str, owner: CurrentOwner, request: Request, last_eve
             if await request.is_disconnected():
                 return
             running = jobs.is_running(owner, case_id)
-            found = await to_thread.run_sync(jobs.progress.wait, key, seen, 1.0)
+            found = await to_thread.run_sync(jobs.progress.wait, key, seen, 1.0, limiter=_WAITING)
             if not found and not running:
                 return  # Nothing more will come until the user acts. The browser reconnects by itself
             quiet = 0 if found else quiet + 1

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
 import time
 from dataclasses import dataclass
@@ -9,11 +10,15 @@ from typing import TYPE_CHECKING, Any, Callable
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 
+from ..data.encryption import KeyDropped
 from ..data.net import Blocked, QuotaUsed, ServiceError
 from ..data.store import NotFound, Refused
 
 if TYPE_CHECKING:
     from ..agents.context import Context
+
+
+log = logging.getLogger("finerint")
 
 
 class Arguments(BaseModel):
@@ -114,9 +119,15 @@ def call_tool(ctx: "Context", agent: str, name: str, raw: str | dict[str, Any]) 
         error, wrong = str(problem), problem
         result = {"error": f"{error}. It was tried twice. Use another source, or report a gap"}
         _record_gap(ctx, agent, name, given, error)
-    except BaseException as problem:  # A stop, or a fault in the tool itself. It ends the agent, but it is still written down
-        ctx.trace.tool_end(record, {"error": type(problem).__name__}, problem, given)
-        raise
+    except BaseException as problem:
+        from ..agents.context import Stopped  # Here, because that module needs the tools first
+        if not isinstance(problem, Exception) or isinstance(problem, (KeyDropped, Stopped)) or ctx.stop.is_set():  # The run itself is ending
+            ctx.trace.tool_end(record, {"error": type(problem).__name__}, problem, given)
+            raise
+        # A fault in the tool, such as a page that can't be parsed. One page must never cost the whole run
+        log.error("tool %s failed: %s", name, type(problem).__name__)  # Never the message: it could hold document text
+        error, wrong = f"{name} had an unexpected problem ({type(problem).__name__})", problem
+        result = {"error": f"{error}. Use another page or source, or report a gap"}
     ctx.trace.tool_end(record, result, wrong, given)
     ctx.store.log_call(ctx.case_id, ctx.run_id, agent=agent, tool=name, input=given, result=_short(result), error=error, milliseconds=int((time.monotonic() - started) * 1000))
     return result

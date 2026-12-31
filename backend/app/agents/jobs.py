@@ -5,7 +5,7 @@ import threading
 from typing import Callable
 
 from ..data.sessions import Owner, SessionStore
-from ..data.store import RUNNING
+from ..data.store import RUNNING, NotFound
 from .context import Context, Progress, Services
 from .graph import run_case
 
@@ -17,6 +17,7 @@ class Jobs:
         self.progress = progress or Progress()
         self._runner = runner
         self._running: dict[tuple[str, str], tuple[threading.Thread, threading.Event]] = {}
+        self._again: set[tuple[str, str]] = set()  # Asked to go on while the last step was still closing
         self._lock = threading.Lock()
 
     def is_running(self, owner: Owner, case_id: str) -> bool:
@@ -30,6 +31,7 @@ class Jobs:
         with self._lock:
             job = self._running.get(key)
             if job is not None and job[0].is_alive():
+                self._again.add(key)
                 return False
             self._sessions.hold(owner)
             thread = threading.Thread(target=self._run, args=(owner, case_id, stop), name="case-run", daemon=True)
@@ -38,10 +40,28 @@ class Jobs:
         return True
 
     def _run(self, owner: Owner, case_id: str, stop: threading.Event) -> None:
+        key = (owner.user_id, case_id)
         try:
-            self._runner(Context(owner.store, case_id, stop, self.services, self.progress, owner.user_id))
+            while True:
+                self._runner(Context(owner.store, case_id, stop, self.services, self.progress, owner.user_id))
+                with self._lock:  # From here a start gets a thread of its own
+                    again = key in self._again and not stop.is_set() and self._has_work(owner, case_id)
+                    self._again.discard(key)
+                    if not again:
+                        self._running.pop(key, None)
+                        return
         finally:
+            with self._lock:
+                if (job := self._running.get(key)) is not None and job[0] is threading.current_thread():
+                    del self._running[key]
             self._sessions.release(owner)
+
+    @staticmethod
+    def _has_work(owner: Owner, case_id: str) -> bool:
+        try:
+            return owner.store.get_case(case_id).stage in RUNNING
+        except NotFound:  # Deleted meanwhile
+            return False
 
     def stop(self, owner: Owner, case_id: str, *, wait: bool = False) -> bool:
         with self._lock:
