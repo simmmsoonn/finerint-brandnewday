@@ -473,6 +473,8 @@ def test_the_target_price_of_the_example():  # (46)
 
 
 def test_a_target_says_why_there_is_none_or_a_range():  # (46)
+    unpriced = value_shares(History(year(2024, earnings_per_share="1")), Intake())
+    assert unpriced.target == {"kind": "none", "reason": "No usable share price was found"} and not unpriced.agree
     assert builder().target == {"kind": "none", "reason": "Fewer than two valuation methods could be used"}
     split = value_shares(History(year(2024, return_on_equity="0.12", book_value_per_share="10", net_profit="1"), peers=peers("0.5", "0.5", "0.5", "0.5", item="peer_price_to_book")), Intake(share_price="10", share_price_currency="HKD", cost_of_equity="0.09"), financial=True)
     assert split.target["kind"] == "range" and D(split.target["low"]) < 10 < D(split.target["high"])

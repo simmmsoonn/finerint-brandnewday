@@ -698,7 +698,8 @@ def value_shares(history: History, intake: Intake, *, financial: bool = False, s
     out = Valuation(price=share_price(figures, intake), agree=True, price_currency=price_currency(history, intake), price_date=None if intake.share_price else history.dates.get("share_price"), price_given=bool(intake.share_price))
     if out.price is None or out.price.value <= 0:
         out.missing.append("Share price at the cut-off date")
-        out.price = None
+        out.price, out.agree = None, False
+        out.target = {"kind": "none", "reason": "No usable share price was found"}
         return out
     price, base, equity_cost = out.price, clean_base(figures, history), cost_of_equity(history, intake)
     floor = rule["minimum_rate"]
