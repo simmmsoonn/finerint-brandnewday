@@ -8,7 +8,7 @@ This file joins the investment workflow, the ratios, the warning levels and the 
 
 > **Not signed off yet.** An AI assistant compared the levels and rules with professional sources. No qualified person has approved them. Reviewers sign in part C. **Section C4 shows how well each part has been checked.**
 
-> **Rule version 11, 31 December 2026.** It adds five changes after round 8 (C1). Dixon told the AI assistant to go ahead without asking for each approval, and hasn't read the wording yet. **Hans hasn't approved versions 10 and 11. Version 9 is the last version he approved.** Frozen means no formula, level or decision rule changes during a test round. It doesn't mean a qualified person has signed it off. Section C5 has the terms, including the standard for passing a test round. Rounds 1 to 8 ran 232 tests under older versions, and none passed. Results of later rounds are in the test log.
+> **Rule version 11, 31 December 2026.** It adds six changes after round 8 (C1). Dixon told the AI assistant to go ahead without asking for each approval, and hasn't read the wording yet. **Hans hasn't approved versions 10 and 11. Version 9 is the last version he approved.** Frozen means no formula, level or decision rule changes during a test round. It doesn't mean a qualified person has signed it off. Section C5 has the terms, including the standard for passing a test round. Rounds 1 to 8 ran 232 tests under older versions, and none passed. Results of later rounds are in the test log.
 
 **What this file is ready for**
 
@@ -219,11 +219,11 @@ An equity run on a normal company also reports the lender families Interest cove
 
 It counts as **one** family, however many of these are found. **One fact counts only once:** if it already makes a ratio High, such as guarantees in L15, count it there. If news reports one of these facts, count it here, not in Recent events. **Medium** rule findings are listed as risks and don't count as Warnings. **Critical** findings still stop the case by themselves.
 
-**One loss counts once (D).** One loss can turn several ratios High together. If these are High **only** because of the same operating loss or net loss, they make **one** High finding together, not one for each family:
-- **Interest cover** (L2, L13, L16) and **Use of capital** (E9). For these two, this applies only if the operating loss got smaller compared with revenue in the latest year. If it stayed the same or grew, both count, because the company is using more and more capital to run.
-- **Dividends** (E4), **N3**, **K6** and **K7**, when a net loss is the only reason that they are High.
+**One loss counts once (D).** One loss can turn several ratios High together. Show every ratio with its own level, but count these as **one** High finding. Don't ask if the ratio would also be High at zero profit.
+- **Operating loss, and no loans or bonds:** Interest cover (L2, L13, L16) and Use of capital (E9). This applies only if the operating loss got smaller compared with revenue. Compare the last two full financial years, without one-off gains. If newer part-year figures are published, the loss must also be smaller, compared with revenue, than in the same part of the year before. If a figure isn't known, if the loss stayed the same or grew, or if the company has loans or bonds, both count.
+- **Net loss:** Dividends (E4), N3, K6, and K7 if the loss is the only part of K7 that is High. This applies only if the company made a net profit in the year before. After a net loss in both years, each family counts by itself.
 
-Show every ratio with its own level, and say that they count once. A High with another cause still counts by itself, such as L3 or L4 when there are loans, L5, L8, L9, L17, E5, S1, S2, S8, falling deposits, or a news event. For lenders to banks, the older rule in A4.9 gives the same result.
+A High with another cause still counts by itself, such as L3 or L4 when there are loans, L5, L8, L9, L17, E5, S1, S2, S8, falling deposits, or a news event. For loans to banks, the older rule in A4.9 stays.
 
 **Trend flag (D).** Compare each ratio with the year before and with three years ago. Raise a Warning\* if it got worse by 25% or more in one year, or worse in each of the last three years, even if it is still Healthy. Example: interest cover falling from 8.0x to 3.1x. No professional benchmark was found for the 25%.
 
@@ -328,11 +328,11 @@ Accounts are always months old. This check looks for what has happened since. It
 | **Medium** | Profit warning, a rating cut of any size that stays at BBB- / Baa3 or above, ordinary lawsuit, planned management change. A fine, order or settlement that is closed, if an official source says the fault is fixed and no limit on the business remains. A merger review. A tax or local inspection, until a charge or a claim against the company is reported |
 
 - **Waivers and renewals:** a waiver counts while it runs and for 12 months after it ends. A renewal is routine, and only listed, if it was agreed before the due date, L17 is 1.00x or more, and no waiver ran in the last 12 months.
-- **Size test for fines (D).** A confirmed fine, order or settlement that isn't closed is **Medium**, not High, if all three are true. It doesn't apply to start-ups, which follow the note on regulators in A2.4.
-  1. All penalties confirmed in the last 12 months add up to 5% or less of the average yearly profit before tax of the last three years. If that average is zero or negative, use 1% of the latest year's revenue. Both are examples of size limits in the auditing standard ISA 320 [A127].
-  2. It doesn't stop or limit the main business, and no licence was lost or suspended.
-  3. It isn't about fraud, false accounts, bribery or money laundering by the company or its managers.
-- **Size test for investigations (D).** An open investigation into **one** unit, site or subsidiary is **Medium** if that part brings in 5% or less of the group's revenue, no charge has been made against the company or its current managers, and it isn't about fraud, false accounts, bribery or money laundering. If the controlling shareholder's other business is investigated, and not this company, the same test applies to that shareholder's own revenue. If the share of revenue isn't known, it stays High. This test doesn't apply to start-ups either. An investigation of the company itself stays High.
+- **Size test for fines (D).** A fine, order or settlement that isn't closed is **Medium**, not High, if all three are true. This also applies if it is reported but not yet confirmed, as long as the amount is known. It doesn't apply to start-ups, where it stays High and the note on regulators in A2.4 also applies.
+  1. All penalties confirmed or reported in the last 12 months, plus older ones that are still open, add up to 5% or less of the average yearly profit before tax of the last three years. If that average is zero or negative, or if an amount isn't known, the event stays High. The 5% is an example of a size limit in the auditing standard ISA 320 [A127].
+  2. It doesn't stop or limit the main business, and none of the company's own licences was lost, suspended or shortened.
+  3. It isn't about fraud, false accounts, bribery or money laundering by the company or its managers. A fine for weak checks against money laundering counts as being about money laundering.
+  An open investigation has no size test. It stays High.
 - **Former managers:** an investigation into someone who left the company, or its controlling shareholder, more than 12 months before it was announced is **Medium**. This applies only if that person no longer holds a post at either of them and no longer controls either of them. It is High if an official source or the company says that the company itself is under investigation, that its accounts are affected, or that it lost money because of that person. If only reliable news says so, it is a High event that isn't confirmed (step 5). Anyone who left later than that counts as a current manager.
 - **The cost of a fine still counts in the ratios,** even if the event is Medium. Put any part not yet paid and not yet provided for in the accounts into the cash uses in L17, or for a bank or insurer, show its size against capital.
 
@@ -937,6 +937,7 @@ $$\text{Expected yearly return} = \left(\frac{\text{Weighted value per share} \t
 - **Always show the reverse DCF as well:** the first-year growth that today's price needs, beside last year's actual growth.
 - Show the result with the discount rate 1 point higher and lower.
 - This recipe counts as **one** method. A second one, such as peer multiples, is still required.
+- **The core test uses the DCF, or fair price-to-book for a bank or insurer.** If that method can't be used, peers alone can't fail the core test. The row "fewer than two valuation methods" then applies: Hold at best, unless an earlier row gives Sell.
 
 **When a method counts as "above the price" (D).** Its value must be above today's price after trading costs **by more than 5%**: value x 0.99783 is more than 1.05 x the price. Peer medians and discount rates aren't exact enough to support a Buy on a smaller gap. The 5% is our own judgement. A value between the price and that line counts as neither above nor below, so the methods don't agree and the best decision is Hold. The target price table below uses the same test.
 
@@ -1048,7 +1049,7 @@ Use *g* = 3%, as in the default DCF recipe, and the average ROE of the last thre
 - **If the insurer doesn't publish N1,** critical question 3 is open and the core test can't be calculated (A2.4). **If a general insurer doesn't publish N2,** list it as a gap, not as a critical question. An estimate can be shown, but must be labelled.
 - **Use the insurer's own regime.** Ratios from Hong Kong, mainland China and Europe aren't comparable with each other.
 - **Life insurers:** N2 doesn't apply. Look at price / embedded value and the growth in value of new business.
-- **Life insurers as shares: a second look before Sell (D).** The accounts leave most of the future profit on policies already sold out of ROE and book value, so fair price-to-book can be too low. If fair price-to-book gives an expected return below 0% for a life insurer, work it out again with operating return on equity, averaged over the last three years. For each year, divide the operating profit after tax that the insurer itself publishes by average ordinary shareholders' equity, measured the same way as the book value. If that profit is published only before tax, take off tax at the insurer's own effective rate for the year, or at its home country's company tax rate if the effective rate isn't meaningful, and label the result an estimate. Use a published operating return on equity only if no operating profit is given, and say which equity it uses. Never use a return on embedded value here. Use the same book value, cost of equity and *g*. If this second return is 0% or more, the core test doesn't fail, the best possible decision is **Hold**, and confidence is Medium at best. Every other row of A2.4 still applies, so a confirmed Critical event or High findings in two or more families still give Sell. If the second return is also below 0%, if the operating return is 3% or less, or if no operating figure is published, the first result stands. This can never lead to a Buy. Always show price / embedded value beside it if it is published. A life insurer here earns more than half of its profit from life, health and long-term savings policies.
+- **Life insurers as shares: a second look before Sell (D).** The accounts leave most of the future profit on policies already sold out of ROE and book value, so fair price-to-book can be too low. If fair price-to-book gives an expected return below 0% for a life insurer, work it out again with operating return on equity, averaged over the last three years. For each year, divide the operating profit after tax that the insurer itself publishes by average ordinary shareholders' equity, measured the same way as the book value. That profit must belong to ordinary shareholders: after tax, borrowing costs, minority interests and payments to holders of other equity instruments. If the insurer doesn't publish it that way, and doesn't publish the items to take off, the first result stands. Use a published operating return on equity only if no operating profit is given, and say which equity it uses. Never use a return on embedded value here. Use the same book value, cost of equity and *g*. If this second return is 0% or more, the core test doesn't fail, the best possible decision is **Hold**, and confidence is Medium at best. Every other row of A2.4 still applies, so a confirmed Critical event or High findings in two or more families still give Sell. If the second return is also below 0%, if the operating return is 3% or less, or if no operating figure is published, the first result stands. This can never lead to a Buy. Always show price / embedded value beside it if it is published. A life insurer here earns more than half of its profit from life, health and long-term savings policies.
 - The Warning ranges for K1, K2, K3 and N1 are our own safety margins above the legal minimum.
 
 ## A5. Start-up: "Are the claims true, and can this become large?"
@@ -1758,7 +1759,7 @@ Expected results under version 7. HSBC's uninsured deposits (K9) weren't checked
 - [x] Version 9 written with 119, 120 and 123, after testing them on more companies (test log). Numbers 121 and 122 were withdrawn, because each rests on one company
 - [x] Round 7 run on 30 new cases under version 9. It did not pass
 - [x] Round 8 run on 30 new cases under version 10. It did not pass: 21 of 30
-- [ ] **Hans to approve or reject versions 10 and 11** (C1, changes 124 to 135). Changes 124 and 125 deal with the two limits that gave wrong or doubtful decisions in round 7. The other known limits from round 7 stay open (test log)
+- [ ] **Hans to approve or reject versions 10 and 11** (C1, changes 124 to 136). Changes 124 and 125 deal with the two limits that gave wrong or doubtful decisions in round 7. Changes 126, 127, 129 and 130 deal with four more, and 131 and 132 partly with loss-making growth companies and small fines. The limits that are left are in the test log
 - [x] A3.11 tested on six real SMEs with audited accounts (test log, version 6 rerun and round 4)
 - [ ] Test the bank statement method. No company publishes its bank statements, so this needs a real applicant or an invented one
 - [ ] Open Crystal International's 2023 annual report by hand, and check the audit opinion and share pledges. If both are clean, it is a Buy
@@ -2267,19 +2268,22 @@ On the same day Hans confirmed the version 6 fixes, the version 7 changes and th
 
 - **127 to 130** follow from cases in the test log. 129 and 130 use a 12-month line of our own, the same as for waivers. The three years in 130 is our own too, set just below the 3.5 years in [A126].
 
-**Version 11: 5 changes (31 December 2026). Dixon gave a general go-ahead before seeing the wording. Hans hasn't approved them**
+**Version 11: 6 changes (31 December 2026). Dixon gave a general go-ahead before seeing the wording. Hans hasn't approved them**
 
 | # | Change | Where | Companies that showed the problem | Can it loosen a decision? |
 |---|---|---|---|---|
-| **131** | One loss counts once. For Interest cover and Use of capital, only if the loss is getting smaller compared with revenue | A2.2 | Klaviyo, Figma, Oxford Nanopore, Reddit, Phoenix | Yes, from the bad decision to Hold or "with conditions" |
-| **132** | A small fine, or an investigation into a small unit, is Medium | A2.5 | China Mobile, Genting Singapore, WH Group, China Shenhua | Yes, from Hold to Buy |
-| **133** | The second look for life insurers can use an operating profit published before tax | A4.9 | Swiss Life. Legal & General also publishes it before tax | Yes, from Sell to Hold, never to Buy |
-| **134** | A value must beat the price by more than 5% to support a Buy | A4.7 | AXA, BYD Electronic | No |
+| **131** | One loss counts once, within limits | A2.2 | Klaviyo, Reddit, Phoenix | Yes, from the bad decision to Hold or "with conditions" |
+| **132** | A small fine is Medium | A2.5 | WH Group, China Shenhua, China Minsheng Bank | Yes, from Hold to Buy |
+| **133** | The operating profit for life insurers must be after tax, borrowing costs and minority interests | A4.9 | Swiss Life | No |
+| **134** | A value must beat the price by more than 5% to support a Buy | A4.7 | AXA, BYD Electronic, Bank of Communications | No |
 | **135** | An owner's undrawn loan isn't a bank line | A2.1 | Chinese Estates | No |
+| **136** | Peers alone can't fail the core test. This writes down what the tests already did | A4.7 | Geely, Phoenix | Only where a reader did it differently |
 
-**Tested before writing** (lists in [test_records/version_11/screens.md](test_records/version_11/screens.md)). Weak points: 131 also loosens Casper, Lyft, Uber and Blue Apron, whose shares later fell a lot. 132 rests on size limits meant for auditors, not for lenders. 134 and 135 rest on one or two companies each, but both only make decisions more careful.
+**Tested before writing** (lists in [test_records/version_11/screens.md](test_records/version_11/screens.md)). Weak points: 131 also loosens Casper, Lyft and Uber if they had no loans, and their shares later fell a lot. 132 rests on a size limit meant for auditors, not for lenders, and among the logged cases it changes only WH Group's decision. 133 to 135 rest on one to three companies each, but they only make decisions more careful.
 
-**Not changed, because only one company shows the problem:** Direct Line (a loss and a sudden CEO exit give No lend for an insurer), DFI (shop leases in L8 and L9), and the iQIYI investigation at Baidu.
+**An AI review of the draft found ten problems.** All were dealt with before the freeze. Two parts were withdrawn: a size test for investigations, because it rested on China Mobile alone, and a softer second look for life insurers, because it rested on Swiss Life alone and used profit before borrowing costs.
+
+**Not changed, because only one company shows the problem:** Swiss Life (the 8% floor in a currency with very low interest rates), Direct Line (a loss and a sudden CEO exit give No lend for an insurer), DFI (shop leases in L8 and L9), and the iQIYI investigation at Baidu.
 
 ## C2. Finance reviewer sign-off
 
@@ -2488,4 +2492,4 @@ A smaller bank's own liquidity ratios take the place of K2 and K3. A check that 
 | 30 December 2026 | Versions 6 and 7 and their small details | Confirmed by Hans |
 | 30 December 2026 | **Version 9:** changes 119, 120 and 123 | Approved by Hans, who said that Dixon approves too. Made between rounds |
 | 31 December 2026 | **Version 10:** changes 124 to 130, the wording of point 1, the count of cases that pass, and no fixed last round | Dixon's general go-ahead. **Hans still has to approve.** Made between rounds |
-| 31 December 2026 | **Version 11:** changes 131 to 135 | Dixon's general go-ahead. **Hans still has to approve.** Made between rounds, after round 8 |
+| 31 December 2026 | **Version 11:** changes 131 to 136 | Dixon's general go-ahead. **Hans still has to approve.** Made between rounds, after round 8 |
