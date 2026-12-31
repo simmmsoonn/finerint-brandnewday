@@ -2314,7 +2314,7 @@ On the same day Hans confirmed the version 6 fixes, the version 7 changes and th
 
 | # | Change | Where | Companies that showed the problem | Can it loosen a decision? |
 |---|---|---|---|---|
-| **137** | A second look for companies that are still building | A4.7 | Hang Lung, WuXi Biologics. The rough screen changes 9 other companies or dates | Yes, from Sell to Hold, never to Buy |
+| **137** | A second look for companies that are still building | A4.7 | Hang Lung, WuXi Biologics. The rough screen changes 9 companies | Yes, from Sell to Hold, never to Buy |
 | **138** | F4 compares an index fund with the cheapest fund on the same index, and says which funds count | A8.2 | ChinaAMC CSI 300, CSOP Hang Seng TECH | Only with fewer than three similar funds. For index funds it is stricter |
 | **139** | A waiver that has ended is Medium if the old limit is met again | A2.5 | Las Vegas Sands, Howmet [A128] | Yes, from Sell or Hold upwards |
 | **140** | The renewal note covers listed REITs. This says how to read the older rule | A2.5 | Regal REIT | No |
