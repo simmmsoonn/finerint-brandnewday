@@ -68,3 +68,7 @@
 - No rule changes until the round ends, and no company is replaced after this point. HKEX sites and mirror copies aren't opened.
 
 **Limits known in advance:** the later history of Studio City, HomeStreet, Rubrik, Klarna, Zeekr, AMC and some shares is partly known. Search summaries showed a few headline figures while documents were collected. DBS and QBE block automated access, so public copies from the Singapore exchange and a US regulator are used. The deposit rate rests on one comparison page.
+
+## First check locked
+
+31 December 2026, 08:35 Hong Kong time, before the second check started. SHA-256 of all 30 first answers: `49945b132645e156b31712c2ed94b7ca796477979b4601cb2cf576becd814dd6`.
