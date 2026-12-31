@@ -1,0 +1,4 @@
+pymupdf
+yfinance
+xlrd
+openpyxl
