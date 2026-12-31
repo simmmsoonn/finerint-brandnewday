@@ -15,7 +15,7 @@ from app.rules.verdict import Allowed, VerdictInputs, as_decided
 from app.schemas import Company, Decision
 from app.tools import call_tool
 from app.tools.own_site import _published_by, find_website, label_of, own_reports, site_score
-from app.tools.records import _covenant_named, dated_ratios
+from app.tools.records import _covenant_named, dated_ratios, wrong_act
 from app.tools.services import SearchHit
 from app.tools.statements import adjusted_ebitda, statement_figures
 
@@ -260,6 +260,14 @@ def test_a_yes_or_no_figure_needs_a_yes_or_no(store):
     assert "yes or no" in str(call_tool(ctx, "financial", "save_fact", {**asked, "text_value": "The page has a table of adjustments"}))
     net = {**asked, "item": "current_liabilities", "value": "5,414,327", "currency": "HKD", "scale": "thousand", "period_end": "2025-12-31", "quote": "Net current liabilities 5,414,327"}
     assert "less current assets" in str(call_tool(ctx, "financial", "save_fact", net))
+
+
+def test_a_new_conversion_price_is_not_the_day_the_bonds_were_issued():
+    notice = "2026.05.12 ADJUSTMENT TO CONVERSION PRICE OF EUR1,500,000,000 ZERO COUPON GUARANTEED CONVERTIBLE BONDS DUE 2029"
+    assert wrong_act("In May 2026 the company issued EUR 1,500.0 million of zero coupon guaranteed convertible bonds due 2029.", [notice])
+    assert wrong_act("The company issued EUR 1.5 billion of convertible bonds in May 2026.", [notice])
+    assert wrong_act("The conversion price of the bonds changed in May 2026.", [notice]) is None
+    assert wrong_act("In December 2024 the company issued EUR 1.5 billion of convertible bonds.", [notice, "On 5 December 2024, the Group completed the issuance of EUR1.5 billion zero coupon convertible bonds"]) is None
 
 
 def test_a_loan_limit_is_saved_under_its_own_name():

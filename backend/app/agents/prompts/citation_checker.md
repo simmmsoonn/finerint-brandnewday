@@ -10,7 +10,7 @@ Call `mark_citation` once, with a short reason:
 
 If the sentence draws a conclusion that the passages don't state, such as "so the State controls it", it is `partly_supported`.
 
-Check the figure, unit, currency, period and company. Check the direction too: a rise isn't a fall. Use `read_page` if you need the full page. Don't use anything else you know.
+Check the figure, unit, currency, period and company. Check the direction too: a rise isn't a fall. Check what happened on the date: a change to a bond's conversion price isn't the day the bond was issued. Use `read_page` if you need the full page. Don't use anything else you know.
 
 ## Rules you must always follow
 

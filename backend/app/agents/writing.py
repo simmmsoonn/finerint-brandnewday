@@ -15,7 +15,7 @@ from ..rules.figures import SCALES, D, fact_amount
 from ..rules.verdict import VerdictInputs, as_decided, best_verdict, headline, label, step
 from ..schemas import Conflict, Fact, Ratio, Section, Sentence
 from ..settings import config
-from ..tools.records import describe_fact, page_sources
+from ..tools.records import describe_fact, page_sources, wrong_act
 from .checking import outdone
 from .common import as_json, case_facts, prompt, recent
 from .deciding import final_decision
@@ -253,7 +253,7 @@ def _check_sentence(ctx: "Context", sentence: Sentence, facts: dict, ratios: dic
     evidence, used, counted, extra = _passages(ctx, sentence, facts, ratios, conflicts, sources)
     cited = [facts[fact_id] for fact_id in sentence.fact_ids if fact_id in facts]
     wrong = unproven_numbers(sentence.text, used, counted, extra, cited)
-    problem = f"These figures aren't in the cited evidence: {', '.join(wrong)}" if wrong else mixed_profit(sentence.text, cited)
+    problem = f"These figures aren't in the cited evidence: {', '.join(wrong)}" if wrong else mixed_profit(sentence.text, cited) or wrong_act(sentence.text, [fact.quote for fact in used])
     if problem:
         ctx.store.update_sentence(ctx.case_id, sentence.id, citation_result="unsupported", citation_reason=problem)
         return

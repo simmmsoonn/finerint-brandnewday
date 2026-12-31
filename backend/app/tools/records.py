@@ -650,6 +650,21 @@ def compare_facts(ctx: "Context", agent: str, args: CompareFacts) -> dict[str, A
 _RECORD_KEEPING = re.compile(r"\b(filed|label(l)?ed|saved|stored|tagged|placed|recorded|classified) (under|as|in)\b[^.]{0,60}\b(LEN|COM|EQ|STA|USER)-\d|\bfact(s)? label(l)?ed\b|\bfact_[0-9a-f]{6}|\bquestion (LEN|COM|EQ|STA)-\d", re.I)
 
 
+_SECURITY = r"(bonds?|notes?|debentures?|shares|securities)"
+_DAY_NAMED = rf"\b(in|on)\s+(\d{{1,2}}\s+)?({'|'.join(_MONTHS)})\s+(\d{{1,2}},?\s+)?20\d\d\b"
+_ISSUED_THEN = re.compile(rf"{_DAY_NAMED}[^.;]{{0,60}}\b(issued|raised|sold|placed|launched)\b[^;]{{0,160}}{_SECURITY}|\b(issued|raised|sold|placed|launched)\b[^;]{{0,160}}{_SECURITY}[^;]{{0,80}}{_DAY_NAMED}", re.I)
+_LATER_ACT = re.compile(r"adjustments?\s+(to|of)|conversion price|redemption|redeem|repurchase|buy-?back|cancellation|interest payment|repayment|maturity|voting results", re.I)
+_ISSUE_WORDS = re.compile(r"\bissu(ed|ance|ing)\b|\bissue of\b|\bcompleti(on|ng)\b|\bcompleted\b|\bplac(ed|ing|ement)\b|\braised\b|\bsold\b|\blaunch|发行|發行", re.I)
+
+
+def wrong_act(text: str, quotes: list[str]) -> str | None:
+    """A later step, such as a new conversion price, read as the day the bonds were issued. A live run said that ANTA issued bonds in May 2026,
+    from a notice about their conversion price. They were issued in December 2024."""
+    if _ISSUED_THEN.search(text) and any(_LATER_ACT.search(quote) for quote in quotes) and not any(_ISSUE_WORDS.search(quote) for quote in quotes):
+        return "The passage gives the date of a later step, such as a change of the conversion price. It doesn't say when they were issued"
+    return None
+
+
 class LogConflict(Arguments):
     question_id: str
     type: Literal["number", "status", "story", "timing", "omission"]
@@ -666,6 +681,8 @@ def log_conflict(ctx: "Context", agent: str, args: LogConflict) -> dict[str, Any
     if _RECORD_KEEPING.search(args.likely_explanation):
         raise ToolProblem("This is about how a fact was stored, not about the company. A conflict needs two sources that disagree about the company itself")
     facts = _facts(ctx, args.fact_ids)
+    if problem := wrong_act(args.likely_explanation, [fact.quote for fact in facts]):
+        raise ToolProblem(f"{problem}. Find the day they were issued first, or don't log this")
     involved = set(args.fact_ids) | set(args.claim_ids)
     for conflict in ctx.store.conflicts(ctx.case_id):
         if involved == set(conflict.fact_ids) | set(conflict.claim_ids):
