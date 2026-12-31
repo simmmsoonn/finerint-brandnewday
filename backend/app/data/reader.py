@@ -60,7 +60,7 @@ def real_type(content: bytes) -> str:
                 names = {info.filename for info in infos}
                 if sum(info.file_size for info in infos) > _UNZIPPED_LIMIT or len(infos) > 20000:
                     raise Unsupported("This file unpacks to an unsafe size")
-        except zipfile.BadZipFile as error:
+        except (zipfile.BadZipFile, NotImplementedError, ValueError, OSError) as error:
             raise Unreadable("This file is damaged") from error
         if any(name.lower().endswith("vbaproject.bin") for name in names):
             raise Unsupported("This file contains macros. Save it without macros and upload it again")
@@ -72,11 +72,13 @@ def real_type(content: bytes) -> str:
     raise Unsupported("Only PDF, DOCX, XLSX and PPTX files can be read")
 
 
-def read_file(content: bytes, transcribe: Transcriber | None = None) -> ReadResult:
+def read_file(content: bytes, transcribe: Transcriber | None = None, *, limit_mb: int | None = None) -> ReadResult:
+    """limit_mb: the largest file. An upload's limit if left out. A report from the company's own site may be larger."""
+    limit_mb = limit_mb or config()["limits"]["upload_mb"]
     if not content:
         raise Unsupported("This file is empty")
-    if len(content) > config()["limits"]["upload_mb"] * 1024 * 1024:
-        raise Unsupported(f"This file is larger than {config()['limits']['upload_mb']} MB")
+    if len(content) > limit_mb * 1024 * 1024:
+        raise Unsupported(f"This file is larger than {limit_mb} MB")
     kind = real_type(content)
     try:
         pages = {"pdf": lambda: _pdf(content, transcribe), "docx": lambda: _docx(content), "xlsx": lambda: _xlsx(content), "pptx": lambda: _pptx(content)}[kind]()

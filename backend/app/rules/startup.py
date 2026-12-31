@@ -134,8 +134,8 @@ def round_terms(figures: Figures, intake: Intake) -> list[Ratio]:
     """Post-money, the new investor's share, and what an earlier 100% becomes after the round."""
     before = figures.get("pre_money_valuation") or (Fig(D(intake.pre_money_valuation)) if intake.pre_money_valuation else None)
     new = figures.get("new_investment") or (Fig(D(intake.proposed_amount)) if intake.proposed_amount else None)
-    if before is None or new is None:
-        return []
+    if before is None or new is None or before.value < 0 or new.value < 0 or before.value + new.value == 0:
+        return []  # A valuation or an investment can't be negative, so one was misread
     pool = figures.get("option_pool_new") or (Fig(D(intake.new_option_pool)) if intake.new_option_pool else None)
     after = plus(before, new)
     share = new / after

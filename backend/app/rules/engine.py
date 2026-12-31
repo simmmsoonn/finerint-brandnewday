@@ -7,6 +7,8 @@ from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any, Iterable
 
+from pydantic import ValidationError
+
 from ..schemas import Case, Claim, Conflict, Document, Fact, Finding, Question, Ratio
 from ..settings import config
 from .equity import Valuation, equity_ratios, pre_tax_profit, value_shares
@@ -114,7 +116,10 @@ def fill_from_papers(case: Case, history: History) -> list[str]:
     intake, get, filled = case.intake, history.current.get, []
 
     def fill(name: str, value: object, words: str) -> None:
-        setattr(intake, name, value)
+        try:
+            setattr(intake, name, value)
+        except ValidationError:
+            return  # Such as "(55)" staff, a misread figure. It stays unknown
         filled.append(f"{words} is taken from the stored documents, because it wasn't given")
 
     if case.goal != "lender":

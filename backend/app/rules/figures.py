@@ -255,7 +255,7 @@ def build_history(facts: list[Fact], sources: dict[str, SourceInfo], company: st
 
     # The currency most of the accounts are in. Convenience translations into another currency are left out.
     counted = Counter(fact.currency for fact in usable if fact.currency and kinds[fact.item]["kind"] in ("flow", "balance"))
-    currency = counted.most_common(1)[0][0] if counted else None
+    currency = min(counted, key=lambda name: (-counted[name], name)) if counted else None  # A tie never depends on which fact was saved first
     rates = history.rates = _rates(usable, currency)
 
     def choose(item: str, matches: list[Fact], label: str) -> Fig | None:

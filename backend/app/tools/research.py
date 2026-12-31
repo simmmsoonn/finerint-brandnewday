@@ -191,7 +191,7 @@ def fetch_page(ctx: "Context", agent: str, args: FetchPage) -> dict[str, Any]:
     title = hit.title if hit else urlsplit(page.url).path.rsplit("/", 1)[-1] or page.url
     if page.content[:5] == b"%PDF-" or "pdf" in page.content_type:
         try:
-            result = read_file(page.content)
+            result = read_file(page.content, limit_mb=config()["limits"]["filing_mb"])
         except Unreadable as error:
             raise ToolProblem(str(error)) from error
         published = hit.published if hit else None
