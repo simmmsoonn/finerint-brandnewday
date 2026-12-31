@@ -30,7 +30,7 @@ This prepares the sign-off in sections C2 and C3 of the [finance reference](due_
 | Two checks agree on at least 27 | 28, met | 28, met |
 | **Cases that pass, target 27** | **21** | **24** (23 of 29 without WellChange, a repeat by mistake) |
 
-**Decision needed from Hans:** approve or reject changes 124 to 140. Dixon gave a general go-ahead and merged version 10 into `main`. The table with the effect and weak point of each change is in [context.md](context.md), and the exact wording is in C1 of the finance reference.
+**Hans approved all 17 changes, 124 to 140, on 31 December 2026,** before round 10 started. They were approved together, from a short summary, not the exact wording of each one. Hans approved the three changes to the pass standard in C5 separately the same day. Dixon gave a general go-ahead and merged version 10 into `main`. The table with the effect and weak point of each change is in [context.md](context.md), and the exact wording is in C1 of the finance reference.
 
 **Look hardest at these,** because they loosen decisions on thin evidence: **131** (one loss counts once), **132** (small fines), **137** (companies still building) and **139** (ended waivers). **140** goes the other way and may be too strict for Hong Kong REITs.
 

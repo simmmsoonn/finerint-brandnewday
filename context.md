@@ -12,7 +12,7 @@
 
 Dixon's goal: keep going until at least **27 of 30** cases pass in one round.
 
-**One thing only you can do:** approve or reject versions 10, 11 and 12 (changes 124 to 140, table below). Dixon merged version 10 into `main`. You haven't approved any of the three.
+**Hans approved all 17 changes, 124 to 140, on 31 December 2026,** before round 10 started. They were approved together, from a short summary, not the exact wording of each one. The three changes to the pass standard (C5) aren't numbered. Hans approved them separately the same day, also before round 10 started. The header of the rules file still says that Hans hasn't approved versions 10 to 12: correct it **after** round 10, because the file is frozen.
 
 ## The project
 
@@ -27,9 +27,9 @@ FinePrint is a goal-based due diligence agent for the Hong Kong AI Agents Challe
 
 | Branch | What it holds | Approved by |
 |---|---|---|
-| `main` | Rule version 10 | Dixon merged it on 31 December. Not Hans |
-| `finance/version-11` | Version 11, and the results of round 9 | Dixon gave a general go-ahead without reading the wording. Not Hans |
-| **`finance/version-12`** | **Version 12, the plan and kit for round 10, and everything above. Work here** | Same |
+| `main` | Rule version 10 | Dixon merged it on 31 December. Hans approved changes 124 to 130 the same day |
+| `finance/version-11` | Version 11, and the results of round 9 | Dixon gave a general go-ahead without reading the wording. Hans approved changes 131 to 136 |
+| **`finance/version-12`** | **Version 12, the plan and kit for round 10, and everything above. Work here** | Dixon: same. Hans approved changes 137 to 140 |
 
 - **Passed rounds: zero of nine,** with 262 tests. "Real lending or investment decisions" stays **No**.
 - **No person has signed.** The reviews so far were done by AI.
@@ -55,7 +55,7 @@ FinePrint is a goal-based due diligence agent for the Hong Kong AI Agents Challe
 | CK Asset (1113) | Sell, doubtful / no | The DCF leaves out HK$79bn to HK$90bn of joint ventures and stakes. E1 and E9 are hard on property groups | Not fixed. Only one company shows it |
 | Studio City | Lend with conditions, both doubtful | T3 ignores planned building, so a loss-maker with much cash can pass | Not fixed. Only one company shows it |
 
-## Changes that need Hans's decision
+## Changes 124 to 140, approved by Hans on 31 December 2026
 
 Exact wording is in C1 of the [rules](due_diligence_agent_finance_reference_1.md). "Looser" means that a decision can get better.
 
@@ -133,7 +133,9 @@ Not in the repo, because this repo is public and the documents belong to others:
 
 **Before 3 January**
 - [ ] Round 10 (Hans)
-- [ ] Hans's decision on changes 124 to 140
+- [x] Hans's decision on changes 124 to 140: all approved on 31 December 2026
+- [x] Hans's decision on the three changes to the pass standard in C5: approved on 31 December 2026
+- [ ] After round 10: correct the header of the rules file, which still says that Hans hasn't approved versions 10 to 12
 - [ ] **Hans and Dixon: which rule version goes into the submission?** The rules have changed three times in one day, and the code follows an older version. Yohanes needs a final answer
 - [ ] Yohanes: move the code to that version. The app itself has no measured accuracy yet
 
