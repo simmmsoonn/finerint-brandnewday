@@ -132,7 +132,7 @@ def exchange(history: History, intake: Intake) -> Fig | None:
 
     A price that an agent found was once compared 1 to 1, whatever its currency. For a US dollar company with a Hong Kong price that is almost 8 times too much.
     """
-    if intake.fx_to_reporting_currency:
+    if intake.fx_to_reporting_currency and D(intake.fx_to_reporting_currency) > 0:
         return Fig(D(intake.fx_to_reporting_currency), notes=("Exchange rate given by the user",))
     currency = price_currency(history, intake)
     if currency == "":  # Neither the price nor the accounts name a currency, so there is nothing to convert
@@ -324,6 +324,12 @@ def scenario_return(targets: list[tuple[Decimal, Decimal]], dividends: Decimal, 
     """Probability-weighted total return, after trading costs, turned into a yearly figure."""
     total = sum((probability * ((target + dividends) / price - 1) for target, probability in targets), ZERO)
     return annualise(total - config()["equity"]["trading_cost"], years)
+
+
+def _holding_years(intake: Intake) -> Decimal | None:
+    """From a month to 100 years. Anything else, such as 0, can't be turned into a yearly return."""
+    years = D(intake.holding_years) if intake.holding_years else None
+    return years if years and ONE / 12 <= years <= 100 else None
 
 
 def annualise(total: Decimal, years: Decimal) -> Decimal:
@@ -713,15 +719,15 @@ def value_shares(history: History, intake: Intake, *, financial: bool = False, s
     if intake.targets:
         cases = {name: getattr(intake.targets, name) for name in ("bull", "base", "bear")}
         pairs = [(D(case.price), D(case.probability)) for case in cases.values()]
-        dividends, years = D(intake.expected_dividends or "0"), D(intake.holding_years or "1")
+        dividends, years = D(intake.expected_dividends or "0"), _holding_years(intake) or ONE
         expected = scenario_return(pairs, dividends, price.value, years)
         bear = annualise((D(cases["bear"].price) + dividends) / price.value - 1 - rule["trading_cost"], years)
         weighted = sum((target * chance for target, chance in pairs), ZERO)
         notes = ["Target prices and probabilities are the user's own judgement"]
         if intake.expected_dividends is None:
             notes.append("No expected dividends were given, so none are included")
-        if intake.holding_years is None:
-            notes.append("No holding period was given, so one year is assumed")
+        if _holding_years(intake) is None:
+            notes.append("No holding period was given, so one year is assumed" if intake.holding_years is None else f"A holding period of {intake.holding_years} years can't be used, so one year is assumed")
         candidates.append((Method("User target prices", weighted, price.facts, tuple(notes), {name: D(cases[name].price) for name in ("bear", "base", "bull")}), expected, bear))
     if financial:
         if found := fair_price_to_book(history, intake, equity_cost, price, required, out):

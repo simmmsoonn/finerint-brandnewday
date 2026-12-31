@@ -19,9 +19,9 @@ log = logging.getLogger("finerint")
 def send_reset(keys: Secrets, address: str, link: str) -> None:
     """Never raises: the person must not learn from an error whether the address has an account."""
     message = EmailMessage()
-    message["Subject"], message["From"], message["To"] = "Set a new password for Fine Print", keys.mail_from or keys.smtp_user, address
     message.set_content(f"Someone asked to set a new password for your Fine Print account.\n\nOpen this link within 30 minutes. It works once:\n{link}\n\nIf it wasn't you, ignore this email. Your password stays the same.\n")
     try:
+        message["Subject"], message["From"], message["To"] = "Set a new password for Fine Print", keys.mail_from or keys.smtp_user, address
         if keys.smtp_port == 465:
             server = smtplib.SMTP_SSL(keys.smtp_host, 465, timeout=20, context=tls())
         else:
@@ -32,7 +32,7 @@ def send_reset(keys: Secrets, address: str, link: str) -> None:
             if keys.smtp_user:
                 server.login(keys.smtp_user, keys.smtp_password)
             server.send_message(message)
-    except (OSError, smtplib.SMTPException) as error:
+    except Exception as error:  # noqa: BLE001 - also an address that can't be written in an email
         log.error("a reset email couldn't be sent: %s", type(error).__name__)  # Never the address or the link
 
 

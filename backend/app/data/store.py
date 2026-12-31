@@ -150,10 +150,11 @@ class OwnerStore:
             db.execute("BEGIN IMMEDIATE")
             try:
                 yield db
+                db.execute("COMMIT")
             except BaseException:
-                db.execute("ROLLBACK")
+                if db.in_transaction:  # A full disk can end the transaction by itself
+                    db.execute("ROLLBACK")
                 raise
-            db.execute("COMMIT")
 
     def _create_tables(self) -> None:
         case_link = "TEXT NOT NULL REFERENCES cases(id) ON DELETE CASCADE"

@@ -40,7 +40,7 @@ def cap(code: str, level: str | None) -> tuple[str | None, bool]:
 def show(value: Decimal, unit: str) -> str:
     """Rounded for display only (A2.1 #10)."""
     def rounded(number: Decimal, places: str) -> str:
-        with localcontext(prec=80):  # A misread figure can have more digits than the normal 28. It should look absurd, not end the run
+        with localcontext(prec=max(28, number.adjusted() + 10)):  # A misread figure can have more digits than the normal 28. It should look absurd, not end the run
             return f"{number.quantize(Decimal(places), ROUND_HALF_UP):,f}"
     if unit == "percent":
         return f"{rounded(value * 100, '0.1')}%"

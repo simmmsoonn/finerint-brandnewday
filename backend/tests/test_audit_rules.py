@@ -62,3 +62,14 @@ def test_a_damaged_office_file_is_reported_as_damaged():
     content[directory + 6] = 200  # "Needs version 20.0 of ZIP", which no program has
     with pytest.raises(Unreadable, match="damaged"):
         read_file(bytes(content))
+
+
+@pytest.mark.parametrize("answers", [{"holding_years": "0"}, {"holding_years": "-1"}, {"holding_years": "0.0000001"}, {"fx_to_reporting_currency": "0"}, {"share_price": "0"}, {"expected_dividends": "0", "holding_years": "1000000"}])
+def test_an_impossible_answer_never_ends_a_share_run(answers):
+    case = make_case(goal="equity", intake=Intake(**{"share_price": "5", "share_price_currency": "HKD", "targets": {"bull": {"price": "10", "probability": "0.3"}, "base": {"price": "5", "probability": "0.4"}, "bear": {"price": "1", "probability": "0.3"}}, **answers}))
+    evidence = simple_evidence(case, make_questions("equity"), {"revenue": "1000", "net_profit": "100", "earnings_per_share": "0.5", "shares_outstanding": "200"}, adjusted=False)
+    evidence.facts.append(fact("fx_rate_closing", "0", case=case, text_value="HKD/RMB"))
+    results = run_rules(evidence)
+    assert results.allowed.verdict in ("buy", "hold", "sell")
+    if answers.get("holding_years") == "0" and results.valuation:
+        assert any("holding period of 0 years" in note for method in results.valuation.methods for note in method.notes)

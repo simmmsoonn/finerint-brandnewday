@@ -71,9 +71,10 @@ class Throttle:
                 raise ApiError(429, "Too many tries. Wait a few minutes, then try again")
             self._tries[name] = [*recent, time.monotonic()] if count else recent
 
-    def note(self, what: str, email: str) -> None:
+    def forget(self, what: str, email: str) -> None:
+        """After the right password."""
         with self._lock:
-            self._tries.setdefault(f"{what}:{email.strip().casefold()}", []).append(time.monotonic())
+            self._tries.pop(f"{what}:{email.strip().casefold()}", None)
 
 
 class User(BaseModel):
@@ -156,12 +157,12 @@ def register(body: Register, request: Request, response: Response) -> LoggedIn:
 def login(body: Login, request: Request, response: Response) -> LoggedIn:
     """Signs in with an email address and a password."""
     state = request.app.state
-    state.throttle.check("login", body.email, 5, 60, count=False)
+    state.throttle.check("login", body.email, 5, 60, count=True)  # Counted first, so many guesses at the same moment don't all get through
     try:
         unlocked = state.accounts.login(body.email, body.password.get_secret_value())
     except WrongLogin:
-        state.throttle.note("login", body.email)
         raise ApiError(401, "The email address or password is wrong. If you made your account with Google, use the Google button", "wrong_login") from None
+    state.throttle.forget("login", body.email)
     _may_enter(request, unlocked.email)
     return _start(request, response, unlocked)
 

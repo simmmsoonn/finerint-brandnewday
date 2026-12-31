@@ -650,9 +650,11 @@ def _rates(facts: list[Fact], currency: str | None) -> dict[tuple[str, str], Fig
             continue
         base, quote = [code(part) for part in fact.text_value.split("/", 1)]
         value, when = fact_amount(fact), fact.item.removeprefix("fx_rate_")
-        if value and quote == code(currency):
+        if value is None or not Decimal("0.000001") < value < 1000000:
+            continue  # Zero, negative or misread
+        if quote == code(currency):
             rates.setdefault((base, when), Fig(value, (fact.id,)))
-        elif value and base == code(currency):
+        elif base == code(currency):
             rates.setdefault((quote, when), Fig(1 / value, (fact.id,)))
     twin = {"HKD": "USD", "USD": "HKD"}.get(code(currency) or "")
     if twin:  # The peg, if no document gives a rate

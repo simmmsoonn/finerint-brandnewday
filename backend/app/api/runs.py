@@ -12,7 +12,7 @@ from ..data.encryption import KeyDropped
 from ..data.store import NotFound
 from ..rules.verdict import VerdictInputs
 from .cases import CaseView, view
-from .deps import CurrentOwner
+from .deps import CurrentOwner, session_token
 from .errors import ApiError
 
 _WAITING = CapacityLimiter(500)  # Threads of their own for open progress pages. The normal 40 answer every other request
@@ -62,6 +62,7 @@ def saved_inputs(owner: Any, case_id: str) -> VerdictInputs:
 async def progress(case_id: str, owner: CurrentOwner, request: Request, last_event_id: Annotated[str | None, Header()] = None) -> StreamingResponse:
     case = await to_thread.run_sync(owner.store.get_case, case_id)
     jobs, key = request.app.state.jobs, (owner.user_id, case_id)
+    session = session_token(request)
     after = int(last_event_id) if (last_event_id or "").isdecimal() else 0
     if not jobs.progress.last(key) and (saved := await to_thread.run_sync(owner.store.latest_run, case_id)):
         jobs.progress.restore(key, saved["state"].get("log") or [])  # The server was restarted
@@ -84,8 +85,8 @@ async def progress(case_id: str, owner: CurrentOwner, request: Request, last_eve
             for item in found:
                 seen = item["id"]
                 yield event(dict(item))
-            if await request.is_disconnected():
-                return
+            if await request.is_disconnected() or request.app.state.sessions.owner(session) is None:
+                return  # The page was closed, or the person logged out
             running = jobs.is_running(owner, case_id)
             found = await to_thread.run_sync(jobs.progress.wait, key, seen, 1.0, limiter=_WAITING)
             if not found and not running:

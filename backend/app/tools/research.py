@@ -157,6 +157,24 @@ def check_query(ctx: "Context", query: str) -> None:
         raise ToolProblem("The search repeats words from an uploaded private file. Use names and public topics")
 
 
+def check_address(ctx: "Context", url: str) -> None:
+    """An address can carry words away as well as a search can: words on a page could tell an agent to open example.com/?note=<the applicant's accounts>."""
+    if url in ctx.search_hits or url in ctx.own_files or not (private := ctx.private_pages()):
+        return
+    parts = urlsplit(url)
+    said = unquote(unquote(f"{(parts.hostname or '').replace('.', ' ')} {parts.path} {parts.query} {parts.fragment}".replace("+", " ")))
+    if has_id_number(said) or re.search(r"[A-Za-z0-9+/=_-]{120,}", parts.query):
+        raise ToolProblem("This address carries data in it. Open a page from a search result, or one linked on a page you read")
+    name = company_words(ctx.case.company.legal_name)
+    words = [word for word in re.findall(r"[^\W_]+", said) if word.casefold() not in name]
+    pieces = [" ".join(words[start:start + 4]) for start in range(len(words) - 3)] + [run[start:start + 6] for run in re.findall(r"[\u3400-\u9fff]{6,}", said) for start in range(len(run) - 5)]
+    figures = [figure for figure in re.findall(r"\d[\d,]*\.?\d*", said) if len(re.sub(r"\D", "", figure)) >= 6 and not re.fullmatch(r"(19|20)\d{4,12}", figure)]
+    whole = [re.sub(r"\D", "", figure.split(".")[0]) for figure in figures]
+    figures += [f"{int(number):,}" for number in whole if number]  # A page prints 4,812,773, and an address says 4812773
+    if any(ctx.index.contains_private(piece, private) for piece in [*pieces, *figures]):
+        raise ToolProblem("This address repeats words or figures from an uploaded private file, so it isn't opened")
+
+
 @tool("web_search", "Searches news and public web pages. Results are short extracts. Call fetch_page on a result to store it before saving a fact from it.", WebSearch)
 def web_search(ctx: "Context", agent: str, args: WebSearch) -> dict[str, Any]:
     check_query(ctx, args.query)
@@ -176,6 +194,7 @@ class FetchPage(Arguments):
 
 @tool("fetch_page", "Reads one public page and stores a short extract with its link, or the whole file if it is a filing on the company's own or an official site. HKEX sites are blocked.", FetchPage)
 def fetch_page(ctx: "Context", agent: str, args: FetchPage) -> dict[str, Any]:
+    check_address(ctx, args.url)
     company, hit = ctx.case.company, ctx.search_hits.get(args.url)
     for document in ctx.store.documents(ctx.case_id):
         if document.url == args.url or (document.kind == "filing" and document.url and _file_key(document.url) == _file_key(args.url)):

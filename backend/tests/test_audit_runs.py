@@ -135,7 +135,8 @@ def test_waiting_progress_streams_leave_the_threads_free():
 
         async def connected():
             return False
-        request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(jobs=jobs)), is_disconnected=connected)
+        sessions = SimpleNamespace(owner=lambda token: token)
+        request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(jobs=jobs, sessions=sessions)), is_disconnected=connected, headers={"authorization": "Bearer x"}, cookies={})
         response = await runs.progress("case", SimpleNamespace(user_id="u", store=store), request, "²")  # A number that int() can't read
         body = response.body_iterator
         await body.__anext__(), await body.__anext__()
