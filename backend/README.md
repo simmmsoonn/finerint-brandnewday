@@ -182,6 +182,7 @@ Real models on real filings made mistakes that no offline test had shown. Code n
 
 - **Debt** is added up from its parts and checked against the company's stated totals. A line for "borrowings" alone can't hide leases or bonds, and the part of a long loan that is due this year is never counted twice.
 - **Standard figures** that the researchers missed are filled in from the company's XBRL data at the SEC, each with its page and quote.
+- **A company that doesn't file with the SEC** has its reports on its own website. Intake finds that site by the company's name and shows it on the approval screen. Before the first research round, code stores the newest annual, interim and quarterly reports from it (`app/tools/own_site.py`) and reads the standard lines of the statements (`app/tools/statements.py`). A statement counts only if its heading, currency, scale and both dates are clear, and if it adds up. A file that the company's own site forwards or links to counts as the company's own.
 - **Adjusted EBITDA**, which sets L3, L4 and the core tests when a company publishes it, is read by code from the company's own reconciliation table if the researchers miss it. The column is found by the year's depreciation and net profit.
 - **One date for the balance sheet.** Figures from two dates are never mixed, and one stray figure can't change which year the accounts are for. A start-up's runway uses its newest cash, with the prepaid money and the burn of the same date.
 - **Covenants** count only while their loan is shown to be outstanding.
@@ -246,7 +247,9 @@ All 74 changes of the [finance team's list](../RULES_CODE_CHANGES.md) are built.
 - **K6 without a cost of equity** is an estimate with a beta of 1, because there is no free source for beta. It never counts as a finding. The interest rates and premiums behind it are in `cost_of_equity_estimate` in `settings.yaml`. Refresh them each month, or enter the cost of equity at intake.
 - **Company announcements** are often listed by a script that the app can't run, so it needs web search to find new ones. Without search credits, upload the latest announcements.
 - **Web search costs credits.** A full run makes 20 to 30 searches, so about 50 Tavily credits at the default depth. When the plan has none left, a run goes on with stored documents and says so. `search_depth: basic` in `settings.yaml` halves the cost.
-- An SEC filing above 80 MB isn't read (`filing_mb`).
+- A report above 80 MB isn't read (`filing_mb`).
+- **A company's website isn't always found.** It isn't when the address looks nothing like the name, or when the site refuses automatic visitors. Upload the annual and interim report then. The statement reader knows English statements with two columns.
+- **With a cut-off date in the past,** a PDF without a publication date is dated by the file itself. It is refused if that is after the cut-off date or in the week before it.
 - T3 doesn't yet leave out old debt that the new loan repays (A3.10, step 4), because nothing in the intake says how much that is. The result is too strict for a refinancing loan.
 - Listed equity needs a share price with its currency, an exchange rate if the accounts are in another one, and either target prices or enough history for the default DCF. Without them the result is "Hold", marked as missing information, or "Sell".
 
