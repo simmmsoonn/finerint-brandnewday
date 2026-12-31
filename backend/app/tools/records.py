@@ -637,7 +637,7 @@ def list_facts(ctx: "Context", agent: str, args: ListFacts) -> dict[str, Any]:
 
 def page_sources(ctx: "Context") -> dict[str, Any]:
     documents = {document.id: document for document in ctx.store.documents(ctx.case_id)}
-    return {page.id: (documents[page.document_id], page.number) for page in ctx.store.pages(ctx.case_id) if page.document_id in documents}
+    return {page_id: (documents[document_id], number) for page_id, document_id, number in ctx.store.page_places(ctx.case_id) if document_id in documents}
 
 
 def describe_fact(fact: Fact, sources: dict[str, Any]) -> dict[str, Any]:

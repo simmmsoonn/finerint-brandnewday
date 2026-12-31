@@ -136,7 +136,7 @@ class Context:
     def private_pages(self) -> set[str]:
         """Pages of files the user uploaded. Their words and figures never go into a web search."""
         uploads = {document.id for document in self.store.documents(self.case_id) if document.kind == "upload"}
-        return {page.id for page in self.store.pages(self.case_id) if page.document_id in uploads} if uploads else set()
+        return {page_id for page_id, document_id, _ in self.store.page_places(self.case_id) if document_id in uploads} if uploads else set()
 
     def check_stop(self) -> None:
         if self.stop.is_set():

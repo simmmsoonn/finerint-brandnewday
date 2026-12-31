@@ -118,3 +118,24 @@ def test_a_strange_address_never_reaches_the_log(caplog):
     keys = SimpleNamespace(mail_from="", smtp_user="sender@example.com", smtp_host="localhost", smtp_port=1, smtp_password="")
     send_reset(keys, "someone\nBcc: other@example.com", "https://example.com/#code=secret")
     assert "someone" not in caplog.text and "secret" not in caplog.text and "couldn't be sent" in caplog.text
+
+
+def test_quick_lookups_see_new_pages_and_give_the_same_answers(private):
+    from app.tools.records import page_sources
+    store, case_id = private.store, private.case_id
+    assert private.index.contains_private("Chan Siu Ming", private.private_pages())
+    second = store.add_document(case_id, title="Second", kind="upload", document_type="loan_application", tier="D", content=b"y", published_on=date(2026, 5, 2), pages=[{"text": "The guarantor is Wong Ka Yan"}, {"text": "Page two"}])
+    assert not private.index.contains_private("Wong Ka Yan", private.private_pages())  # Not in the index yet
+    assert [hit.document_id for hit in (private.index.refresh(), private.index.search("guarantor"))[1]] == [second.id]
+    assert private.index.contains_private("Wong Ka Yan", private.private_pages())
+    assert {page: (document.id, number) for page, (document, number) in page_sources(private).items()} == {page.id: (page.document_id, page.number) for page in store.pages(case_id)}
+    assert private.private_pages() == {page.id for page in store.pages(case_id)}
+
+
+def test_half_an_emoji_never_stops_an_upload_or_a_run(private):
+    """Such text could not be stored at all, so one page or one answer of a model ended everything."""
+    document = private.store.add_document(private.case_id, title="Deck \ud83d", kind="upload", document_type="pitch_deck", tier="D", content=b"z", published_on=date(2026, 5, 2), pages=[{"text": "Revenue grew \ud83d fast"}])
+    [page] = private.store.pages(private.case_id, document.id)
+    assert page.text == "Revenue grew ? fast"
+    answer = call_tool(private, "business", "save_fact", {"question_id": "COM-3", "item": "growth", "text_value": "It grew \ud83d", "page_id": page.id, "quote": "Revenue grew"})
+    assert "unicode" in answer["error"] and private.store.calls(private.case_id)[-1]["tool"] == "save_fact"  # An answer the agent can correct, and the log has it

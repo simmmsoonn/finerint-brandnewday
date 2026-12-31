@@ -74,7 +74,8 @@ class Cipher:
         if isinstance(value, (bytes, bytearray)):
             plain = _BYTES + bytes(value)
         else:
-            plain = _JSON + json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode()
+            # Some PDFs and model answers hold half an emoji, which no text file can store. It becomes a question mark
+            plain = _JSON + json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode(errors="replace")
         return self.seal_bytes(table, row_id, column, plain)
 
     def open(self, table: str, row_id: str, column: str, sealed: bytes) -> Any:

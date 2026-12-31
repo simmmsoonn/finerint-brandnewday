@@ -33,11 +33,16 @@ class CaseIndex:
         self._db.execute("PRAGMA temp_store=MEMORY")
         self._db.execute("CREATE VIRTUAL TABLE pages USING fts5(text, page_id UNINDEXED, document_id UNINDEXED, number UNINDEXED, label UNINDEXED, tokenize='trigram')")
         self._known: set[str] = set()
+        self._plain: dict[str, str] = {}  # Private pages without spaces, for contains_private. Gone with the index
         self.refresh()
 
     def refresh(self, document_id: str | None = None) -> None:
         """Adds pages stored since the last call."""
-        rows = [page for page in self._store.pages(self._case_id, document_id) if page.id not in self._known]
+        if document_id is None:  # Usually nothing is new, and that can be seen without unlocking a page
+            new = list(dict.fromkeys(document for page_id, document, _ in self._store.page_places(self._case_id) if page_id not in self._known))
+        else:
+            new = [document_id]
+        rows = [page for document in new for page in self._store.pages(self._case_id, document) if page.id not in self._known] if len(new) <= 3 else [page for page in self._store.pages(self._case_id) if page.id not in self._known]
         with self._lock:
             for page in rows:
                 if page.id not in self._known:
@@ -94,13 +99,16 @@ class CaseIndex:
         """True if these words appear on one of the given pages. Used to keep private text out of web searches."""
         needle = re.sub(r"\s+", "", words).casefold()
         with self._lock:
-            return any(row[1] in page_ids and needle in re.sub(r"\s+", "", row[0]).casefold() for row in self._db.execute("SELECT text, page_id FROM pages"))
+            if new := page_ids - self._plain.keys():
+                self._plain.update((row[1], re.sub(r"\s+", "", row[0]).casefold()) for row in self._db.execute("SELECT text, page_id FROM pages") if row[1] in new)
+            return any(needle in self._plain.get(page_id, "") for page_id in page_ids)
 
     def close(self) -> None:
         with self._lock:
             self._db.execute("DROP TABLE IF EXISTS pages")
             self._db.close()
             self._known.clear()
+            self._plain.clear()
 
     def __enter__(self) -> "CaseIndex":
         return self

@@ -71,8 +71,8 @@ def make_docx(content: Content) -> bytes:
     run = line.add_run(content.note)
     run.font.size, run.font.color.rgb = Pt(8), RGBColor(0xB4, 0x23, 0x18)
     page.footer.paragraphs[0].add_run(content.footer).font.size = Pt(8)
-    document.core_properties.title, document.core_properties.author = _clean(f"{content.company}: {content.title}"), "Goal-Based Due Diligence Agent"
-    document.core_properties.subject = content.note
+    document.core_properties.title, document.core_properties.author = _clean(f"{content.company}: {content.title}")[:255], "Goal-Based Due Diligence Agent"
+    document.core_properties.subject = content.note[:255]  # Word's own limit
 
     document.add_heading(_clean(content.company), 0)
     document.add_paragraph(content.title)

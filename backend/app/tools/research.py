@@ -105,7 +105,7 @@ def _find_page(ctx: "Context", args: ReadPage) -> Page:
         if not pages:
             raise ToolProblem("That document isn't in this case, or has no pages")
         if args.page > len(pages):
-            raise ToolProblem(f"That document has {len(pages)} pages")
+            raise ToolProblem(f"That document has {len(pages)} pages" if len(pages) > 1 else f"Only one page of that document is stored. Its page_id is {pages[0].id}")
         return pages[args.page - 1]
     if not args.page_id:
         raise ToolProblem("Give a page_id, or a document_id with a page number")

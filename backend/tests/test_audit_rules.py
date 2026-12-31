@@ -1,4 +1,5 @@
 """Misread figures that an audit found to end a whole run. They came from random evidence through every rule."""
+from dataclasses import MISSING
 from decimal import Decimal
 
 import pytest
@@ -73,3 +74,15 @@ def test_an_impossible_answer_never_ends_a_share_run(answers):
     assert results.allowed.verdict in ("buy", "hold", "sell")
     if answers.get("holding_years") == "0" and results.valuation:
         assert any("holding period of 0 years" in note for method in results.valuation.methods for note in method.notes)
+
+
+def test_a_very_long_company_name_still_gives_a_word_file():
+    import io
+
+    import docx
+
+    from app.export.content import Content
+    from app.export.docx import make_docx
+    fields = {name: field.default_factory() if field.default_factory is not MISSING else field.default if field.default is not MISSING else [] if "list" in str(field.type) else "" for name, field in Content.__dataclass_fields__.items()}
+    made = docx.Document(io.BytesIO(make_docx(Content(**{**fields, "company": "中國工商銀行" * 50, "title": "Report", "note": "n" * 400}))))
+    assert len(made.core_properties.title) == 255

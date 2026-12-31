@@ -373,6 +373,10 @@ class OwnerStore:
         self.page(case_id, page_id)
         self._update("pages", page_id, {"text": text})
 
+    def page_places(self, case_id: str) -> list[tuple[str, str, int]]:
+        """Page ID, document ID and number of every page. These aren't encrypted, so nothing has to be unlocked to look them up."""
+        return [(row["id"], row["document_id"], row["number"]) for row in self._rows("pages", ["id", "document_id", "number"], case_id=case_id)]
+
     def pages(self, case_id: str, document_id: str | None = None) -> list[Page]:
         """All pages without their images, which are large and rarely needed."""
         where = {"case_id": case_id, **({"document_id": document_id} if document_id else {})}
