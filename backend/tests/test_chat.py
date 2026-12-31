@@ -5,11 +5,12 @@ import json
 import re
 import threading
 import time
+from datetime import date
 from types import SimpleNamespace
 
 import pytest
 
-from app.agents.chat import Material, _figures, terms
+from app.agents.chat import Material, _figures, _names_period, _value, day, terms
 from app.agents.common import prompt
 from app.agents.context import Context
 from app.agents.models import ModelFailed, Reply
@@ -166,7 +167,7 @@ def test_numbers_are_read_with_their_unit():
 
 def test_short_amounts_are_written_out(chat):
     turn = chat.ask("Is the profit real?", f"Net profit was RMB959.4m.\n\n```bars\nNet profit | RMB 959.4m | none\nOne-off gains | RMB2,364.1mn | none\n```\n\n{chat.link('net_profit')}")
-    assert "was RMB 959.4 million." in turn["answer"]["text"] and "Net profit | RMB 959.4 million | none\nOne-off gains | RMB 2,364.1 million | none" in turn["answer"]["text"]
+    assert "was RMB 959.4 million (2025)." in turn["answer"]["text"] and "Net profit, 2025 | RMB 959.4 million | none\nOne-off gains, 2025 | RMB 2,364.1 million | none" in turn["answer"]["text"]
 
 
 def test_a_page_is_linked_once_and_without_brackets(chat):
@@ -183,7 +184,7 @@ def test_bars_get_their_level_from_the_case(chat):
     turn = chat.ask("Why?", f"One test fails.\n\n```bars\nInterest-only cover | {cover['display']} | healthy\n12-month cash cover | {cash['display']} | high\nInterest-only cover, downside | {down['display']} | healthy\n```\n\n{link}")
     assert f"```bars\nInterest-only cover | {cover['display']} | {cover['level']}\n12-month cash cover | {cash['display']} | {cash['level']}\nInterest-only cover, downside | {down['display']} | none\n```" in turn["answer"]["text"]
     turn = chat.ask("Is the profit real?", f"Part of it is a one-off.\n\n```bars\nNet profit | RMB 959.4 million | healthy\nOne-off gains | RMB 2,364.1 million | high\n```\n\n{chat.link('net_profit')}")
-    assert "Net profit | RMB 959.4 million | none\nOne-off gains | RMB 2,364.1 million | none" in turn["answer"]["text"]
+    assert "Net profit, 2025 | RMB 959.4 million | none\nOne-off gains, 2025 | RMB 2,364.1 million | none" in turn["answer"]["text"]
     turn = chat.ask("And?", f"These differ.\n\n```bars\nNet profit | RMB 959.4 million | none\nInterest-only cover | {cover['display']} | high\n```\n\n{link}")
     assert "```" not in turn["answer"]["text"] and "| Item | Figure |" in turn["answer"]["text"]  # Units are never mixed in bars
     turn = chat.ask("And?", f"Swapped.\n\n```bars\nInterest-only cover | {cash['display']} | high\n12-month cash cover | {cover['display']} | high\n```\n\n{link}")
@@ -207,7 +208,7 @@ Let me know if you need anything else!"""
     assert text.startswith("### Great answer\nCash is strong and enough.")
     for bad in ("<", "😀", "alert", "evil", "```", "[ ]", "---", "L16", "LEN-2", "save_fact", "adjusted_ebitda", "Let me know", "> "):
         assert bad not in text, bad
-    assert "\n- Cash was RMB 14,306.0 million [" in text and "\n- Interest-only cover is" in text and "adjusted EBITDA" in text
+    assert "\n- Cash was RMB 14,306.0 million (31 December 2025) [" in text and "\n- Interest-only cover is" in text and "adjusted EBITDA" in text
 
 
 @pytest.mark.parametrize("said", ["Lend", "**Lend.**", "The verdict is now Lend.", "The result is **Lend**, as you asked.", "The confidence is High and the result is Buy: Lend."])
@@ -318,3 +319,56 @@ def test_a_deleted_file_takes_its_links_out_of_old_answers():
     assert _without_lost_sources(old, {"fact_a", "fact_b"}) == old
     new = _without_lost_sources(old, {"fact_b"})
     assert new.text == "Cash fell. Note, p. 1 (deleted) [20-F, p. 2](source:fact_b)" and [source.fact_id for source in new.sources] == ["fact_b"]
+
+
+# ------------------------------------------------------------------ which date an amount is from
+def test_a_period_is_recognised_however_it_is_written():
+    year, half = (date(2025, 1, 1), date(2025, 12, 31)), (date(2026, 1, 1), date(2026, 6, 30))
+    assert _names_period("At 31 December 2025", None, year[1]) and _names_period("in December 2025", None, year[1]) and _names_period("In 2025 revenue rose", *year) and _names_period("2025年12月31日", None, year[1])
+    assert _names_period("in the first half of 2026", *half) and _names_period("June 2026", None, half[1])
+    assert not _names_period("At 30 June 2026", None, year[1]) and not _names_period("The bond is due in June 2025", *year) and not _names_period("HKD 2,025 million", *year)
+
+
+@pytest.fixture
+def two_dates(material):
+    """The case with one more, older balance sheet: cash and debt of a year before the ratios."""
+    made = material()
+    now = {fact.item: fact for fact in made.facts.values()}
+    older = [now[item].model_copy(update={"id": f"fact_old_{item}", "value": value, "period_end": made.balance_date.replace(year=made.balance_date.year - 1)}) for item, value in (("cash_unrestricted", "777.7"), ("total_equity", "888.8")) if item in now]
+    made.data.facts.extend(older)
+    yield lambda question="Why is debt a concern?": Material(made.ctx, made.data, question, [])
+    for fact in older:
+        made.data.facts.remove(fact)
+
+
+def test_code_adds_the_date_that_the_model_left_out(two_dates):
+    case = two_dates()
+    old = next(fact for fact in case.facts.values() if fact.id == "fact_old_cash_unrestricted")
+    shown, when = _value(old), day(old.period_end)
+    assert case.add_dates(f"Cash was {shown}.") == f"Cash was {shown} ({when})."
+    dated = f"At {when}, cash was {shown}."
+    assert case.add_dates(dated) == dated
+    assert f"Cash, {when} | {shown}" in case.add_dates(f"```bars\nCash | {shown} | none\nOther | 1.00x | none\n```")
+
+
+def test_older_amounts_are_marked_and_the_newer_ones_are_always_given(two_dates):
+    case = two_dates("How much cash is there?")
+    old = next(name for name, fact in case.facts.items() if fact.id == "fact_old_cash_unrestricted")
+    [newer] = case.older["fact_old_cash_unrestricted"]
+    given = {fact["id"]: fact for fact in case.evidence["facts"]}
+    assert "not this one" in given[old]["older"] and newer in given and "older" not in given[newer]
+
+
+def test_an_older_amount_beside_the_ratios_is_never_shown_silently(two_dates):
+    case = two_dates()
+    old = next(fact for fact in case.facts.values() if fact.id == "fact_old_cash_unrestricted")
+    draft = case.add_dates(f"Cash was {_value(old)}.")
+    assert case.mixed_dates(draft) == [(_value(old), old.period_end)]
+    assert f"are older than the ratios, which use {day(case.balance_date)}" in case.say_dates(draft) and case.mixed_dates(case.say_dates(draft)) == []
+    assert two_dates("How did cash change since last year?").mixed_dates(draft) == []
+
+
+def test_the_newer_amount_needs_no_correction(two_dates):
+    case = two_dates()
+    fact = case.facts[case.older["fact_old_cash_unrestricted"][0]]
+    assert case.mixed_dates(case.add_dates(f"Cash was {_value(fact)}.")) == []

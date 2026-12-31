@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Any, Iterable
 
 from ..rules.figures import SCALES, D, fact_amount
 from ..schemas import Fact, Ratio
-from ..settings import config, event_rules
+from ..settings import config, event_rules, figure_names
 from ..tools import TOOLS
 from .common import as_json, looks_like_orders, prompt
 from .writing import _NAMES
@@ -63,6 +63,25 @@ def _period(fact: Fact) -> str | None:
         whole_year = (start.month, start.day, end.month, end.day) == (1, 1, 12, 31) and start.year == end.year
         return str(end.year) if whole_year else f"{day(start)} to {day(end)}"
     return f"at {day(end)}" if end else None
+
+
+_OVER_TIME = re.compile(r"\b20\d\d\b|\bchang|\bgr[eo]w|\bris(e|en|ing)\b|\brose\b|\bf[ae]ll|\btrend|\bover time\b|\bearlier\b|\bbefore\b|\b(last|previous|prior|past) (year|years|half)|\bcompared? (to|with)\b|去年|前年|變化|变化|增[長长加]|減少|减少|趨勢|趋势", re.I)
+_YEAR_AHEAD = {"principal_due_12m", "debt_due_by_year", "capex_next_12m", "new_loan_amount"}  # Their date is when the money is due
+_SAME_DEBT = {"short_term_debt": "short_term_borrowings", "long_term_debt": "long_term_borrowings", "short_term_borrowings": "short_term_debt", "long_term_borrowings": "long_term_debt"}
+
+
+def _names_period(text: str, start: date | None, end: date) -> bool:
+    """Whether a text gives the period of an amount: a full date, its month and year, or only the year if the period ends with it."""
+    if (end.year, end.month, end.day) in _dates(text).values():
+        return True
+    if re.search(rf"\b{end:%B}\s+{end.year}\b|\b{end:%b}\.?\s+{end.year}\b|{end.year}\s*年\s*{end.month}\s*月", text, re.I):
+        return True
+    whole_year = (end.month, end.day) == (12, 31) and (start is None or (start.month, start.day) == (1, 1))
+    if whole_year:
+        rest = re.sub(rf"\b(?:{_MONTH})\s+{end.year}\b", " ", _DATE.sub(" ", text), flags=re.I)  # "June 2026" doesn't name the year 2026
+        return bool(re.search(rf"(?<![\d,.]){end.year}(?![\d,]|\.\d)", rest))
+    half = start and (start.month, start.day, end.month, end.day) == (1, 1, 6, 30)
+    return bool(half and re.search(rf"\b(?:H1|1H|first half(?: of)?|first six months of|half[- ]year)\s*(?:of\s*)?{end.year}\b|{end.year}\s*年?\s*上半年", text, re.I))
 
 
 def _value(fact: Fact) -> str | None:
@@ -154,7 +173,31 @@ class Material:
         before = next((message["text"] for message in reversed(self.history) if message["role"] == "user"), "")
         own = terms(question)
         self.terms = own if len(own) >= 3 else list(dict.fromkeys([*own, *terms(before)]))  # "And in 2024?" needs the question before it
+        self.balance_date, self.older = self._older()
         self.case, self.evidence = self._case(), self._evidence()
+
+    def _older(self) -> tuple[date | None, dict[str, list[str]]]:
+        """The date of the balance sheet behind the ratios, and each balance amount from before it, with the newer facts that replace it.
+
+        A live answer set debt and equity of December 2025 beside a ratio of June 2026, without a date. Nobody could check the ratio with them.
+        """
+        kinds = figure_names()
+        balance = lambda fact: kinds.get(fact.item, {}).get("kind") == "balance" and fact.value is not None and fact.period_end is not None and fact.item not in _YEAR_AHEAD  # noqa: E731
+        used = {fact_id for ratio in self.data.ratios if ratio.case_name == "base" and ratio.variant == "main" for fact_id in ratio.input_fact_ids}
+        current = {name: fact for name, fact in self.facts.items() if fact.id in used and balance(fact)}
+        newest = max((fact.period_end for fact in current.values() if fact.period_end <= self.data.case.as_of_date), default=None)
+        by_item: dict[str, list[str]] = {}
+        for name, fact in current.items():
+            if fact.period_end == newest:
+                by_item.setdefault(fact.item, []).append(name)
+        debt = [name for item in _SAME_DEBT for name in by_item.get(item, [])]
+        older = {}
+        for fact in self.facts.values():
+            if newest and balance(fact) and fact.period_end < newest and fact.scope == "group" and fact.company.casefold() == self.data.case.company.legal_name.casefold():
+                newer = debt if fact.item == "total_debt_reported" else by_item.get(fact.item) or by_item.get(_SAME_DEBT.get(fact.item, ""), [])
+                if newer:
+                    older[fact.id] = newer
+        return newest, older
 
     # -------------------------------------------------------------- plain words
     def plain(self, text: str | None) -> str:
@@ -246,7 +289,8 @@ class Material:
             fact = self.facts[name]
             return (4 * _hits(self.terms, f"{_item(fact.item)} {fact.text_value or ''}") + 2 * _hits(self.terms, fact.quote) + 3 * (fact.id in asked) + 2 * (fact.id in core) + (fact.period_end == newest) + (fact.event_rule is not None), -"ABCD".index(fact.tier))
 
-        best = sorted(self.facts, key=worth, reverse=True)[:self.rule["facts"]]
+        best = sorted(self.facts, key=lambda name: (worth(name)[0] - 3 * (self.facts[name].id in self.older), worth(name)[1]), reverse=True)[:self.rule["facts"]]
+        best += [name for name in dict.fromkeys(newer for old in best for newer in self.older.get(self.facts[old].id, [])) if name not in best]
         self.given = {name: self.facts[name] for name in best}
         told = [(_hits(self.terms, sentence.text), sentence) for section in (self.data.report.sections if self.data.report else []) if section.key not in ("coverage", "sources", "actions") for sentence in section.sentences if sentence.citation_result in (None, "supported")]
         told = [sentence for score, sentence in sorted(told, key=lambda item: -item[0]) if score][:self.rule["report_sentences"]]
@@ -258,7 +302,7 @@ class Material:
         words = self.plain(fact.text_value)[:400] or None
         text = re.sub(r"\s+", " ", fact.quote)[:self.rule["quote_characters"]]
         return {"id": name, "what": _item(fact.item), "value": _value(fact), "words": words, "period": _period(fact), "event": self.plain(event_rules().get(fact.event_rule or "", {}).get("text")), "scope": fact.scope if fact.scope != "group" else None, "company": fact.company if fact.company.casefold() != self.data.case.company.legal_name.casefold() else None,
-                "quote": text if quote else None, "source": self.label(fact), "tier": fact.tier, "published": day(date.fromisoformat(fact.published_on)) if fact.published_on else None, "warning": _ORDERS if looks_like_orders(f"{text} {words or ''}") else None}
+                "older": f"The ratios use the balance sheet of {day(self.balance_date)}, not this one" if fact.id in self.older else None, "quote": text if quote else None, "source": self.label(fact), "tier": fact.tier, "published": day(date.fromisoformat(fact.published_on)) if fact.published_on else None, "warning": _ORDERS if looks_like_orders(f"{text} {words or ''}") else None}
 
     def _passages(self) -> list[dict[str, Any]]:
         """The pages that fit the question best, each cut to the part around its words."""
@@ -503,6 +547,63 @@ class Material:
             return fact.unit == "currency" and _rounds_to(fact_amount(fact) / _SCALE_WORDS[figure.unit], figure)
         return _same(_value(fact), figure.shown)
 
+    def _fact_of(self, figure: Figure, line: str, cited: set[str]) -> "FactView | None":
+        """The one stored amount that a figure shows. None if it could be amounts of two periods, or isn't a dated amount."""
+        if not (figure.unit in _SCALE_WORDS or (figure.currency and figure.value >= 1000)) or len(str(figure.value).replace(".", "").strip("0")) < 3:
+            return None
+        if any(ratio.value is not None and _same(self.shown(ratio), figure.shown) for ratio in self.data.ratios):
+            return None  # A stored result, such as EBITDA over the last 12 months
+        fits = [(name, fact) for name, fact in self.given.items() if fact.unit == "currency" and fact.period_end and fact.period_end <= self.data.case.as_of_date and fact.item not in _YEAR_AHEAD and self._shows(fact, figure)]
+        if any(_names_period(line, fact.period_start, fact.period_end) for _, fact in fits):
+            return next(fact for _, fact in fits if _names_period(line, fact.period_start, fact.period_end))
+        for chosen in (fits, [(name, fact) for name, fact in fits if _hits(terms(_item(fact.item)), line)], [(name, fact) for name, fact in fits if name in cited]):
+            if len({(fact.period_start, fact.period_end) for _, fact in chosen}) == 1:
+                return chosen[0][1]
+        return None
+
+    def add_dates(self, draft: str) -> str:
+        """Code adds the period of each stored amount that has none in its paragraph, so a reader always knows which accounts it is from."""
+        cited, lines, in_bars = set(_TOKEN.findall(draft)), [], False
+        chinese = bool(re.search(rf"[{_CHINESE}]", _TOKEN.sub("", draft)))
+        for line in draft.split("\n"):
+            if line.startswith("```"):
+                in_bars = line.startswith("```bars")
+            made, place = "", 0
+            for match in list(_FIGURE.finditer(line)) if not line.startswith("```") else []:
+                found = _figures(match.group(0))
+                fact = self._fact_of(found[0], line, cited) if found else None
+                if fact is None or _names_period(made + line[place:], fact.period_start, fact.period_end) or ("|" in line and not in_bars and _names_period(draft, fact.period_start, fact.period_end)):
+                    continue
+                end = fact.period_end
+                when = f"{end.year}年{end.month}月{end.day}日" if chinese else _period(fact).removeprefix("at ")
+                if in_bars:
+                    line = line.replace(" |", f", {when} |", 1)
+                    break
+                stop = match.start() + len(match.group(0).rstrip(" ,"))
+                made, place = f"{made}{line[place:stop]} ({when})", stop
+            lines.append(made + line[place:])
+        return "\n".join(lines)
+
+    def mixed_dates(self, draft: str) -> list[tuple[str, date]]:
+        """Older balance amounts in an answer that never names the date the ratios use: (as written, its date)."""
+        text = _TOKEN.sub(" ", draft)
+        if not self.balance_date or _OVER_TIME.search(self.question) or _names_period(text, None, self.balance_date):
+            return []
+        cited, found = set(_TOKEN.findall(draft)), []
+        for line in text.split("\n"):
+            for figure in _figures(line):
+                if (fact := self._fact_of(figure, line, cited)) and fact.id in self.older:
+                    found.append((figure.shown, fact.period_end))
+        return found
+
+    def say_dates(self, draft: str) -> str:
+        """The last resort: one sentence of code that says which amounts are older than the ratios."""
+        when = " and ".join(day(end) for end in sorted({end for _, end in self.mixed_dates(draft)}))
+        note = f"Note: the balance sheet amounts of {when} are older than the ratios, which use {day(self.balance_date)}."
+        lines = draft.rstrip().split("\n")
+        only_sources = _TOKEN.search(lines[-1]) and not _TOKEN.sub("", lines[-1]).strip()
+        return "\n".join([*lines[:-1], note, "", lines[-1]] if only_sources else [*lines, "", note])
+
     def add_sources(self, draft: str) -> str:
         """Code adds the sources that the model forgot: for each stored figure without one, and for a stored fact in words if there is no source at all."""
         text, cited = _TOKEN.sub(" ", draft).replace("**", ""), [self.facts[name] for name in _TOKEN.findall(draft)]
@@ -591,15 +692,20 @@ def _short(value: Any) -> Any:
 def answer(ctx: "Context", data: "ReportView", history: list[dict[str, Any]], question: str) -> Answer:
     """One checked answer. Raises ModelFailed if the model can't be reached."""
     case = Material(ctx, data, question, history)
-    messages = case.messages()
+    messages, dated = case.messages(), None  # dated: an answer whose only problem is that it mixes two dates
     for _ in range(case.rule["corrections"] + 1):
         reply = ctx.services.models.ask(ctx, "chat", "chat", messages)
         draft = case.clean(reply.text)
         if case.leaks(draft):
             return Answer("We can't share how this chat is set up. We can help with questions about this case.")
-        draft = case.add_sources(draft)
+        draft = case.add_sources(case.add_dates(draft))
         problems = case.problems(draft)
-        if not problems:
+        mixed = case.mixed_dates(draft)
+        if not problems and not mixed:
             return case.finish(draft)
+        if not problems:
+            dated = draft
+        if mixed:
+            problems.append(f"{', '.join(dict.fromkeys(shown for shown, _ in mixed))} is from {day(mixed[0][1])}, but the ratios use the balance sheet of {day(case.balance_date)}. Use the stored amounts of that date instead, and give the date")
         messages = [*messages, {"role": "assistant", "content": reply.text or "(empty)"}, {"role": "user", "content": f"Code checked your answer and found problems:\n- {chr(10).join(problems).replace(chr(10), chr(10) + '- ')}\nSend the whole corrected answer only, without a word about this check. If the case doesn't have the answer, say so."}]
-    return case.honest()
+    return case.finish(case.say_dates(dated)) if dated else case.honest()

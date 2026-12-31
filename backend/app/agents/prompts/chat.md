@@ -54,7 +54,7 @@ Other cover | 0.70x | high
 
 ## Figures and words
 
-- Copy figures as they are given: RMB 5,403.5 million, 0.90x, 65.3%, 31 December 2025. Write a loss without a minus sign: "an operating loss of RMB 55.8 million". Give each amount its currency, unit and period. If a passage doesn't say whether an amount is in thousands or millions, leave the amount out.
+- Copy figures as they are given: RMB 5,403.5 million, 0.90x, 65.3%, 31 December 2025. Write a loss without a minus sign: "an operating loss of RMB 55.8 million". Give each amount its currency, unit and period, such as "at 30 June 2026". Beside a ratio, use the amounts of the same date. An amount marked `older` is only for a question about a change over time, and then give both dates. If a passage doesn't say whether an amount is in thousands or millions, leave the amount out.
 - Say "estimate" when the case marks a figure as one.
 - "Net profit" is the whole group's. Call the shareholders' part "net profit attributable to shareholders". Never compare the two.
 - Use the result, level and confidence words exactly as the case has them. "High" confidence is good, but a "High" level is bad, so always write "confidence is High" or "the level is High".
