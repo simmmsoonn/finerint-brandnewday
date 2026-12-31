@@ -230,12 +230,13 @@ def own_reports(ctx: "Context") -> list[tuple[str, int, str, str]]:
     return [(kind, year, *reports[kind, year]) for kind, year in chosen]
 
 
-def import_own_reports(ctx: "Context") -> list[Any]:
-    """Stores the newest reports, whole, with their real rank as a source. Returns the stored documents."""
+def import_own_reports(ctx: "Context") -> tuple[list[Any], list[str]]:
+    """Stores the newest reports, whole, with their real rank as a source. Returns the stored documents, and in words each report that couldn't be read."""
     from . import call_tool
 
     names = {"annual": "annual report", "results": "annual results", "interim": "interim report", "quarter": "quarterly report"}
     before, until, stored = {document.id for document in ctx.store.documents(ctx.case_id)}, time.monotonic() + config()["limits"]["own_report_seconds"], []
+    unread: list[str] = []
     for kind, year, address, _ in own_reports(ctx):
         if time.monotonic() > until:
             break
@@ -243,4 +244,6 @@ def import_own_reports(ctx: "Context") -> list[Any]:
         answer = call_tool(ctx, "financial", "fetch_page", {"url": address, "about": names[kind]})
         if answer.get("document_id") and answer["document_id"] not in before:
             stored.append(ctx.store.document(ctx.case_id, answer["document_id"]))
-    return stored
+        elif "error" in answer:
+            unread.append(f"the {names[kind]} for {year} ({address})")
+    return stored, unread

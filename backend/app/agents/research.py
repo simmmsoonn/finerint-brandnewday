@@ -88,8 +88,17 @@ def bring_own_reports(ctx: "Context") -> None:
     try:
         if not ctx.case.company.website and (site := find_website(ctx)):  # The person chose another company on the approval screen
             ctx.store.update_case(ctx.case_id, company=ctx.case.company.model_copy(update={"website": site}))
-        if stored := import_own_reports(ctx):
+        stored, unread = import_own_reports(ctx)
+        if stored:
             ctx.say("financial", f"Code found {' and '.join(document.title for document in stored)} on the company's own website")
+        own = [document for document in ctx.store.documents(ctx.case_id) if document.tier in ("A", "B") and document.kind != "figures"]
+        if unread or not (stored or own):
+            wanted = " and ".join(unread) if unread else "the newest annual report and interim report"
+            why = "The site that holds them doesn't allow automatic reading" if unread else "The company's own reports couldn't be found or read automatically"
+            ctx.say("financial", f"{why}. Upload {wanted} for a full result")
+            home = _homes(ctx).get("net_profit") or next((question.id for question in ctx.store.questions(ctx.case_id)), None)
+            if home and ctx.case.company.listed_on_hkex:
+                ctx.store.add_gap(ctx.case_id, question_id=home, item="The company's own annual and interim report", reason="no_access", tried=["The company's own website"], request=f"Upload {wanted}")
     except Stopped:
         raise
     except Exception as error:  # Only a head start. The researchers look for themselves too
