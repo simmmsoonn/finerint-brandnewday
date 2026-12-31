@@ -1801,6 +1801,8 @@ The [plan](test_records/round_9/plan.md) was pushed to GitHub before any ratio w
 
 **Round 9 did not pass. 24 of 30 cases pass, against a target of 27.** The count of passed rounds stays at zero. The counting rule was the same as in round 8.
 
+**Correction, same day: one case wasn't new.** WellChange (case 5) was already a test case in round 3, with the same request, and change 66 was written partly from it. The plan said that none was a test case before. That was wrong: the name check missed a different spelling, "Wellchange". WellChange passes, so **without it the result is 23 of 29.** The round fails either way. Also related, but not the same case: Regal REIT's parent Regal Hotels (round 7), and Chong Hing Bank and China CITIC Bank International (tested earlier as borrowers). From now on, the check ignores capital letters, spaces and punctuation.
+
 | Standard (C5) | Result | Met? |
 |---|---|---|
 | 1. Crucial figures | CK Asset had only one usable valuation method, but the figures found already gave Sell | Yes |
