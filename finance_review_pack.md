@@ -20,7 +20,7 @@ This prepares the sign-off in sections C2 and C3 of the [finance reference](due_
 
 ## 0. Update after round 10
 
-**Read this first.** Versions 10, 11 and 12 were each tested on 30 cases, and **none passed**.
+**Read this first.** Versions 10, 11 and 12 were each tested on 30 cases, and **none passed**. Hans chose version 12 as the final version for the submission on 3 January 2027, so no rule changes before then.
 
 | Pass standard | Round 8, version 10 | Round 9, version 11 | Round 10, version 12 |
 |---|---|---|---|

@@ -8,7 +8,7 @@ This file joins the investment workflow, the ratios, the warning levels and the 
 
 > **Not signed off yet.** An AI assistant compared the levels and rules with professional sources. No qualified person has approved them. Reviewers sign in part C. **Section C4 shows how well each part has been checked.**
 
-> **Rule version 12, 31 December 2026.** It adds four changes after round 9 (C1). Dixon told the AI assistant to go ahead without asking for each approval, and hasn't read the wording yet. **Hans approved changes 124 to 140 and the changes to C5 on 31 December 2026, before round 10,** from a short summary, not the exact wording. Frozen means no formula, level or decision rule changes during a test round. It doesn't mean a qualified person has signed it off. Section C5 has the terms, including the standard for passing a test round. Rounds 1 to 9 ran 262 tests under older versions, and none passed. **Round 10 tested version 12 on 30 cases and did not pass: 25 of 30, against a target of 27.**
+> **Rule version 12, 31 December 2026.** It adds four changes after round 9 (C1). Dixon told the AI assistant to go ahead without asking for each approval, and hasn't read the wording yet. **Hans approved changes 124 to 140 and the changes to C5 on 31 December 2026, before round 10,** from a short summary, not the exact wording. Frozen means no formula, level or decision rule changes during a test round. It doesn't mean a qualified person has signed it off. Section C5 has the terms, including the standard for passing a test round. Rounds 1 to 9 ran 262 tests under older versions, and none passed. **Round 10 tested version 12 on 30 cases and did not pass: 25 of 30, against a target of 27.** **Hans chose version 12 as the final version for the submission on 3 January 2027.** Final means that no rule changes before the submission. It doesn't mean that the rules passed or are signed off.
 
 **What this file is ready for**
 
@@ -1783,7 +1783,7 @@ Expected results under version 7. HSBC's uninsured deposits (K9) weren't checked
 - [x] Round 8 run on 30 new cases under version 10. It did not pass: 21 of 30
 - [x] Round 9 run on 30 new cases under version 11. It did not pass: 24 of 30
 - [x] Round 10 run on 30 new cases under version 12. It did not pass: 25 of 30
-- [ ] **Decide what to do with the five causes from round 10** (test log)
+- [ ] **Decide what to do with the five causes from round 10** (test log). After the submission: no rule changes before 3 January 2027
 - [ ] **Hans to approve or reject versions 10, 11 and 12** (C1, changes 124 to 140). Changes 124 and 125 deal with the two limits that gave wrong or doubtful decisions in round 7. Changes 126, 127, 129 and 130 deal with four more, and 131 and 132 partly with loss-making growth companies and small fines. The limits that are left are in the test log
 - [x] A3.11 tested on six real SMEs with audited accounts (test log, version 6 rerun and round 4)
 - [ ] Test the bank statement method. No company publishes its bank statements, so this needs a real applicant or an invented one
@@ -2536,3 +2536,4 @@ A smaller bank's own liquidity ratios take the place of K2 and K3. A check that 
 | 31 December 2026 | **Version 10:** changes 124 to 130, the wording of point 1, the count of cases that pass, and no fixed last round | Dixon's general go-ahead. Hans approved on 31 December 2026, before round 10. Made between rounds |
 | 31 December 2026 | **Version 11:** changes 131 to 136 | Dixon's general go-ahead. Hans approved on 31 December 2026, before round 10. Made between rounds, after round 8 |
 | 31 December 2026 | **Version 12:** changes 137 to 140 | Dixon's general go-ahead. Hans approved on 31 December 2026, before round 10. Made between rounds, after round 9 |
+| 31 December 2026 | **Version 12 is final for the submission on 3 January 2027.** No rule changes | Chosen by Hans after round 10, which did not pass |

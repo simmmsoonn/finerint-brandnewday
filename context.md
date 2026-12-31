@@ -6,8 +6,10 @@
 
 **Round 10 is done and did not pass: 25 of 30, against a target of 27.** That is better than rounds 8 (21) and 9 (24), but it also failed point 3 of the standard.
 
-1. **Decide which rule version goes into the submission on 3 January.** Yohanes needs this to update the code.
-2. Decide what to do with the five causes below, and whether to write version 13 and run round 11 before or after the submission.
+**Hans chose version 12 as the final rules for the submission on 3 January 2027.** No new rules before then. Describe it as "tested on 30 cases, 25 passed, below our target of 27".
+
+1. **Yohanes: move the code from version 6 to version 12** with [RULES_CODE_CHANGES.md](RULES_CODE_CHANGES.md). It has a building order for when time is short.
+2. After the submission: decide what to do with the five causes below, and whether to write version 13 and run round 11.
 
 Dixon's goal: keep going until at least **27 of 30** cases pass in one round.
 
@@ -136,7 +138,7 @@ Version 10 also changed C5: the wording of point 1, the count of cases that pass
 | [test_log.md](test_log.md) | Every test, problem and limit of rounds 1 to 10 |
 | [test_records/](test_records) | Plans and both checks of rounds 7 to 10, the kit of round 10, and the screens of versions 10 to 12 |
 | [finance_review_pack.md](finance_review_pack.md) | Short version for the finance reviewers |
-| [RULES_CODE_CHANGES.md](RULES_CODE_CHANGES.md) | What Yohanes must change in the code, up to version 10. **Add versions 11 and 12 only after a round passes or the team picks a final version** |
+| [RULES_CODE_CHANGES.md](RULES_CODE_CHANGES.md) | What Yohanes must change in the code to reach version 12 |
 
 Not in the repo, because this repo is public and the documents belong to others: `round_10_documents.zip`. Dixon has it and can send it. The kit can also download everything again.
 
@@ -147,8 +149,8 @@ Not in the repo, because this repo is public and the documents belong to others:
 - [x] Hans's decision on changes 124 to 140: all approved on 31 December 2026
 - [x] Hans's decision on the three changes to the pass standard in C5: approved on 31 December 2026
 - [x] Header of the rules file corrected after round 10
-- [ ] **Hans and Dixon: which rule version goes into the submission?** The rules have changed three times in one day, and the code follows an older version. Yohanes needs a final answer
-- [ ] Yohanes: move the code to that version. The app itself has no measured accuracy yet
+- [x] Rule version for the submission: **version 12**, chosen by Hans on 31 December 2026. Dixon still has to be told
+- [ ] Yohanes: move the code from version 6 to version 12. The app itself has no measured accuracy yet
 
 **Needs a person, can wait**
 - [ ] Two qualified finance reviewers (C2), and the Listing Rules check by hand (A11, C3)

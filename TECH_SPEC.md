@@ -524,7 +524,7 @@ Follow A2.3, and count open A2.3 numbers (section 5). A question is **answered**
 
 **For banks and insurers,** the lender core test fails if K1, K2, K3 or N1 is below its legal minimum. L16, L17 and T1 to T4 don't apply. If K7 is High, the best verdict is `lend_with_conditions` (A2.4).
 
-> **Newer rule versions change some of these rules,** among them T3 and the stress test for loss-making companies. **The backend still follows version 6.** The [list of code changes](RULES_CODE_CHANGES.md), now for version 10, shows what the code must do differently. Keep T3 easy to edit: it is still the least proven rule.
+> **Newer rule versions change some of these rules,** among them T3 and the stress test for loss-making companies. **The backend still follows version 6.** The [list of code changes](RULES_CODE_CHANGES.md), now for version 12, shows what the code must do differently. Keep T3 easy to edit: it is still the least proven rule.
 
 ### 7.7 Expected return for listed equity
 

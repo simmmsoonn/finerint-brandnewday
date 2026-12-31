@@ -1,22 +1,32 @@
-# Code changes for finance rule version 10
+# Code changes for finance rule version 12
 
-**For Yohanes · 31 December 2026 · Compared with the backend on `main` at commit `75b1829`**
+**For Yohanes · 31 December 2026 · Compared with the backend on `main` at commit `13597cc`**
 
-This list says what the backend must change to go from rule version 6 to version 10. Numbers in brackets are the change numbers in C1 of the [finance reference](due_diligence_agent_finance_reference_1.md). If this list and the rules disagree, the rules are right.
+This list says what the backend must change to go from rule version 6 to version 12. **Hans chose version 12 as the final version for the submission on 3 January 2027.** No new rules will be added before then. Numbers in brackets are the change numbers in C1 of the [finance reference](due_diligence_agent_finance_reference_1.md). If this list and the rules disagree, the rules are right.
 
-**This list comes from reading the code. Nothing was run, and no code was changed.**
+**This list comes from reading the code. Nothing was run, and no code was changed.** Sections 1 to 8 were written at commit `75b1829`. Since then, the decision logic in `backend/app/rules` hasn't changed: only `equity.py` did, and it only saves more figures for the report.
 
 **Before you start**
 
 | Sections | Rule version | Approved by |
 |---|---|---|
 | **1 to 7** | 7, 8 and 9 | Hans and Dixon. Dixon confirmed on 31 December 2026 |
-| **8** | 10 | Dixon, on 31 December 2026. **Hans hasn't approved it yet** |
+| **8** | 10 | Hans and Dixon, on 31 December 2026 |
+| **9** | 11 and 12 | Hans, on 31 December 2026. Dixon gave a general go-ahead without reading the wording |
 
-- **Start with sections 1 to 7.** They don't depend on Hans's answer about version 10.
-- **Build section 8 last, and make it easy to switch off,** for example with one setting. If Hans says no, the app can then stay on version 9.
-- **Change `rule_version` last.** Use 9 when sections 1 to 7 are done, and 10 when section 8 is done and Hans has approved it. If there isn't time before the submission, leave it at 6, so the app doesn't claim rules that it doesn't follow.
-- **Version 10 didn't pass its test.** In round 8, 21 of 30 cases passed, and the target was 27 ([test log](test_log.md)). A version 11 may follow. Wait for this list to be updated before you build any of it.
+- **Everything here is approved, so nothing needs a switch.** Read section 9 before you start: it replaces change 30 and adds conditions to changes 38, 39, 46 and 63. Build those once, in their final form.
+- **Change `rule_version` to 12 last,** when sections 1 to 9 are done. `test_v6_rules.py` checks that it is 6, so change that test too. If there isn't time for everything, leave it at 6 and say in the report which changes are built, so the app doesn't claim rules that it doesn't follow.
+- **Version 12 didn't pass its test.** In round 10, 25 of 30 cases passed, and the target was 27 ([test log](test_log.md)). Those tests were done by AI agents reading the rules, not by this app. Don't present 25 of 30 as the app's accuracy.
+
+**If time is short, build in this order.** This order is a suggestion, not a rule. It starts with the places where the app can be too positive, because a wrong "yes" does more harm than a wrong "no".
+
+| Order | Changes | Why |
+|---|---|---|
+| **1** | 1, 2, 6, 9, 11, 12, 13, 14, 15, 16, 17, 18, 19, 70 | A loan can look safer than it is |
+| **2** | 28, 29, 33, 69 | A share or offer can look cheaper than it is |
+| **3** | 23, 24, 25, 26 | The same for banks and insurers |
+| **4** | 44, 45, 47 | What a reader must see beside every decision |
+| **5** | Everything else | These mostly loosen decisions, cover rarer cases or improve what is shown |
 
 ## 1. Loans: these can change a decision
 
@@ -63,7 +73,7 @@ This list says what the backend must change to go from rule version 6 to version
 |---|---|---|---|
 | **28** | `equity.py`, `fair_price_to_book` | No floor, reported ROE, no bear case | Cost of equity never below 8%. Take one-off gains and payments on other equity instruments out of ROE. Show the value on reported ROE beside it. Bear case: ROE 3 points lower. If that ROE is 3% or less, the bear case fails (76, 88, 89) |
 | **29** | `equity.py`, `peer_method` | Uses the average of the P/E and EV/EBITDA values | If both point the same way, use the lower value |
-| **30** | `equity.py`, `value_shares` and `peer_method` | A method is "above the price" if its value is more than the price | Compare value x 0.99783 with the price (120) |
+| **30** | `equity.py`, `value_shares` and `peer_method` | A method is "above the price" if its value is more than the price | **Replaced by change 69.** Don't build the version 9 form (120) |
 | **31** | `equity.py`, `starting_cash` | The 3-year average can include the last 12 months | Average the last three full financial years, and show the last 12 months beside it |
 | **32** | `equity.py`, `starting_cash` | No rule for a year when the authorities closed the business | If all three points in A4.7 are true, also work out the average without that year. If the two decisions differ, or one average is negative: Hold (119) |
 
@@ -81,8 +91,8 @@ This list says what the backend must change to go from rule version 6 to version
 | # | File | Now | Version 9 |
 |---|---|---|---|
 | **37** | `events.yaml`, `investigation` | "Regulator or criminal investigation", always High | High if it is open and about suspected wrongdoing. A merger review, or a tax or local inspection with no charge or claim, is Medium (99) |
-| **38** | `events.yaml`, fines | No event of their own | A fine, order or settlement is High. It is Medium if an official source says that the fault is fixed and no limit on the business remains. A part that isn't paid or provided for still counts as a cash use in L17 (99) |
-| **39** | `events.yaml`, `waiver_request` | Any extension is High | High only if the borrower can't repay on time, or needs a waiver or a restructuring. A routine renewal is only listed: agreed before the due date, L17 at 1.00x or more, no waiver in the last 12 months. A waiver counts for 12 months after it ends (100) |
+| **38** | `events.yaml`, fines | No event of their own | A fine, order or settlement is High. It is Medium if an official source says that the fault is fixed and no limit on the business remains. A part that isn't paid or provided for still counts as a cash use in L17 (99). **Change 67 adds a size test** |
+| **39** | `events.yaml`, `waiver_request` | Any extension is High | High only if the borrower can't repay on time, or needs a waiver or a restructuring. A routine renewal is only listed: agreed before the due date, L17 at 1.00x or more, no waiver in the last 12 months. A waiver counts for 12 months after it ends (100). **Changes 73 and 74 add to this** |
 | **40** | `events.yaml`, `rating_cut` | "One-notch rating cut" | A cut of any size that stays at BBB- or Baa3 or above (93) |
 | **41** | `events.yaml`, `founder_deal` | Start-ups and shares only | Also for borrowers, such as leases and licences. Money owed to owners follows change 8 |
 | **42** | `events.yaml`, `regulator_action_main_business` | Any confirmed action | The action must still be open, or still limit the main business. An audit or inquiry isn't confirmed action |
@@ -94,7 +104,7 @@ This list says what the backend must change to go from rule version 6 to version
 |---|---|---|
 | **44** | `verdict.py`, `headline` | Write "Model result:" before the decision. "Covers the borrower only" is already built (116) |
 | **45** | Report and `export` | Add the disclosure note from A2.7 close to the decision. Lending has its own wording (118) |
-| **46** | `equity.py` and the report | Show a 12-month target price with bear, middle and bull cases, a range, or the reason why there is none. It never changes the decision (112) |
+| **46** | `equity.py` and the report | Show a 12-month target price with bear, middle and bull cases, a range, or the reason why there is none. It never changes the decision (112). Use the 5% test of change 69 here too |
 | **47** | `verdict.py`, conditions | "With conditions" needs at least one condition that can be checked. If no rule names one, give a figure and a date, and label it our own choice |
 | **48** | `settings.yaml`, `awaiting_confirmation` | Remove the notes on K7 and L18. The version 9 file says that Hans confirmed the version 6 fixes |
 
@@ -116,14 +126,12 @@ This list says what the backend must change to go from rule version 6 to version
 | **60** | `settings.yaml`, `cost_of_equity_estimate` | It has rates for RMB and HKD only. USD uses the US 10-year yield. Any other currency uses its own 10-year government yield, and the euro uses Germany's (123) |
 | **61** | Cross-checker | The question on total debt is answered when the company's own papers show total debt and the amount due in 12 months. A figure found only on a data site leaves it open (97) |
 
-## 8. Version 10: build last
-
-**Hans hasn't approved these yet.**
+## 8. Version 10
 
 | # | File | Now | Version 10 |
 |---|---|---|---|
 | **62** | `engine.py`, `lender.py` and `loans.py` | A failed core test or T3 stands, also for a group that earns through associates and joint ventures | If the core test or T3 fails, work out L1, L16, L17 and T3 again with the cash dividends from associates and joint ventures added to EBITDA. If L16 and L17 are then not both below 1.00x, and T3 passes where it applies: Lend with conditions at best. A3.2 has the four limits on which dividends count. Show both sets of figures (124) |
-| **63** | `equity.py`, `fair_price_to_book` | A return below 0% gives Sell | For a life insurer, first work it out again with the three-year average of its operating return on equity. If that gives 0% or more: Hold at best, with Medium confidence at best. It can never give a Buy. A confirmed Critical event, or High findings in two families, still gives Sell (125) |
+| **63** | `equity.py`, `fair_price_to_book` | A return below 0% gives Sell | For a life insurer, first work it out again with the three-year average of its operating return on equity. If that gives 0% or more: Hold at best, with Medium confidence at best. It can never give a Buy. A confirmed Critical event, or High findings in two families, still gives Sell (125). **Change 68 says which profit counts** |
 | **64** | `lender.py`, L9 | Total liabilities / total assets | Take customers' advances off both. If the advances are as large as total assets or larger, L9 is High. Show the plain ratio beside it (126) |
 | **65** | `events.yaml`, `investigation` | No rule for former managers | Medium if the person left more than 12 months before it was announced, and has no post or control any more. High if an official source or the company says that the company itself is affected. If only news says so, it is a High event that isn't confirmed (129) |
 
@@ -131,7 +139,28 @@ This list says what the backend must change to go from rule version 6 to version
 
 Changes 127, 128 and 130 are about funds and bonds, which aren't in version 1 of the product.
 
-## 9. What helps to build and test it
+## 9. Versions 11 and 12
+
+| # | File | Now | Version 12 |
+|---|---|---|---|
+| **66** | `verdict.py`, `count_high` | Each High family counts by itself | **One loss counts once** (A2.2, 131). Still show each ratio with its own level. **Operating loss:** Interest cover (L2, L13, L16) and Use of capital (E9) count as one High if the company has no loans or bonds, and its operating loss got smaller compared with revenue, over the last two full years and in the newest part-year if one is published. If any of this isn't known, both count. **Net loss:** Dividends (E4), N3, K6, and K7 if the loss is its only High part, count as one High if the company made a net profit the year before. A family that is also High for another reason, such as E5 or falling deposits, still counts by itself |
+| **67** | `events.yaml`, fines, and `findings.py`, `from_events` | No event of their own. `from_events` sees no profit figures | Adds to change 38. A fine that isn't closed is **Medium** if all three are true: all penalties of the last 12 months, plus older open ones, are 5% or less of the average pre-tax profit of three years; it doesn't limit the main business, and no licence was lost, suspended or shortened; and it isn't about fraud, false accounts, bribery or money laundering, including weak checks against it. If an amount isn't known, or the average profit is zero or less: High. Also applies to a reported fine if the amount is known. Never for start-ups, and never for an open investigation (132) |
+| **68** | `equity.py`, `fair_price_to_book` | Not built | Adds to change 63. The operating profit must be after tax, borrowing costs, minority interests and payments on other equity instruments. If the insurer publishes neither that figure nor the items to take off, the first result stands (133) |
+| **69** | `equity.py`, `value_shares` and `peer_method`; `settings.yaml` | A method is "above" or "below", split at the price | **Replaces change 30.** Above: value x 0.99783 is more than 1.05 x the price. Below: value x 0.99783 is less than the price. In between: neither. Only methods that are all above agree. Cap confidence at Medium only if one is above and another below. Use the same test for the target price (134) |
+| **70** | `figures.yaml`, `undrawn_committed_lines` and `undrawn_lines_unconfirmed`; `lender.py` and `loans.py` | Nothing says who promised the line | An undrawn loan promised by an owner or director is never a bank line. Say so in both descriptions and in the financial researcher's prompt, and store it under its own name. Leave it out of L5, L17 and T3, and show the result with it beside them (135) |
+| **71** | `equity.py`, `value_shares`, and `engine.py`, `_equity_tests` | If only peers can be used, the decision is already Hold, but the row is "Too little information for the core test" | Use the row "Fewer than two valuation methods". Peers alone never fail the core test. High findings in two families and a confirmed Critical event still give Sell (136) |
+| **72** | `equity.py`, `dcf_method`; `engine.py`, `_equity_tests` and `_offer_limit`; `verdict.py`, `_first_row` | An expected return below 0% always gives Sell | **Second look for a company that is still building** (A4.7, 137). Only if the main result is below 0%, the latest net profit is positive, and capital spending over three years is at least 1.5 x depreciation and amortisation. Replace each year's spending with that year's depreciation if it is lower, and run the "unusual" test again. Use 3% growth in every year and case, or the growth of the main result if last year's sales growth was below 3%. If the second return is 0% or more: Hold at best. It never gives a Buy, a target price or a method that agrees. Show both results |
+| **73** | `events.yaml`, `waiver_request`, and `findings.py` | Not built | Adds to change 39. **An ended waiver is Medium** if all four points in A2.5 are true: a later filing says the loan conditions are met; the latest figure is also inside every **old** limit; no new request and no going concern paragraph since; and L16 and L17 are both 1.00x or more. If an old limit isn't known, it stays High (139) |
+| **74** | `lender.py`, L17 | Not built | For the renewal test in change 39, work out L17 again as if the renewed loan is due on its new date. The L17 that sets a level doesn't change (A2.5) |
+
+**Notes**
+
+- **Build change 13 before change 66.** Today, a company with a loss and no debt has a Healthy L16, so nothing is counted twice yet.
+- **Change 66 doesn't affect the count for ordinary loans,** because `_first_row` doesn't use the two-family row there. For loans to banks, change 27 stays.
+- **For change 72,** depreciation leaves out leased assets. Spending on investment property at fair value stays out of the 1.5 times test, and is still taken off in the second result.
+- **Change 138** is about index funds, and the part of **140** on buying REIT units is about funds. Neither is in version 1 of the product.
+
+## 10. What helps to build and test it
 
 **Already right in the code**
 
@@ -156,9 +185,13 @@ Changes 127, 128 and 130 are about funds and bonds, which aren't in version 1 of
 | `funds_raised_as_shares`, `debt_repaid_after_year_end` | 50 |
 | `associate_dividends_received` | 53, 62 |
 | `paid_into_associates` | 62 |
-| `insurer_operating_profit_after_tax` | 63 |
+| `insurer_operating_profit_after_tax` | 63, 68 |
 | `customer_advances` | 64 |
 | `fines_unpaid` | 38 |
+| `fines_last_12_months_and_open` | 67 |
+| `undrawn_owner_loan` | 70 |
+| `right_of_use_depreciation`, `investment_property_spending` | 72 |
+| `waived_limit_before`, `waived_limit_latest_figure` | 73 |
 | `liquidity_maintenance_ratio`, `core_funding_ratio` | 25 |
 | `other_equity_payments`, `other_equity_instruments` | 28 |
 | `quarter_revenue`, `quarter_revenue_prior_year` | 34 |
@@ -181,11 +214,22 @@ Changes 127, 128 and 130 are about funds and bonds, which aren't in version 1 of
 | CK Infrastructure, 2024: L16 0.74x and L17 0.71x, or 6.47x and 1.19x with the dividends | Lend with conditions, not No lend | 62 |
 | Road King, 2022: L16 0.03x and L17 0.66x, or 0.40x and 0.71x with the dividends | Still No lend | 62 |
 | AIA on 30 April 2025: -1.5% a year on reported ROE | Hold, not Sell | 63 |
+| No loans, operating loss down from 20% to 10% of revenue, L16 and E9 High, no other High | One High: Hold, or Invest with conditions | 66 |
+| The same company, but the loss grew to 25% of revenue | Two High: Sell, or Don't invest | 66 |
+| An open fine of 5% of average pre-tax profit, then of 5.1%. Points 2 and 3 are met | Medium, then High | 67 |
+| Price HK$10.00, required return 9%, DCF HK$10.50, peers HK$12.00 | Hold. 10.50 x 0.99783 = 10.48, below 10.50 | 69 |
+| The same with a DCF of HK$10.53, bear case above 0%, no High | Buy. 10.53 x 0.99783 = 10.51 | 69 |
+| Price HK$9.00, 100 shares, no debt or cash, rate 8%, sales growth 10%. Three equal years: operating cash 100, capital spending 90, depreciation 50 | Main result HK$2.80 a share, -26.9% a year. Second result HK$10.30 a share, 12.9% a year: Hold | 72 |
+| The same company with a net loss in the latest year | Sell | 72 |
 
-The company figures come from the finance team's test log. Those for changes 62 and 63 come from a [rough screen](test_records/version_10/screens.md) with Yahoo Finance figures, so check them against the reports first. The other rows are invented examples or simple arithmetic.
+The company figures come from the finance team's test log. The figures for changes 69 and 72 were worked out with the formulas in `equity.py`, but not run in the app. Those for changes 62 and 63 come from a [rough screen](test_records/version_10/screens.md) with Yahoo Finance figures, so check them against the reports first. The other rows are invented examples or simple arithmetic.
 
 **For Dixon and Hans to settle**
 
 - **GDS in A13.1 and change 7.** The rule now leaves US operating leases out of the debt due, but the expected L5 and L17 for GDS still include them. Without them, L5 is 3.92x instead of 3.81x, and L17 is 2.13x instead of 2.10x. No level changes. Say which figures the test should expect.
 
-**Not in version 1 of the product:** changes 71 and 102 (funds that never close) and 92 (issuer ratios on bonds). Change 117 is about test rounds, not code.
+**Not in version 1 of the product:** rule changes 71 and 102 (funds that never close), 92 (issuer ratios on bonds), 127, 128 and 130 (funds and bonds), and 138 (index funds). Rule change 117 is about test rounds, not code.
+
+**Known limits of version 12, not to be fixed in code.** Round 10 found five gaps in the rules ([test log](test_log.md)). Two of them can affect loans in this app: a fee from one related company counts as normal profit, and profit stuck in stock and unpaid bills passes the lending ratios. The rules also don't say if N1 may be worked out for an insurer that doesn't publish it. **Don't invent a rule for these.** If one shows up, list it as a risk in the report.
+
+**Documents to update when the code is done:** `backend/README.md` still says that Hans hasn't approved version 10, and that versions 7 to 10 aren't built. `TECH_SPEC.md`, `BUILD_PLAN.md` and the PRD name version 6.
