@@ -16,6 +16,9 @@ it("says only what the records show", () => {
   expect(exchangesOf(company({ scope_evidence: "Files with the SEC as CIK 1 (no exchange listed)" }))).toBeNull();
   expect(proofOf(apple)).toBe("Registered in California, United States. Files with the SEC (Nasdaq).");
 });
+it("shows whose website counts as the company's own", () => {
+  expect(proofOf(company({ listed_on_hkex: true, website: "https://en.mgmchinaholdings.com/investors" }))).toBe("Listed on HKEX. Its own website: en.mgmchinaholdings.com.");
+});
 it("shows the code as people write it", () => expect(nameAndCode(company({ stock_code: "0001.HK" }))).toBe("GDS Holdings Limited, 1"));
 it("offers each company once", () => {
   const mine = company({ stock_code: "9698.HK", lei: "A" });

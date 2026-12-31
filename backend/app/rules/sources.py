@@ -59,6 +59,18 @@ def on_site(host: str, sites: list[str]) -> bool:
     return any(host == site or host.endswith(f".{site}") for site in sites)
 
 
+_SUBSITES = {"www", "en", "zh", "hk", "tc", "sc", "ir", "investor", "investors", "corp", "corporate", "group", "m", "static", "media", "cdn", "files", "doc", "download"}
+
+
+def home_of(website: str | None) -> str:
+    """The company's own domain: en.mgmchinaholdings.com is part of mgmchinaholdings.com. Empty if there is no website."""
+    host = (urlsplit(website if "//" in (website or "") else f"//{website or ''}").hostname or "").lower()
+    labels = host.split(".")
+    while len(labels) > 2 and labels[0] in _SUBSITES:
+        labels = labels[1:]
+    return ".".join(labels)
+
+
 def web_document_type(url: str, company_website: str | None = None) -> str:
     """What kind of source a public web page is, from its address only."""
     parts, settings = urlsplit(url), config()
@@ -73,7 +85,7 @@ def web_document_type(url: str, company_website: str | None = None) -> str:
         return "news"
     if on_site(host, settings["social_sites"]):
         return "social_post"
-    own = (urlsplit(company_website if "//" in (company_website or "") else f"//{company_website or ''}").hostname or "").removeprefix("www.")
+    own = home_of(company_website)
     if own and on_site(host, [own]):
         path = f"{host}{parts.path}".lower()
         return "company_announcement" if any(word in path for word in ("investor", "announce", "press", "news", "/ir", "ir.")) else "marketing"

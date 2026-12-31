@@ -11,8 +11,10 @@ from ..rules.figures import fact_amount, same_company
 from ..schemas import Fact, Question
 from ..settings import checklist, config, event_rules, figure_names, figures_for
 from ..tools import call_tool
-from ..tools.records import bonds_at_cost, coming_buffer, dated_deposits, read_by_column
+from ..tools.own_site import find_website, import_own_reports
+from ..tools.records import bonds_at_cost, coming_buffer, dated_deposits, dated_ratios, page_sources, read_by_column
 from ..tools.research import reportable_figures
+from ..tools.statements import adjusted_ebitda, statement_figures
 from .checking import loose_ends, missing_key_figures, plain_name, reconciliation_pages, relevant_questions
 from .common import as_json, case_facts, prompt
 from .context import Assignment, Stopped
@@ -34,6 +36,8 @@ def run_research(ctx: "Context") -> bool:
     if ctx.round > limits["research_rounds"] or ctx.out_of_time() or not (waiting or missing or any(loose.values())):
         close_open_questions(ctx)
         return False
+    if ctx.round == 1:
+        bring_own_reports(ctx)
     ctx.say("supervisor", f"Research round {ctx.round} of {limits['research_rounds']}", "started")
     done = lambda: bool(ctx.finished_reason) or len(ctx.assignments) >= limits["researchers_at_once"]  # noqa: E731
     try:
@@ -65,14 +69,99 @@ def run_research(ctx: "Context") -> bool:
         try:
             if ctx.round == 1:
                 fill_reported_figures(ctx)
+            fill_statements(ctx)
             fill_adjusted_ebitda(ctx)
             fill_deposits(ctx)
             fill_bank_notes(ctx)
+            fill_bank_ratios(ctx)
         except Stopped:
             raise
         except Exception as error:  # A safety net must never end a run
             ctx.say("financial", f"Reported figures couldn't be added by code ({type(error).__name__})")
     return True
+
+
+def bring_own_reports(ctx: "Context") -> None:
+    """Before round 1, code stores the newest reports from the company's own website. A company that files with the SEC has them there."""
+    if ctx.case.company.cik:
+        return
+    try:
+        if not ctx.case.company.website and (site := find_website(ctx)):  # The person chose another company on the approval screen
+            ctx.store.update_case(ctx.case_id, company=ctx.case.company.model_copy(update={"website": site}))
+        if stored := import_own_reports(ctx):
+            ctx.say("financial", f"Code found {' and '.join(document.title for document in stored)} on the company's own website")
+    except Stopped:
+        raise
+    except Exception as error:  # Only a head start. The researchers look for themselves too
+        ctx.say("financial", f"The company's own reports couldn't be fetched by code ({type(error).__name__})")
+
+
+def _homes(ctx: "Context") -> dict[str, str]:
+    """Figure name -> the question it belongs to, for the questions of this plan."""
+    planned, homes = {question.id for question in ctx.store.questions(ctx.case_id)}, {}
+    for rule in checklist(ctx.case.goal):
+        for name in figures_for(rule, ctx.case.company_type) if rule["id"] in planned else ():
+            homes.setdefault(name, rule["id"])
+    return homes
+
+
+def _own_documents(ctx: "Context") -> dict[str, list[tuple[str, str]]]:
+    """The pages of each report that is the company's own, by document. pages: (page ID, text)."""
+    own = {document.id for document in ctx.store.documents(ctx.case_id) if document.tier in ("A", "B") and document.kind != "figures"}
+    grouped: dict[str, list[tuple[str, str]]] = {document_id: [] for document_id in own}
+    for page in ctx.store.pages(ctx.case_id):
+        if page.document_id in own:
+            grouped[page.document_id].append((page.id, page.text))
+    return grouped
+
+
+def fill_statements(ctx: "Context") -> int:
+    """Code reads the standard lines from the company's own PDF statements, as fill_reported_figures does with SEC data. It only adds what is missing."""
+    case, added = ctx.case, 0
+    if case.company_type != "ordinary" or case.company.cik:
+        return 0
+    homes, ranks = _homes(ctx), {document.id: document.tier for document in ctx.store.documents(ctx.case_id)}
+    sources = page_sources(ctx)
+    good = {(fact.item, fact.period_end, bool(fact.period_start)) for fact in ctx.store.facts(ctx.case_id) if fact.value is not None and same_company(fact.company, case.company.legal_name) and fact.scope == "group" and sources[fact.page_id][0].tier in ("A", "B")}
+    for document_id, pages in sorted(_own_documents(ctx).items(), key=lambda item: ranks[item[0]]):
+        lines = [*statement_figures(pages), *adjusted_ebitda(pages)]
+        for line in lines:
+            if line.item not in homes or (line.item, line.end, bool(line.start)) in good or line.end > case.as_of_date or (case.as_of_date - line.end).days > 1200:
+                continue
+            answer = call_tool(ctx, "financial", "save_fact", {"question_id": homes[line.item], "item": line.item, "value": line.value, "currency": line.currency, "scale": line.scale, "period_start": str(line.start) if line.start else None, "period_end": str(line.end), "page_id": line.page_id, "quote": line.row})
+            if "fact_id" in answer:
+                added += 1
+                good.add((line.item, line.end, bool(line.start)))
+        bridge = next((line for line in lines if line.item == "adjusted_ebitda"), None)
+        if bridge and "ebitda_adjustments_published" in homes and not _said_yes(ctx, "ebitda_adjustments_published"):
+            call_tool(ctx, "financial", "save_fact", {"question_id": homes["ebitda_adjustments_published"], "item": "ebitda_adjustments_published", "text_value": "yes, the company's own table goes from its profit to adjusted EBITDA", "page_id": bridge.page_id, "quote": bridge.row})
+    if added:
+        ctx.say("financial", f"Code read {added} figures from the company's own financial statements")
+    return added
+
+
+def _said_yes(ctx: "Context", item: str) -> bool:
+    sources = page_sources(ctx)
+    return any(fact.item == item and (fact.text_value or "").strip().lower().startswith("yes") and sources[fact.page_id][0].tier != "D" for fact in ctx.store.facts(ctx.case_id))
+
+
+def fill_bank_ratios(ctx: "Context") -> int:
+    """Code reads a bank's capital, liquidity and bad loan ratios at their newest date, from tables in its own reports. A live run on ICBC used
+    the ratio of December 2025 although its report for September 2026 was stored."""
+    case, added = ctx.case, 0
+    if case.company_type != "bank":
+        return 0
+    homes = _homes(ctx)
+    held = {(fact.item, fact.period_end) for fact in ctx.store.facts(ctx.case_id) if fact.value is not None}
+    found = dated_ratios([page for pages in _own_documents(ctx).values() for page in pages])
+    for item, by_day in found.items():
+        for day, (printed, page_id, row) in sorted(by_day.items(), reverse=True)[:2]:
+            if item in homes and (item, day) not in held and 0 <= (case.as_of_date - day).days <= 500:
+                answer = call_tool(ctx, "financial", "save_fact", {"question_id": homes[item], "item": item, "value": printed, "unit": "percent", "period_end": str(day), "page_id": page_id, "quote": row})
+                added += "fact_id" in answer
+    if added:
+        ctx.say("financial", "Code read the bank's newest capital, liquidity and bad loan ratios from its own tables")
+    return added
 
 
 # Figures that a rule compares over three years, or averages.
@@ -145,6 +234,8 @@ def fill_adjusted_ebitda(ctx: "Context") -> int:
                 if "fact_id" in answer:
                     added += 1
                     break
+    if not _said_yes(ctx, "ebitda_adjustments_published") and any(fact.item == "adjusted_ebitda" for fact in ctx.store.facts(ctx.case_id)) and (table := next(iter(reconciliation_pages(ctx)), None)):
+        call_tool(ctx, "financial", "save_fact", {"question_id": home, "item": "ebitda_adjustments_published", "text_value": "yes, the company's own table goes from net income to adjusted EBITDA", "page_id": table[0].id, "quote": table[1]})
     if added:
         ctx.say("financial", "Code read adjusted EBITDA from the company's own reconciliation table")
     return added
@@ -286,7 +377,7 @@ def _look_again(ctx: "Context", missing: list[list[str]]) -> None:
     if {"latest_quarter_profit", "deposits_prior_quarter"} & set(names):
         now, before = latest_quarter(ctx.case.as_of_date)
         focus += (f". The latest quarter should be the one to {now}. Find the bank's results for it on its own site, in English or Chinese, and save its profit and its deposits at {now}. "
-                  f"For the deposits at {before}, open the report for that date if the newer one doesn't show them. If the bank reports only every six months, use its latest half-year and the one before")
+                  f"For the deposits at {before}, open the report for that date if the newer one doesn't show them. If the bank reports only every six months, use its latest half-year and the one before. If it prints profit only since the start of the year, save net_profit for that period and for the one that ended a quarter earlier: code takes the difference")
     mine = next((assignment for assignment in ctx.assignments if assignment.researcher == "financial"), None)
     if mine is None:
         if len(ctx.assignments) >= config()["limits"]["researchers_at_once"]:

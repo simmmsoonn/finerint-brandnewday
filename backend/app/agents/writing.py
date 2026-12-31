@@ -12,7 +12,7 @@ from ..data.quotes import find_quote
 from ..data.store import new_id
 from ..rules.engine import about_a_loan, has_loan_request
 from ..rules.figures import SCALES, D, fact_amount
-from ..rules.verdict import VerdictInputs, best_verdict, headline, label, step
+from ..rules.verdict import VerdictInputs, as_decided, best_verdict, headline, label, step
 from ..schemas import Conflict, Fact, Ratio, Section, Sentence
 from ..settings import config
 from ..tools.records import describe_fact, page_sources
@@ -42,7 +42,7 @@ class WritingFailed(Exception):
 def _material(ctx: "Context", inputs: VerdictInputs) -> dict[str, Any]:
     decision, sources = final_decision(ctx.store, ctx.case_id), page_sources(ctx)
     findings = ctx.store.findings(ctx.case_id)
-    allowed = best_verdict(inputs, findings)
+    allowed = as_decided(best_verdict(inputs, findings), decision, inputs)
     ratios = [ratio for ratio in ctx.store.ratios(ctx.case_id) if ratio.result != "not_found"]
     everything = ctx.store.facts(ctx.case_id)
     weaker = outdone(everything, sources)
@@ -104,7 +104,7 @@ def _write_section(ctx: "Context", key: str, material: dict[str, Any]) -> None:
 def _add_verdict(ctx: "Context", inputs: VerdictInputs, report_id: str) -> None:
     """The verdict line is written by code, so the writer can't change it."""
     decision, ratios = final_decision(ctx.store, ctx.case_id), ctx.store.ratios(ctx.case_id)
-    allowed = best_verdict(inputs, ctx.store.findings(ctx.case_id))
+    allowed = as_decided(best_verdict(inputs, ctx.store.findings(ctx.case_id)), decision, inputs)
     section = next(section for section in ctx.store.report(ctx.case_id).sections if section.key == "decision_summary")
     who = "the decision table alone" if decision.decided_by == "rules" else "the Decision agent, inside the coded limits"
     waiting = " Information is missing, so this can change once it arrives." if decision.missing_information else ""

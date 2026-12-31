@@ -15,7 +15,7 @@ from ..export.docx import make_docx
 from ..export.pdf import make_pdf
 from ..rules.engine import has_loan_request
 from ..rules.levels import EXCEPTIONS
-from ..rules.verdict import best_verdict, disclosure, headline, label, step
+from ..rules.verdict import as_decided, best_verdict, disclosure, headline, label, step
 from ..schemas import Claim, Conflict, Decision, Document, Fact, Finding, Gap, Question, Ratio, Report
 from ..settings import config
 from .cases import CaseView, view
@@ -234,7 +234,8 @@ def collect(owner: Owner, case_id: str) -> ReportView:
                       published_on=str(documents[pages[fact.page_id].document_id].published_on or "") or None) for fact in stored]
     decision, verdict = final_decision(store, case_id), None
     if decision:
-        allowed = best_verdict(saved_inputs(owner, case_id), store.findings(case_id))
+        inputs = saved_inputs(owner, case_id)
+        allowed = as_decided(best_verdict(inputs, store.findings(case_id)), decision, inputs)
         verdict = Verdict(verdict=decision.final_draft_verdict, label=label(case.goal, decision.final_draft_verdict), headline=headline(case.goal, decision.final_draft_verdict, loan_request=has_loan_request(case)), disclosure=disclosure(case.goal, case.company.legal_name, target=((_saved_valuation(store, case_id) or {}).get("target") or {}).get("kind") in ("single", "range")), step=step(case.goal, decision.final_draft_verdict, decision.missing_information), missing_information=decision.missing_information, best_verdict_allowed=decision.best_verdict_allowed, best_verdict_label=label(case.goal, decision.best_verdict_allowed),
                           rule_used=decision.rule_used, rule_reasons=allowed.reasons, conditions=allowed.conditions, confidence=decision.confidence, confidence_reason=decision.confidence_reason, decided_by=decision.decided_by, settled_because=decision.settled_because, notice=labels["verdict"], review_status=labels["review_status"])
     run = store.latest_run(case_id)

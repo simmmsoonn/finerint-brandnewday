@@ -63,6 +63,7 @@ def tax_sign(value: str, quote: str) -> str:
 
 
 # Endings that researchers add to a figure of another period. The period has its own fields
+_BEFORE = re.compile(r"^((h[12]|q[1-4]|9m|fy)_?20\d\d|20\d\d_?(h[12]|q[1-4]|9m)?)_")
 _EARLIER = re.compile(r"_((prior|previous|last)(_(year|period))?|(fy_?)?20\d\d|(h[12]|q[1-4])_?20\d\d|latest(_quarter)?)$")
 _LCR_TABLE = re.compile(r"liquidity coverage|high.quality liquid assets|流動性覆蓋率|流动性覆盖率|優質流動性資產|优质流动性资产", re.I)
 _LCR_ROW = re.compile(r"wholesale|批發融資|批发融资", re.I)
@@ -115,7 +116,7 @@ class SaveFact(Arguments):
 def save_fact(ctx: "Context", agent: str, args: SaveFact) -> dict[str, Any]:
     _question(ctx, args.question_id)
     kinds, value, unit, currency = figure_names(), args.value, args.unit, args.currency
-    if args.item not in kinds and args.period_end and (stem := _EARLIER.sub("", args.item)) in kinds:
+    if args.item not in kinds and args.period_end and (stem := _EARLIER.sub("", _BEFORE.sub("", args.item))) in kinds:
         args = args.model_copy(update={"item": stem})  # An earlier period has the same name (TECH_SPEC 6), and its own date
     known = kinds.get(args.item)
     if args.event_rule and args.event_rule not in event_rules():
@@ -128,6 +129,10 @@ def save_fact(ctx: "Context", agent: str, args: SaveFact) -> dict[str, Any]:
         raise ToolProblem("This is a line of the liquidity coverage table. It includes business customers' deposits, so it isn't the bank's wholesale borrowing. Use the balance sheet lines instead: deposits from other banks, repurchase agreements and debt securities issued")
     if args.item == "unrealised_bond_losses" and re.search(r"FVT?OCI|other comprehensive income|其他综合收益|其他綜合收益", args.quote, re.I):
         raise ToolProblem("These bonds are already at fair value in capital. This figure is for bonds held at cost: their book value less their fair value. If that isn't shown, report a gap")
+    if known and known["kind"] == "text" and known["text"].casefold().startswith("yes") and not re.match(r"(yes|no)\b", (args.text_value or "").strip(), re.I):
+        raise ToolProblem(f"Start text_value of {args.item} with yes or no, then say why. It means: {known['text']}")
+    if args.item in ("current_liabilities", "current_assets") and re.search(r"net\s+current\s+(liabilities|assets)", args.quote, re.I):
+        raise ToolProblem("Net current liabilities are current liabilities less current assets. Save the total of each from the balance sheet instead")
     if args.event_rule and known:
         raise ToolProblem(f"{args.item} is a figure, not an event. Leave event_rule out. If the event really happened, save it as a separate fact in words")
     if _UNFINISHED.search(args.text_value or ""):
@@ -268,6 +273,59 @@ def dated_deposits(pages: list[tuple[str, str]]) -> dict[date, tuple[str, str, s
     return sure
 
 
+_RATIO_ROWS = {
+    "cet1_ratio": (re.compile(r"^\W*\d*\W*(common equity tier 1|cet1|core tier 1|核心一[级級])\s*(capital\s*)?(adequacy\s*)?(ratio|[资資]本充足率)", re.I), 4, 45),
+    "lcr": (re.compile(r"^\W*\d*\W*(liquidity coverage ratio|lcr|流[动動]性覆[盖蓋]率)", re.I), 60, 900),
+    "nsfr": (re.compile(r"^\W*\d*\W*(net stable funding ratio|nsfr|[净淨][稳穩]定[资資]金比[例率])", re.I), 60, 400),
+    "bad_loan_ratio": (re.compile(r"^\W*\d*\W*(non-performing loans?\s*(\(\W*npls?\W*\)\s*)?ratio|npl ratio|(classified|impaired) loan ratio|不良[贷貸]款率)", re.I), 0, 30),
+}
+_REQUIRED = re.compile(r"requirement|minimum|buffer|surcharge|available|要求|附加|最低|[缓緩][冲衝]", re.I)
+_CN_DAY, _CN_YEAR = re.compile(r"(\d{1,2})\s*月\s*(\d{1,2})\s*日"), re.compile(r"(20\d\d)\s*年")
+_EN_DAY = re.compile(rf"(?:(\d{{1,2}})\s+({'|'.join(_MONTHS)})|({'|'.join(_MONTHS)})\s+(\d{{1,2}}))(?!\s*,?\s*20\d\d)", re.I)
+
+
+def _column_days(rows: list[str], index: int) -> list[date] | None:
+    """The dates of the columns above a row: written in full on one line, or the years on one line and the days on the next."""
+    for at in range(index - 1, -1, -1):
+        full = [match for match in _FULL_DATE.finditer(rows[at])]
+        if len(full) >= 2:
+            return full_dates(rows[at]) if len(full_dates(rows[at])) == len(full) else None
+        for one, two in ((rows[at - 1] if at else "", rows[at]), (rows[at], rows[at - 1] if at else "")):
+            years = _CN_YEAR.findall(one) or re.findall(r"\b(20\d\d)\b", one)
+            days = [(int(month), int(day)) for month, day in _CN_DAY.findall(two)] or [(_MONTHS.index((match[2] or match[3]).lower()) + 1, int(match[1] or match[4])) for match in _EN_DAY.finditer(two)]
+            if len(years) >= 2 and len(years) == len(days):
+                try:
+                    return [date(int(year), *day) for year, day in zip(years, days)]
+                except ValueError:
+                    return None
+    return None
+
+
+def dated_ratios(pages: list[tuple[str, str]]) -> dict[str, dict[date, tuple[str, str, str]]]:
+    """A bank's CET1, liquidity and bad loan ratios by date, as item -> date -> (figure as printed, page ID, row), from its own reports.
+
+    Banks print them in one table with a column for each quarter end (KM1 in the Pillar 3 report). A row counts only if it has exactly one
+    figure for each dated column. If two tables disagree on a date, neither is used.
+    """
+    found: dict[str, dict[date, tuple[str, str, str]]] = {}
+    doubtful: set[tuple[str, date]] = set()
+    for page_id, text in pages:
+        rows = [" ".join(row.split()) for row in text.split("\n")]
+        for index, row in enumerate(rows):
+            for item, (label, least, most) in _RATIO_ROWS.items():
+                if not (match := label.match(row)) or _REQUIRED.search(row):
+                    continue
+                printed = re.findall(r"(?<![\d(])\d{1,3}(?:\.\d{1,2})?(?![\d)])", re.sub(r"\((\d+|i+|%)\)|（[^）]*）", " ", row[match.end():]))
+                days = _column_days(rows, index)
+                if not days or len(printed) != len(days) or not all(least <= Decimal(figure) <= most for figure in printed):
+                    continue
+                for day, figure in zip(days, printed):
+                    old = found.setdefault(item, {}).setdefault(day, (figure, page_id, row))
+                    if Decimal(old[0]) != Decimal(figure):
+                        doubtful.add((item, day))
+    return {item: {day: entry for day, entry in by_day.items() if (item, day) not in doubtful} for item, by_day in found.items()}
+
+
 _AT_COST = re.compile(r"(measured at amorti[sz]ed cost|at amorti[sz]ed cost|held.to.maturity|以?[摊攤][余餘]成本[计計]量的?(金融投[资資]|[债債][务務]工具|[债債]券))", re.I)
 _CARRYING, _FAIR = re.compile(r"carrying\s+(amount|value)|book value|[账賬帳]面(价值|價值|余额|餘額|金额|金額)", re.I), re.compile(r"fair value|公允(价值|價值)", re.I)
 
@@ -320,7 +378,7 @@ def coming_buffer(pages: list[tuple[str, str]], as_of: date) -> tuple[date, str,
 
 def _note_reconciliation(ctx: "Context", fact: Fact) -> bool:
     """Code looks for the reconciliation table, because it decides which EBITDA sets the level (TECH_SPEC 7.1)."""
-    if any(other.item == "ebitda_adjustments_published" for other in ctx.store.facts(ctx.case_id)):
+    if any(other.item == "ebitda_adjustments_published" and re.match(r"(yes|no)\b", (other.text_value or "").strip(), re.I) for other in ctx.store.facts(ctx.case_id)):
         return False
     document_id = ctx.store.page(ctx.case_id, fact.page_id).document_id
     for page in ctx.store.pages(ctx.case_id, document_id):

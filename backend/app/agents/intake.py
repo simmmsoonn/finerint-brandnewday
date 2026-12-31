@@ -7,6 +7,7 @@ from ..rules.engine import about_a_loan
 from ..schemas import Case, Document, Question
 from ..settings import config
 from ..tools import call_tool
+from ..tools.own_site import find_website
 from ..tools.companies import same_record
 from ..tools.records import adopt_match, plan_rules
 from .common import as_json, case_facts, prompt
@@ -54,6 +55,9 @@ def run_intake(ctx: "Context") -> str:
     if not ctx.inbox.get("plan_saved"):
         _standard_plan(ctx)
     _look_once_more(ctx)
+    if not ctx.case.company.website and (site := find_website(ctx)):
+        ctx.store.update_case(ctx.case_id, company=ctx.case.company.model_copy(update={"website": site}))
+        ctx.say("intake", f"The company's own website seems to be {site}. Its reports there count as the company's own")
     return _scope(ctx)
 
 

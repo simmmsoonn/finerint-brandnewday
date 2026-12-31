@@ -6,16 +6,16 @@ import re
 from datetime import date, timedelta
 from functools import lru_cache
 from typing import TYPE_CHECKING, Any, Literal
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import unquote, urljoin, urlsplit
 
 from pydantic import Field
 
 from ..agents.common import looks_like_orders
 from ..data.net import Blocked, ServiceError, blocked_site
-from ..data.reader import Unreadable, html_blocks, html_pages, published_date, read_file
+from ..data.reader import Unreadable, file_date, html_blocks, html_pages, published_date, read_file
 from ..data.store import DuplicateDocument, NotFound
 from ..rules.figures import company_words, same_company
-from ..rules.sources import origin_of, tier_for, web_document_type
+from ..rules.sources import home_of, on_site, origin_of, tier_for, web_document_type
 from ..schemas import Company, Page
 from ..settings import CONFIG, config, figure_names, load_yaml
 from .base import Arguments, ToolProblem, tool
@@ -166,8 +166,7 @@ def web_search(ctx: "Context", agent: str, args: WebSearch) -> dict[str, Any]:
     hits = ctx.services.search.search(args.query, news=args.news, as_of=ctx.case.as_of_date)
     for hit in hits:
         ctx.search_hits[hit.url] = hit
-    website = ctx.case.company.website
-    return {"note": NOTE, "searches_left": left, "results": [{"title": hit.title, "url": hit.url, "published_on": str(hit.published) if hit.published else None, "source": web_document_type(hit.url, website), "extract": hit.extract[:700]} for hit in hits]}
+    return {"note": NOTE, "searches_left": left, "results": [{"title": hit.title, "url": hit.url, "published_on": str(hit.published) if hit.published else None, "source": _kind_of(ctx, hit.url, hit.url), "extract": hit.extract[:700]} for hit in hits]}
 
 
 class FetchPage(Arguments):
@@ -179,7 +178,7 @@ class FetchPage(Arguments):
 def fetch_page(ctx: "Context", agent: str, args: FetchPage) -> dict[str, Any]:
     company, hit = ctx.case.company, ctx.search_hits.get(args.url)
     for document in ctx.store.documents(ctx.case_id):
-        if document.url == args.url:
+        if document.url == args.url or (document.kind == "filing" and document.url and _file_key(document.url) == _file_key(args.url)):
             return _stored(ctx, document.id, "This page is already stored")
     try:
         page = ctx.services.web.fetch(args.url)
@@ -187,7 +186,7 @@ def fetch_page(ctx: "Context", agent: str, args: FetchPage) -> dict[str, Any]:
         if hit and not blocked_site(args.url) and hit.extract:  # The search service's own extract still has a source and a link
             return _store_web(ctx, args.url, hit.title, hit.extract, hit.published, [hit.extract], note=f"The page itself couldn't be read ({error}), so the search extract was stored")
         raise
-    kind = web_document_type(page.url, company.website)
+    kind = _kind_of(ctx, args.url, page.url)
     trusted = kind in ("regulator_record", "company_announcement", "marketing")
     title = hit.title if hit else urlsplit(page.url).path.rsplit("/", 1)[-1] or page.url
     if page.content[:5] == b"%PDF-" or "pdf" in page.content_type:
@@ -196,6 +195,10 @@ def fetch_page(ctx: "Context", agent: str, args: FetchPage) -> dict[str, Any]:
         except Unreadable as error:
             raise ToolProblem(str(error)) from error
         published = hit.published if hit else None
+        if trusted and published is None:
+            made = file_date(page.content)
+            # A file made just before a cut-off date in the past may have been published after it. Without a date the store then refuses it
+            published = made if made and made <= date.today() and (ctx.case.as_of_date >= date.today() or not 0 <= (ctx.case.as_of_date - made).days < 7) else None
         if trusted:
             return _store_file(ctx, page.url, title, page.content, result, kind, published)
         text = "\n".join(item.text for item in result.pages[:30])
@@ -209,7 +212,7 @@ def fetch_page(ctx: "Context", agent: str, args: FetchPage) -> dict[str, Any]:
     if not text.strip():
         raise ToolProblem("This page has no readable text")
     if kind == "regulator_record" or kind == "company_announcement":
-        answer = _store_web(ctx, page.url, title, text[:300], published, [item.text for item in pages[:12]])
+        answer = _store_web(ctx, page.url, title, text[:300], published, [item.text for item in pages[:12]], kind=kind)
     else:
         answer = _store_web(ctx, page.url, title, _extract(text, args.about, company.legal_name), published, None)
     return {**answer, "links_on_this_page": links} if links else answer
@@ -247,8 +250,38 @@ def _extract(text: str, about: str, company: str) -> str:
     return text[best:best + size].strip()
 
 
-def _store_web(ctx: "Context", url: str, title: str, extract: str, published: date | None, pages: list[str] | None, note: str | None = None) -> dict[str, Any]:
-    kind = web_document_type(url, ctx.case.company.website)
+def _file_key(url: str) -> str:
+    """The same file under two addresses: with or without a folder called download, and however its name is written."""
+    return re.sub(r"/download/", "/", unquote(url).replace("+", " ").casefold()).split("?")[0]
+
+
+def _kind_of(ctx: "Context", asked: str, final: str) -> str:
+    """What kind of source this is. A file that the company's own site forwards to, or links to, is the company's own, wherever it is kept.
+
+    In a live run MGM China's site forwarded its audited accounts to a file server. Judged by that address alone, they were an unknown web page.
+    """
+    website = ctx.case.company.website
+    kind, home = web_document_type(final, website), home_of(website)
+    if kind != "web_page" or not home or blocked_site(final):
+        return kind
+    if on_site(urlsplit(asked).hostname or "", [home]) or any(final.startswith(place) for place in ctx.own_files):
+        ctx.own_files.add(_own_folder(ctx, final))
+        return "company_announcement"
+    return kind
+
+
+def _own_folder(ctx: "Context", url: str) -> str:
+    """The part of a shared file server that belongs to this company: up to the folder that names it. If none does, only this file."""
+    parts, words = urlsplit(url), [word for word in company_words(ctx.case.company.legal_name) if len(word) >= 3]
+    folders = parts.path.split("/")[1:-1]
+    for index, folder in enumerate(folders):
+        if any(word in folder.casefold() for word in words):
+            return f"{parts.scheme}://{parts.netloc}/{'/'.join(folders[: index + 1])}/"
+    return url
+
+
+def _store_web(ctx: "Context", url: str, title: str, extract: str, published: date | None, pages: list[str] | None, note: str | None = None, kind: str | None = None) -> dict[str, Any]:
+    kind = kind or _kind_of(ctx, url, url)
     texts = pages or [extract]
     host = urlsplit(url).hostname or ""
     document_id = _store(ctx, title=title, kind="web_extract", document_type=kind, content="\n\f\n".join([url, *texts]).encode(), pages=[{"text": text} for text in texts], published_on=published, publisher=host.removeprefix("www."), url=url)
@@ -275,7 +308,7 @@ def _store_file(ctx: "Context", url: str, title: str, content: bytes, result: An
     elif kind == "regulator_record":
         document_type = kind
     else:
-        document_type = "results_announcement" if "results" in start else "company_announcement"
+        document_type = "interim_results" if re.search(r"interim report|interim results", start) else "results_announcement" if "results" in start else "company_announcement"
     host = (urlsplit(url).hostname or "").removeprefix("www.")
     document_id = _store(ctx, title=title, kind="filing", document_type=document_type, content=content, pages=[page.as_row() for page in result.pages], published_on=published, publisher=host, url=url)
     return _stored(ctx, document_id, None)

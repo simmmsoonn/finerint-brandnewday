@@ -22,10 +22,13 @@ export function exchangesOf(company: Company): string | null {
 export const plainCode = (code?: string | null): string | null => code?.trim().replace(/\.HK$/i, "").replace(/^0+(?=\d)/, "") || null;
 export const nameAndCode = (company: Company): string => [company.legal_name, plainCode(company.stock_code)].filter(Boolean).join(", ");
 
+/** "https://www.icbc-ltd.com/en" is "www.icbc-ltd.com". */
+const hostOf = (site: string): string => site.replace(/^https?:\/\//i, "").split("/")[0]!;
+
 /** What the records say, without the codes that only a database needs. */
 export function proofOf(company: Company): string {
   const place = placeName(company.place_of_registration);
-  const said = [company.listed_on_hkex && "Listed on HKEX", place && `Registered in ${place}`, exchangesOf(company) && `Files with the SEC (${exchangesOf(company)})`].filter(Boolean).join(". ");
+  const said = [company.listed_on_hkex && "Listed on HKEX", place && `Registered in ${place}`, exchangesOf(company) && `Files with the SEC (${exchangesOf(company)})`, company.website && `Its own website: ${hostOf(company.website)}`].filter(Boolean).join(". ");
   return said ? `${said}.` : (company.scope_evidence ?? "");
 }
 

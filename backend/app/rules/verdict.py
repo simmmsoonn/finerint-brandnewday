@@ -172,6 +172,16 @@ def _own_conditions(inputs: VerdictInputs, findings: list[Finding]) -> list[str]
     return [f"{text} (our own choice)" for text in texts] or [f"Name one figure that must improve{by}, before any money goes out (our own choice)"]
 
 
+def as_decided(allowed: Allowed, decision: Decision, inputs: VerdictInputs) -> Allowed:
+    """What to show as the reason and the conditions. The Decision agent may be more careful than the rules. "With conditions" then still needs one that can be checked (A2.7)."""
+    final = decision.final_draft_verdict or decision.verdict
+    if inputs.goal == "equity" or final != _MIDDLE[inputs.goal] or allowed.verdict == final:
+        return allowed
+    by = f" by {inputs.check_by}" if inputs.check_by else ""
+    asked = [text.rstrip(".") for text in decision.would_change_verdict[:2]]
+    return allowed.model_copy(update={"reasons": [f"The rules alone allow {label(inputs.goal, allowed.verdict)}. The Decision agent was more careful, for the reasons given against"], "conditions": [f"Get this{by}, before any money goes out: {text} (our own choice)" for text in asked] or _own_conditions(inputs, [])})
+
+
 def _best_verdict(inputs: VerdictInputs, findings: list[Finding]) -> Allowed:
     allowed = _first_row(inputs, findings)
     # Unproven bank lines: the figure with lines picks the row, but a worse row without them limits the step.

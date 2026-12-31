@@ -418,6 +418,19 @@ def _pieces(block: str, limit: int) -> Iterator[str]:
         yield ("" if first or not heading else f"{heading}\n(table continues)\n") + "\n".join(part)
 
 
+def file_date(content: bytes) -> date | None:
+    """The day a PDF was last changed, from the file itself. It can't have been published earlier."""
+    import pdfplumber
+
+    try:
+        with pdfplumber.open(io.BytesIO(content)) as pdf:
+            stamps = [str((pdf.metadata or {}).get(name) or "") for name in ("ModDate", "CreationDate")]
+        days = [date(int(match[1]), int(match[2]), int(match[3])) for stamp in stamps if (match := re.match(r"(?:D:)?(20\d\d)(\d\d)(\d\d)", stamp))]
+    except Exception:  # A damaged header only means that the date isn't known
+        return None
+    return max(days, default=None)
+
+
 def published_date(content: bytes | str) -> date | None:
     """The date a web page says it was published, from its own metadata."""
     from bs4 import BeautifulSoup

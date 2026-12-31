@@ -19,7 +19,7 @@ from ..rules.sources import on_site
 from ..settings import config
 
 AGENT = "FinerintResearch/1.0"
-MAX_BYTES = 25 * 1024 * 1024
+MAX_BYTES = config()["limits"]["filing_mb"] * 1024 * 1024  # Annual reports of Hong Kong companies often have more than 30 MB
 MAX_REDIRECTS = 5
 
 

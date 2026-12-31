@@ -145,6 +145,7 @@ class History:
         return self.said(item).startswith(("yes", "true"))
 
 
+_ANSWER = re.compile(r"\s*(yes|no|true|false)\b", re.I)
 _COMPANY_NOISE = re.compile(r"\b(the|limited|ltd|holdings?|inc|incorporated|corp|corporation|company|co|group|plc|adr|ads)\b|[^\w\s]", re.I)
 
 
@@ -241,7 +242,9 @@ def build_history(facts: list[Fact], sources: dict[str, SourceInfo], company: st
         if fact.item.startswith("waived_limit_"):
             continue  # Read with their own words, see findings.waiver_is_settled
         if fact.value is None:
-            history.words.setdefault(fact.item, (fact.text_value or "", fact.id))
+            earlier = history.words.get(fact.item)
+            if earlier is None or (_ANSWER.match(fact.text_value or "") and not _ANSWER.match(earlier[0]) and kinds[fact.item]["text"].casefold().startswith("yes")):
+                history.words[fact.item] = (fact.text_value or "", fact.id)  # A clear yes or no beats a sentence that gives none
         elif fact.item.startswith("covenant_"):
             history.covenants.setdefault(fact.item, []).append((fact.period_start, fact.period_end, Fig(fact_amount(fact), (fact.id,))))
         else:
@@ -324,6 +327,12 @@ def build_history(facts: list[Fact], sources: dict[str, SourceInfo], company: st
     _newest_at_a_date(history, usable, choose)
     _part_years(history, usable)
     ends_of = {fact.id: fact.period_end for fact in usable}
+    used_date = history.current.balance_date or history.current.period_end
+    for item in ("funds_raised_after_year_end", "funds_raised_as_shares", "debt_repaid_after_year_end"):
+        held = history.current.values.get(item)
+        if held and held.facts and used_date and (day := ends_of.get(held.facts[0])) and day <= used_date:
+            del history.current.values[item]
+            history.notes.append(f"{item.replace('_', ' ')} is dated {day}, so the balance sheet of {used_date} already has it")
     currencies = {fact.id: code(fact.currency) for fact in usable}
     history.price_currencies = {item: currencies.get(fig.facts[0]) for item, fig in history.current.values.items() if kinds[item]["kind"] == "price" and fig.facts}
     history.closing = _closing_rates(usable, currency)
@@ -494,6 +503,20 @@ def _debt_schedule(history: History, facts: list[Fact], currency: str | None, st
             history.schedule.setdefault(year, Fig(fact_amount(fact), (fact.id,)))
 
 
+def _profit_of_the_newest_quarter(usable: list[Fact], choose) -> Fig | None:
+    """Many banks print profit only since the start of the year. The newest quarter is then nine months less six months, or a half-year less a quarter."""
+    since = [fact for fact in usable if fact.item == "net_profit" and fact.period_start and fact.period_end]
+    if not since:
+        return None
+    end = max(fact.period_end for fact in since)
+    now = [fact for fact in since if fact.period_end == end]
+    before = [fact for fact in since if fact.period_start == now[0].period_start and 75 <= (end - fact.period_end).days <= 107]
+    if (end - now[0].period_start).days <= 107:
+        return choose("net_profit", now, "latest quarter")
+    whole, part = choose("net_profit", now, "latest quarter"), choose("net_profit", before, "latest quarter, taken off") if before else None
+    return (whole - part).noted(f"Profit of the quarter to {end}: the figure since the start of the year less the one a quarter earlier") if whole and part else None
+
+
 def _latest_quarter(history: History, usable: list[Fact], choose) -> None:
     """A4.9: the change in a bank's deposits over its latest quarter, from two dated balances. Also keeps profit and gains on one quarter."""
     values = history.current.values
@@ -501,6 +524,8 @@ def _latest_quarter(history: History, usable: list[Fact], choose) -> None:
     profit, gains = values.get("latest_quarter_profit"), values.get("latest_quarter_one_off_gains")
     if profit and gains and ends.get(profit.facts[0]) != ends.get(gains.facts[0]):
         del values["latest_quarter_one_off_gains"]
+    if "latest_quarter_profit" not in values and (derived := _profit_of_the_newest_quarter(usable, choose)):
+        values["latest_quarter_profit"] = derived
     held = [fact for fact in usable if fact.item == "deposits" and fact.period_end]
     if not held or "deposits_change_quarter" in values:
         return
@@ -609,4 +634,9 @@ def _rates(facts: list[Fact], currency: str | None) -> dict[tuple[str, str], Fig
             rates.setdefault((base, when), Fig(value, (fact.id,)))
         elif value and base == code(currency):
             rates.setdefault((quote, when), Fig(1 / value, (fact.id,)))
+    twin = {"HKD": "USD", "USD": "HKD"}.get(code(currency) or "")
+    if twin:  # The peg, if no document gives a rate
+        peg = Decimal(config()["usd_hkd_peg"])
+        for when in ("average", "closing"):
+            rates.setdefault((twin, when), Fig(peg if twin == "USD" else 1 / peg, notes=("Converted at the peg of 7.8 HKD for 1 USD",)))
     return rates

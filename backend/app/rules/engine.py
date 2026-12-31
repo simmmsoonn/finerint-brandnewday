@@ -524,11 +524,14 @@ def _cautious_runs(main: _Run, base: Base, again: Any, remade: Any, history: His
     fails = lambda run: run.core_fails or (run.cover is not None and run.cover.state == "fail")  # noqa: E731
     paid, charge = get("cash_tax"), get("current_tax_charge")
     if paid and charge and charge.value > paid.value:
+        shown = len(ratios)
         run = again(remade(tax=charge.noted("The full tax charge of the year is used, because it is higher than the tax paid")), "with the full tax charge")
         owed = f"{history.current.currency or ''} {((charge.value - paid.value) / 10**6).quantize(Decimal('0.1')):,f} million".strip()
         inputs.notes.append(f"The tax charge is {owed} higher than the tax paid, so some tax may still be owed")
         if fails(run):
             conditions.append(f"Get proof that the tax still owed, up to {owed}, is paid or has a payment plan. With the full tax charge the core test or T3 fails (A3.2)")
+        else:
+            del ratios[shown:]  # It changes nothing, so the table stays short
     if main.cover and (lost := _income_that_may_not_last(history, base)):
         run = again(base, "without income that may not last", lost_income=lost)
         if run.cover.state == "fail":

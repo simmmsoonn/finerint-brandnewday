@@ -47,6 +47,7 @@ limits:
   decision_retries: 1
   report_rewrites: 1
   upload_mb: 50
+  own_report_seconds: 150  # For code to find and read the company's newest reports on its own website, before the researchers start
   filing_mb: 80  # The largest SEC filing that is read. HSBC's annual report has 65 MB, and takes about half a minute
   max_pages_per_document: 1500
   scanned_pages_per_document: 40
@@ -83,7 +84,7 @@ search_depth: advanced
 
 blocked_sites: [hkex.com.hk, hkexnews.hk, hkexgroup.com]
 # Mirrors, caches and proxies that could serve HKEX pages. Any host containing a keyword is refused too.
-blocked_mirrors: [hkgem.com, archive.org, archive.ph, archive.today, archive.is, webcache.googleusercontent.com, translate.goog, translate.google.com, r.jina.ai, 12ft.io]
+blocked_mirrors: [hkgem.com, archive.org, archive.ph, archive.today, archive.is, webcache.googleusercontent.com, translate.goog, translate.google.com, r.jina.ai, 12ft.io, newsfile.futunn.com, newsfile.moomoo.com, iis.aastocks.com]
 blocked_host_keywords: [hkexnews, hkex-news, hkexgroup]
 social_sites: [facebook.com, x.com, twitter.com, reddit.com, weibo.com, lihkg.com, tiktok.com, youtube.com, medium.com, quora.com, xueqiu.com, stocktwits.com]
 reliable_news: [reuters.com, bloomberg.com, scmp.com, ft.com, theedgemarkets.com, theedgesingapore.com, theedgemalaysia.com, wsj.com, nikkei.com, thestandard.com.hk, rthk.hk, caixinglobal.com, hkej.com, hket.com, mingpao.com, apnews.com, cnbc.com]

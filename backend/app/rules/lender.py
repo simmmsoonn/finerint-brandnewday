@@ -137,6 +137,14 @@ def less(first: Fig, second: Fig) -> Fig:
     return left if left.value > 0 else replace(left, value=ZERO)
 
 
+def _gains_sit_below(figures: Figures, gains: Fig) -> bool:
+    """True if the income between operating profit and pre-tax profit, before interest, is about as large as the gains. Inside operating profit, they would leave no such gap."""
+    operating, before_tax, interest = figures.get("operating_profit"), figures.get("pre_tax_profit"), figures.get("interest_expense")
+    if not (operating and before_tax and interest):
+        return False
+    return before_tax.value - operating.value + interest.value >= gains.value * Decimal("0.9")
+
+
 def _earnings(base: Base, figures: Figures, history: History | None) -> None:
     """EBITDA and EBIT (A2.1 #5 and #6, A3.2): the figure without one-offs decides. Adjusted EBITDA is used if its adjustments are published."""
     get = figures.get
@@ -156,6 +164,8 @@ def _earnings(base: Base, figures: Figures, history: History | None) -> None:
             clean = (clean + lost).noted("A one-off loss that used no cash and won't repeat is added back")
         if inside and inside.value > 0:
             clean = (clean - inside).noted("One-off gains taken out of EBITDA")
+        elif inside is None and all_gains and all_gains.value > 0 and _gains_sit_below(figures, all_gains):
+            clean = clean.noted("The one-off gains are outside operating profit, because the income between operating profit and pre-tax profit already holds them")
         elif inside is None and all_gains and all_gains.value > 0:
             clean = (clean - all_gains).noted("One-off gains taken out of EBITDA. The accounts don't say if they are inside operating profit, so this is the careful choice", estimate=True)
     adjusted, published = get("adjusted_ebitda"), history is not None and history.said_yes("ebitda_adjustments_published")
@@ -645,7 +655,7 @@ def shown_again(base: Base, words: str, period: str) -> list[Ratio]:
         now = strain(base, case)
         for code, value in (("L1", debt_service_cover(base, now)), ("L16", interest_only_cover(now)), ("L17", cash_cover(base, now))):
             if value:
-                made.append(make_ratio(code, value, case=case, variant=words, basis=base.basis, sets_level=False, period=period))
+                made.append(make_ratio(code, value, case=case, variant=words, basis=base.basis, sets_level=False, period=period, **({} if case == "base" else {"level": None})))
     return made
 
 
