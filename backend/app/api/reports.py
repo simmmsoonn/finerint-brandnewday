@@ -15,7 +15,7 @@ from ..export.docx import make_docx
 from ..export.pdf import make_pdf
 from ..rules.engine import has_loan_request
 from ..rules.levels import EXCEPTIONS
-from ..rules.verdict import best_verdict, headline, label, step
+from ..rules.verdict import best_verdict, disclosure, headline, label, step
 from ..schemas import Claim, Conflict, Decision, Document, Fact, Finding, Gap, Question, Ratio, Report
 from ..settings import config
 from .cases import CaseView, view
@@ -38,7 +38,8 @@ class FactView(Fact):
 class Verdict(BaseModel):
     verdict: str
     label: str
-    headline: str  # The label, with "covers the borrower only" if no loan was requested
+    headline: str  # "Model result: " and the label, with "(covers the borrower only, …)" if no loan was requested
+    disclosure: str  # Show it close to the decision, always
     step: str
     missing_information: bool
     best_verdict_allowed: str
@@ -93,6 +94,25 @@ class DcfDetails(BaseModel):
     value_at_lower_rate: str | None = None
     value_without_growth: str
     value_with_other_stakes: str | None = None  # Including stakes in other companies
+    value_after_share_pay: str | None = None  # With pay in shares taken off the cash flow
+    second_look_value: str | None = None  # For a company that is still building: spending on growth replaced by depreciation
+    second_look_return: str | None = None
+
+
+class TwelveMonthTarget(BaseModel):
+    """The 12-month target price, or why there is none. It never changes the decision. Prices are per share in `currency`, and differences are fractions."""
+    kind: Literal["single", "range", "none"]
+    reason: str | None = None  # Why there is a range, or no target
+    price: str | None = None  # Of a single target
+    low: str | None = None  # Of a range
+    high: str | None = None
+    method: str | None = None
+    cases: dict[str, str] = Field(default_factory=dict)  # bear, base and bull
+    currency: str | None = None
+    price_date: str | None = None
+    difference: list[str] = Field(default_factory=list)  # Against today's price: one for a single target, two for a range
+    dividends: str | None = None  # Expected in the next 12 months, already taken off
+    note: str | None = None
 
 
 class ValuationView(BaseModel):
@@ -114,6 +134,8 @@ class ValuationView(BaseModel):
     methods_needed: int
     methods_agree: bool
     dcf: DcfDetails | None
+    target: TwelveMonthTarget | None = None  # Null for older runs
+    second_look: str | None = None  # Why a second result makes this a Hold at best
     missing: list[str]
     limits_confidence: list[str]
     notes: list[str]
@@ -143,6 +165,8 @@ class ReportView(BaseModel):
 # What else sets a level, beside its limits. The rules are in app/rules.
 _ALSO = {
     "E1": "High only if it is below the healthy limit in each of the last 3 years.",
+    "L16": "With no interest to pay, only the sign counts: a business that loses cash is High.",
+    "L19": "High above 50%, although there is no professional benchmark. There is no Warning level.",
     "L18": "High only if it is below zero in each of the last 2 years.",
     "K1": "The limits are points above the bank's own requirement.",
     "K7": "Profit for the year, the latest quarter and the dividend count too. The worst of them sets the level.",
@@ -211,7 +235,7 @@ def collect(owner: Owner, case_id: str) -> ReportView:
     decision, verdict = final_decision(store, case_id), None
     if decision:
         allowed = best_verdict(saved_inputs(owner, case_id), store.findings(case_id))
-        verdict = Verdict(verdict=decision.final_draft_verdict, label=label(case.goal, decision.final_draft_verdict), headline=headline(case.goal, decision.final_draft_verdict, loan_request=has_loan_request(case)), step=step(case.goal, decision.final_draft_verdict, decision.missing_information), missing_information=decision.missing_information, best_verdict_allowed=decision.best_verdict_allowed, best_verdict_label=label(case.goal, decision.best_verdict_allowed),
+        verdict = Verdict(verdict=decision.final_draft_verdict, label=label(case.goal, decision.final_draft_verdict), headline=headline(case.goal, decision.final_draft_verdict, loan_request=has_loan_request(case)), disclosure=disclosure(case.goal, case.company.legal_name, target=((_saved_valuation(store, case_id) or {}).get("target") or {}).get("kind") in ("single", "range")), step=step(case.goal, decision.final_draft_verdict, decision.missing_information), missing_information=decision.missing_information, best_verdict_allowed=decision.best_verdict_allowed, best_verdict_label=label(case.goal, decision.best_verdict_allowed),
                           rule_used=decision.rule_used, rule_reasons=allowed.reasons, conditions=allowed.conditions, confidence=decision.confidence, confidence_reason=decision.confidence_reason, decided_by=decision.decided_by, settled_because=decision.settled_because, notice=labels["verdict"], review_status=labels["review_status"])
     run = store.latest_run(case_id)
     return ReportView(case=view(owner, case), report=report, verdict=verdict, decisions=store.decisions(case_id), ratios=store.ratios(case_id), findings=store.findings(case_id), conflicts=store.conflicts(case_id), claims=store.claims(case_id),

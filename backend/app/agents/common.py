@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import re
+from datetime import date
 from functools import lru_cache
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -16,6 +17,11 @@ PROMPTS = Path(__file__).parent / "prompts"
 @lru_cache(maxsize=16)
 def prompt(name: str) -> str:
     return (PROMPTS / f"{name}.md").read_text(encoding="utf-8")
+
+
+def recent(facts: list[Any], as_of: date) -> list[Any]:
+    """Leaves out figures of the third year back and older. The rules still use them, but in an agent's brief they would push newer facts out."""
+    return [fact for fact in facts if fact.value is None or fact.period_end is None or (as_of - fact.period_end).days <= 800]
 
 
 def as_json(value: Any) -> str:

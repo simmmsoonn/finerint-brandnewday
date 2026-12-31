@@ -212,7 +212,7 @@ def test_aia_solvency():
 
 
 def test_credit_suisse_is_no_lend():
-    figures = {"cet1_ratio": "0.141", "cet1_requirement": "0.10", "lcr": "1.44", "cost_to_income": "1.217", "return_on_equity": "-0.161", "net_profit": "-7000"}
+    figures = {"cet1_ratio": "0.141", "cet1_requirement": "0.10", "lcr": "1.44", "cost_to_income": "1.217", "return_on_equity": "-0.161", "net_profit": "-7000", "deposits_change_quarter": "-0.4"}  # CHF 110.5bn left in a quarter, so K7 isn't High only because of the loss
     results = run_rules(simple_evidence(bank_case(cost_of_equity="0.10"), make_questions("lender"), figures, adjusted=False))
     assert (results.ratio("K5").level, results.ratio("K6").level, results.ratio("K7").level) == ("warning", "high", "high")
     assert results.allowed.verdict == "no_lend" and results.allowed.row == "High findings in two or more families"

@@ -31,7 +31,7 @@ def grade(code: str, value: Decimal, limits: dict[str, Any] | None = None) -> st
 
 
 def cap(code: str, level: str | None) -> tuple[str | None, bool]:
-    """An asterisk level can't be High, apart from the five approved exceptions."""
+    """An asterisk level can't be High, apart from the approved exceptions."""
     if level == "high" and not config()["levels"][code]["benchmark"] and code not in EXCEPTIONS:
         return "warning", True
     return level, False
@@ -53,7 +53,7 @@ def show(value: Decimal, unit: str) -> str:
 
 
 def make_ratio(code: str, value: Fig | None, *, result: str | None = None, level: str | None = "auto", case: str = "base", variant: str = "main", basis: str | None = None,
-               sector: str | None = None, limits: dict[str, Any] | None = None, level_source: str = "general", sets_level: bool = True, period: str | None = None, notes: tuple[str, ...] = (),
+               sector: str | None = None, sector_decides: bool = False, limits: dict[str, Any] | None = None, level_source: str = "general", sets_level: bool = True, period: str | None = None, notes: tuple[str, ...] = (),
                inputs: tuple[str, ...] = (), name: str | None = None, unit: str | None = None, formula: str | None = None) -> Ratio:
     rule = config()["levels"].get(code, {"name": name or code, "unit": unit or "x", "formula": formula or "", "benchmark": True})
     outcome = result or ("ok" if value is not None else NOT_FOUND)
@@ -65,6 +65,10 @@ def make_ratio(code: str, value: Fig | None, *, result: str | None = None, level
     sector_limits = config()["sector_levels"].get(sector or "", {}).get(code)
     if sector_limits and value is not None and outcome == "ok":
         sector_level = cap(code, grade(code, value.value, sector_limits))[0]
+    if sector_level and sector_decides and level == "auto":
+        # A document shows that the sector case applies, so its level decides, and the general one is shown beside it (A3.4)
+        notes = (*notes, f"The sector level decides, because a document shows that the sector case applies. By the general limits it would be {({'healthy': 'Healthy', 'warning': 'a Warning', 'high': 'High'})[capped_level]}")
+        capped_level, raw, capped, level_source = sector_level, sector_level, False, "sector"
     text = {NOT_FOUND: "Not found", NOT_MEANINGFUL: "Not meaningful"}.get(outcome) or (show(value.value, unit or rule["unit"]) if value is not None else "")
     facts = tuple(dict.fromkeys([*(value.facts if value else ()), *inputs]))
     return Ratio(id=f"ratio_{secrets.token_hex(4)}", code=code, name=name or rule["name"], case_name=case, variant=variant,

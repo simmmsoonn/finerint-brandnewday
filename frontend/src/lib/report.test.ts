@@ -101,7 +101,7 @@ describe("picks", () => {
   });
   it("takes the writer's own sentences for the summary", () => {
     const say = (text: string, citation_result: string | null = null) => ({ id: text, text, kind: "fact", citation_result });
-    const view = viewOf({ verdict: { label: "Lend", headline: "Lend: covers the borrower only, not a specific loan", settled_because: null } as ReportView["verdict"], report: { sections: [{ key: "decision_summary", sentences: [say("Verdict: Lend."), say("Draft levels, not yet reviewed."), say("Cash is strong."), say("Wrong.", "unsupported"), say("Debt is high.")] }] } as unknown as ReportView["report"] });
+    const view = viewOf({ verdict: { label: "Lend", headline: "Model result: Lend (covers the borrower only, not a specific loan)", settled_because: null } as ReportView["verdict"], report: { sections: [{ key: "decision_summary", sentences: [say("Model result: Lend."), say("Draft levels, not yet reviewed."), say("Cash is strong."), say("Wrong.", "unsupported"), say("Debt is high.")] }] } as unknown as ReportView["report"] });
     expect(shortSummary(view).map((sentence) => sentence.text)).toEqual(["Cash is strong.", "Debt is high."]);
     expect(onlyPart(view)).toBe("Covers the borrower only, not a specific loan.");
   });

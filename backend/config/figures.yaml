@@ -1,5 +1,6 @@
 # Canonical figure names (TECH_SPEC 6, extended for Rule Version 6). Agents may only save figures under these names.
 # A prior-year figure uses the same name with an earlier period, so there are no separate "prior year" names.
+# rare: only some companies have it. Researchers are told to save it if they see it, and nobody is reminded when it is missing.
 # kind: flow = over a period, balance = at a date, rate = a share or ratio, count, price = per share, text = words only.
 # highest_as_ratio: a share above this can only be a percentage. A return on equity of 13.6 is 13.6%, never 1,360%.
 figures:
@@ -10,17 +11,23 @@ figures:
   depreciation_amortisation: {kind: flow, text: "Total depreciation and amortisation"}
   adjusted_ebitda: {kind: flow, text: "The company's own adjusted EBITDA"}
   ebitda_adjustments_published: {kind: text, text: "yes, if a full reconciliation of adjusted EBITDA is published"}
-  operating_lease_cost_in_ebitda: {kind: flow, text: "US GAAP only: operating lease cost still deducted inside EBITDA"}
+  accounting_rules: {kind: text, text: "The accounting rules of the accounts: US GAAP, or IFRS / HKFRS / mainland rules"}
+  operating_lease_cost_in_ebitda: {kind: flow, rare: true, text: "US GAAP only: operating lease cost still deducted inside EBITDA"}
+  current_trading_ebitda: {kind: flow, rare: true, text: "Only after a shutdown that means last year can't be repeated: yearly EBITDA on current trading, as stated by the company"}
   interest_income: {kind: flow, text: "Interest income, only if the company includes it in operating profit. Leave it out if it is shown below operating profit"}
   inventory_write_downs: {kind: flow, text: "Inventory write-downs in the period"}
   interest_expense: {kind: flow, text: "Interest expense, or net interest expense if that is what is reported"}
+  lease_interest: {kind: flow, rare: true, text: "Interest on lease liabilities, only if it is NOT already inside interest_expense"}
   interest_capitalised: {kind: flow, text: "Interest capitalised into assets in the period"}
   net_profit: {kind: flow, text: "Net profit or loss for the period, for the whole group with minority interests"}
   net_profit_attributable: {kind: flow, text: "The part of net profit that belongs to the company's own shareholders. It is smaller than net_profit if there are minority interests, so never mix the two"}
   pre_tax_profit: {kind: flow, text: "Profit before tax"}
   income_tax_expense: {kind: flow, text: "Income tax expense in the income statement"}
   cash_tax: {kind: flow, text: "Income tax actually paid, from the cash flow statement"}
-  impairment_losses: {kind: flow, text: "Impairment of long-lived assets or goodwill, as a positive number"}
+  current_tax_charge: {kind: flow, text: "Current income tax charge for the year, without deferred tax, from the tax note"}
+  impairment_losses: {kind: flow, text: "Impairment of fixed assets, land use rights or goodwill, as a positive number. Not inventory write-downs"}
+  one_off_gains_in_operating_profit: {kind: flow, rare: true, text: "The part of the one-off gains that sits INSIDE operating profit, such as a released provision. 0 if they are all shown below it"}
+  one_off_losses_no_cash: {kind: flow, rare: true, text: "One-off losses inside operating profit that used no cash, and that a source says won't repeat, as a positive number. Not impairments"}
   one_off_gains: {kind: flow, text: "One-off gains, such as a gain on deconsolidation, on a disposal or on buying another bank"}
   one_off_gains_after_tax: {kind: flow, text: "Bank: the same one-off gains after tax, if the bank says so. Many are free of tax"}
   one_off_losses: {kind: flow, text: "One-off losses other than impairment, as a positive number"}
@@ -32,11 +39,23 @@ figures:
   lease_payments: {kind: flow, text: "Lease payments shown outside operating cash flow, principal and interest"}
   interest_paid: {kind: flow, text: "Cash paid for interest, from the cash flow statement or its notes, only if it is inside operating cash flow. As a positive number"}
   interest_received: {kind: flow, text: "Cash received as interest, only if it is inside operating cash flow. As a positive number"}
+  associate_dividends_received: {kind: flow, text: "Ordinary dividends and distributions received in cash from associates and joint ventures, from the cash flow statement. Not special dividends, returned capital, repaid loans or money from selling stakes"}
+  paid_into_associates: {kind: flow, rare: true, text: "New capital and loans paid into associates and joint ventures in the year, from the cash flow statement. 0 if the statement shows none"}
+  associate_dividends_at_risk: {kind: text, rare: true, text: "yes, if an associate or joint venture that pays such dividends has announced that it stops or cuts them, or has missed a payment, breached a loan or is being wound up"}
+  related_party_sales: {kind: flow, text: "Sales to related companies: the parent, the controlling owner's other companies, companies controlled by directors or their families, and those people themselves. From the note on related party transactions. For a state-owned company only its own group. Not associates or joint ventures"}
+  income_that_may_not_last: {kind: flow, rare: true, text: "Yearly income that a document shows was one-time, or comes from a contract that ends before the loan would. The profit on it if that is stated, otherwise the income"}
   dividends_and_distributions: {kind: flow, text: "Dividends and distributions due or paid in 12 months, with minorities and perpetual coupons"}
   cash_unrestricted: {kind: balance, text: "Cash and cash equivalents, without restricted cash or pre-sale deposits"}
   cash_restricted: {kind: balance, text: "Restricted cash"}
+  pre_sale_cash_included: {kind: balance, rare: true, text: "Property developer: buyers' pre-sale money that the accounts say sits inside cash and cash equivalents. 0 if they say there is none"}
+  pre_sale_deposits: {kind: balance, rare: true, text: "Property developer: pre-sale deposits owed to buyers of homes, such as contract liabilities from pre-sales"}
+  customer_advances: {kind: balance, text: "Money paid by customers before delivery: contract liabilities, deferred revenue and pre-sale deposits, current and non-current together"}
   short_term_debt: {kind: balance, text: "The company's own stated TOTAL of short-term debt, with finance leases and convertible bonds. Not the balance sheet line for borrowings alone"}
   long_term_debt: {kind: balance, text: "The company's own stated TOTAL of long-term debt, with finance leases and convertible bonds. Not the balance sheet line for borrowings alone"}
+  owner_loans: {kind: balance, rare: true, text: "Money the company owes to its owners, directors or their companies, with no fixed repayment date"}
+  owner_loans_in_debt: {kind: text, rare: true, text: "yes, if the saved debt figures (short_term_debt or short_term_borrowings) already hold owner_loans. no, if the accounts show them on another line, such as amounts due to directors"}
+  trade_loans: {kind: balance, rare: true, text: "Trade or gold loans due in 12 months: only loans that the accounts, the bank or a loan letter link to stock, customer invoices, imports or gold"}
+  pledged_stock_and_invoices: {kind: balance, rare: true, text: "Book value of the stock and customer invoices pledged for the trade or gold loans"}
   total_debt_reported: {kind: balance, text: "The company's own stated total debt or total indebtedness"}
   short_term_borrowings: {kind: balance, text: "Balance sheet line: short-term borrowings AND the current portion of long-term borrowings together, without leases or bonds"}
   long_term_borrowings: {kind: balance, text: "Balance sheet line: long-term borrowings EXCLUDING the current portion, without leases or bonds. Not the total in the note on borrowings, which still holds the part due this year"}
@@ -66,13 +85,25 @@ figures:
   debt_due_by_year: {kind: balance, text: "Principal due in one later year on ALL debt: loans, bonds and finance leases, on the agreed schedule. Save one fact for each year, with period_end = the end of that year. Leave it out if the table covers only some of the debt"}
   debt_repayable_on_demand: {kind: balance, text: "Loans that the bank can call back at any time (repayable on demand clause): the full amount, which the accounts show as current"}
   on_demand_due_after_12m: {kind: balance, text: "Of the loans repayable on demand, the part that isn't due within 12 months on the agreed repayment schedule. Leave it out if the loan has no schedule, such as an overdraft, or the schedule isn't given"}
-  undrawn_committed_lines: {kind: balance, text: "Undrawn credit lines stated to be committed and not expiring within 12 months"}
-  undrawn_lines_unconfirmed: {kind: balance, text: "Undrawn credit lines where the report doesn't say whether they are committed"}
+  undrawn_committed_lines: {kind: balance, text: "Undrawn BANK credit lines stated to be committed and not expiring within 12 months. Never a loan promised by an owner or director"}
+  undrawn_lines_unconfirmed: {kind: balance, text: "Undrawn BANK credit lines where the report doesn't say whether they are committed. Never a loan promised by an owner or director"}
+  committed_lines_years: {kind: count, rare: true, text: "Whole years until the committed undrawn bank lines expire, counted from the balance sheet date"}
+  undrawn_owner_loan: {kind: balance, rare: true, text: "Undrawn loan or support promised by an owner or director. It isn't a bank line"}
+  renewed_loan_amount: {kind: balance, rare: true, text: "Loan due in the next 12 months that has already been renewed to a later date, agreed before it was due"}
   floating_rate_debt: {kind: balance, text: "Debt with a floating interest rate"}
   unhedged_foreign_debt: {kind: balance, text: "Unhedged debt in currencies the company doesn't earn"}
   guarantees_given: {kind: balance, text: "Guarantees given for parties outside the group"}
   loans_to_outside_parties: {kind: balance, text: "Loans to parties outside the group, without normal trade receivables"}
-  funds_raised_after_year_end: {kind: balance, text: "Money raised after the balance sheet date, confirmed by an official source"}
+  funds_raised_after_year_end: {kind: balance, rare: true, text: "Money raised after the balance sheet date, borrowed or from selling shares, confirmed by an official source"}
+  funds_raised_as_shares: {kind: balance, rare: true, text: "The part of funds_raised_after_year_end that came from selling shares"}
+  debt_repaid_after_year_end: {kind: balance, rare: true, text: "Debt repaid from cash after the balance sheet date, confirmed by an official source"}
+  fines_unpaid: {kind: balance, rare: true, text: "The part of a confirmed fine or settlement that isn't paid and isn't provided for in the accounts yet"}
+  fines_last_12_months_and_open: {kind: balance, rare: true, text: "All fines, orders and settlements of the last 12 months added up, plus older ones that are still open. Leave it out if any amount isn't known"}
+  covenants_met_after_waiver: {kind: text, rare: true, text: "yes, if a company report or official filing dated AFTER a waiver ended says that the company meets its loan conditions"}
+  waived_limit_before: {kind: rate, rare: true, text: "The loan limit that applied BEFORE a waiver. One fact for each waived condition, with text_value = 'at most: ' or 'at least: ' and the condition's name"}
+  waived_limit_latest_figure: {kind: rate, rare: true, text: "The company's latest figure for a condition that was waived. Same text_value as its waived_limit_before"}
+  sector_evidence: {kind: text, rare: true, text: "What a document shows about the business: 'data centres', 'utility' or 'infrastructure' WITH long contracts and their length, 'restaurants', 'supermarkets', or 'property developer'"}
+  owner_run: {kind: text, rare: true, text: "Unlisted company only. yes, if one person or close family holds more than 50% and one of them is a director. company, if another company holds more than 50%"}
   new_loan_amount: {kind: balance, text: "The loan requested"}
   new_loan_rate: {kind: rate, highest_as_ratio: 1, text: "Yearly interest rate of the loan requested"}
   new_loan_years: {kind: count, text: "Period of the loan requested, in years"}
@@ -101,23 +132,39 @@ figures:
   controlling_holder_pledged_shares: {kind: count, text: "Controlling holder's shares that are pledged"}
   minority_interests: {kind: balance, text: "Minority (non-controlling) interests"}
   preferred_shares: {kind: balance, text: "Preferred shares"}
+  convertible_preferred_shares: {kind: balance, rare: true, text: "Public offer only: the part of the preferred shares that converts into ordinary shares at the offer"}
+  convertible_preferred_share_count: {kind: count, rare: true, text: "Public offer only: number of preferred shares that convert into ordinary shares at the offer"}
+  share_based_pay: {kind: flow, text: "Pay settled in shares (share-based compensation) in the year"}
+  right_of_use_depreciation: {kind: flow, rare: true, text: "Depreciation of leased (right-of-use) assets, inside depreciation_amortisation"}
+  investment_property_spending: {kind: flow, rare: true, text: "Cash paid for investment property held at fair value, inside capital_spending"}
+  closed_by_authorities: {kind: text, rare: true, text: "A financial year in which the authorities closed or limited the main business, if that limit has ended: 'yes, ended', with period_end = the end of that year. Only from an official source or an audited report"}
   associates: {kind: balance, text: "Stakes in associates and joint ventures"}
   tax_rate: {kind: rate, highest_as_ratio: 1, text: "Tax rate"}
   wacc: {kind: rate, highest_as_ratio: 1, text: "WACC, if supplied"}
   cost_of_equity: {kind: rate, highest_as_ratio: 1, text: "Cost of equity, if supplied"}
   cost_of_debt: {kind: rate, highest_as_ratio: 1, text: "Cost of debt before tax"}
-  risk_free_rate: {kind: rate, highest_as_ratio: 1, text: "10-year government yield at the cut-off date"}
-  beta: {kind: rate, text: "Five-year weekly beta against the Hang Seng Index"}
+  risk_free_rate: {kind: rate, highest_as_ratio: 1, text: "10-year government yield at the cut-off date: the US yield for HKD and USD accounts, China's for RMB, Germany's for the euro, and any other currency's own"}
+  beta: {kind: rate, text: "Five-year weekly beta against the Hang Seng Index, or against the main index of its home market if it is listed elsewhere"}
+  industry_unlevered_beta: {kind: rate, rare: true, text: "Public offer only: average unlevered beta of the company's industry, from Damodaran's January table of that year"}
   equity_risk_premium: {kind: rate, highest_as_ratio: 1, text: "Equity risk premium for the country, Damodaran January table"}
   peer_pe: {kind: rate, text: "P/E of one named peer. company = the peer"}
   peer_ev_ebitda: {kind: rate, text: "EV/EBITDA of one named peer. company = the peer"}
   peer_price_to_book: {kind: rate, text: "P/B of one named peer. company = the peer"}
+  peer_beta: {kind: rate, rare: true, text: "Unlisted bank only: beta of one named listed local bank. company = the peer"}
   peer_net_profit_growth: {kind: rate, text: "Yearly change in net profit of one named peer, such as -0.6"}
   # Banks and insurers
   cet1_ratio: {kind: rate, highest_as_ratio: 1, text: "CET1 capital ratio"}
   cet1_requirement: {kind: rate, highest_as_ratio: 1, text: "The bank's own CET1 requirement with all its buffers, as one figure. It is 7% or more. If the report gives the parts, save cet1_minimum and capital_buffers instead"}
   cet1_minimum: {kind: rate, highest_as_ratio: 0.2, text: "The regulator's minimum CET1 ratio before any buffer, such as 4.5% or 5%"}
   capital_buffers: {kind: rate, highest_as_ratio: 0.2, text: "All extra capital buffers together: conservation, countercyclical and systemic importance. Often printed as 'additional capital requirements'"}
+  liquidity_maintenance_ratio: {kind: rate, rare: true, highest_as_ratio: 3, text: "Smaller bank: liquidity maintenance ratio (LMR), which it reports in place of the LCR"}
+  core_funding_ratio: {kind: rate, rare: true, highest_as_ratio: 3, text: "Smaller bank: core funding ratio (CFR), which it reports in place of the NSFR"}
+  other_equity_payments: {kind: flow, rare: true, text: "Bank or insurer: payments in the year to holders of other equity instruments, such as additional tier 1 or perpetual securities"}
+  other_equity_instruments: {kind: balance, rare: true, text: "Bank or insurer: other equity instruments inside total equity, such as additional tier 1 or perpetual securities"}
+  life_insurer: {kind: text, rare: true, text: "yes, if the insurer earns more than half of its profit from life, health and long-term savings policies"}
+  insurer_operating_profit_after_tax: {kind: flow, rare: true, text: "Life insurer: operating profit it publishes for its ordinary shareholders: after tax, borrowing costs, minority interests and payments on other equity instruments. Leave it out if it isn't after all of these"}
+  insurer_operating_return_on_equity: {kind: rate, rare: true, highest_as_ratio: 1, text: "Life insurer: operating return on ordinary shareholders' equity it publishes. Never a return on embedded value"}
+  embedded_value_per_share: {kind: price, rare: true, text: "Life insurer: embedded value per share"}
   cet1_requirement_next: {kind: rate, highest_as_ratio: 1, text: "The bank's whole CET1 requirement from a later date, if the report states it. period_end = the day it applies from"}
   capital_buffer_next: {kind: rate, highest_as_ratio: 0.2, text: "One buffer or surcharge that changes on a known later date, such as the one for systemically important banks: its NEW level. period_end = the day it applies from"}
   capital_buffer_now: {kind: rate, highest_as_ratio: 0.2, text: "The same buffer or surcharge as capital_buffer_next: its level today"}
@@ -162,6 +209,8 @@ figures:
   gross_margin: {kind: rate, highest_as_ratio: 1, text: "Gross margin"}
   monthly_churn: {kind: rate, highest_as_ratio: 1, text: "Share of customers lost each month"}
   fixed_commitments: {kind: balance, text: "Total payments that can't be cancelled, such as leases"}
+  quarter_revenue: {kind: flow, text: "The company's revenue in the latest quarter, not the total value sold on its platform"}
+  quarter_revenue_prior_year: {kind: flow, text: "The company's revenue in the same quarter one year earlier"}
   one_off_revenue: {kind: flow, text: "Revenue from an event that won't last, such as a pandemic"}
   platform_sales_value: {kind: flow, text: "Marketplace: total value of sales on the platform"}
   requests_total: {kind: count, text: "Marketplace: all requests"}

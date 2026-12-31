@@ -1,4 +1,4 @@
-"""S1 to S8, M1 to M4 and round terms (Finance Reference A5.2, A5.3)."""
+"""S1 to S9, M1 to M4 and round terms (Finance Reference A5.2, A5.3)."""
 from __future__ import annotations
 
 from decimal import Decimal
@@ -73,14 +73,22 @@ def startup_ratios(history: History, intake: Intake) -> list[Ratio]:
         add("S4", None, **before_revenue)
         add("S5", None, **before_revenue)
     else:
-        lifetime = monthly * margin / churn if monthly and margin and churn and churn.value > 0 else None
-        add("S3", lifetime / cac if lifetime and cac and cac.value > 0 else None)
-        payback = monthly * margin if monthly and margin else None
-        add("S4", cac / payback if cac and payback and payback.value > 0 else None)
+        if margin and margin.value <= 0:  # Each customer loses money (A5.2)
+            nothing_earned = {"result": NOT_MEANINGFUL, "inputs": margin.facts, "notes": ("Gross margin is zero or negative",)}
+            add("S3", None, level="high", **nothing_earned)
+            add("S4", None, **nothing_earned)
+        else:
+            lifetime = monthly * margin / churn if monthly and margin and churn and churn.value > 0 else None
+            add("S3", lifetime / cac if lifetime and cac and cac.value > 0 else None)
+            payback = monthly * margin if monthly and margin else None
+            add("S4", cac / payback if cac and payback and payback.value > 0 else None)
         share = get("largest_customer_share") or (get("largest_customer_revenue") / revenue if get("largest_customer_revenue") and revenue and revenue.value > 0 else None)
         add("S5", share)
     committed = get("fixed_commitments")
-    add("S6", committed / cash if committed and cash and cash.value > 0 else None)
+    if committed and committed.value > 0 and cash and cash.value <= 0:
+        add("S6", None, result=NOT_MEANINGFUL, level="high", inputs=committed.facts + cash.facts, notes=("No freely usable cash is left, so this counts as above 3.0x",))
+    else:
+        add("S6", committed / cash if committed and cash and cash.value > 0 else None)
     one_off = get("one_off_revenue")
     add("S7", one_off / revenue if one_off and revenue and revenue.value > 0 else None)
 
@@ -99,6 +107,13 @@ def startup_ratios(history: History, intake: Intake) -> list[Ratio]:
         add("S8", change, level=level, inputs=margin.facts + old_margin.facts, notes=(f"Gross margin {'fell' if thinner else 'did not fall'}",))
     else:
         add("S8", None)
+
+    # S9: the latest quarter against the same quarter last year. Never High.
+    quarter, year_ago = get("quarter_revenue"), get("quarter_revenue_prior_year")
+    if no_revenue or (quarter and year_ago and year_ago.value <= 0):
+        add("S9", None, **(before_revenue if no_revenue else {"result": NOT_MEANINGFUL, "notes": ("There were no sales in the same quarter last year",)}))
+    else:
+        add("S9", (quarter - year_ago) / year_ago if quarter and year_ago else None)
 
     sales, asked, matched, bought, again = (get(name) for name in ("platform_sales_value", "requests_total", "requests_matched", "purchases_total", "purchases_repeat"))
     marketplace = any((sales, asked, bought))
@@ -135,5 +150,7 @@ def note_conversion_price(round_price: Decimal, discount: Decimal, valuation_cap
     return min(round_price * (1 - discount), valuation_cap / fully_diluted)
 
 
-def preference_payout(preference: Decimal, share: Decimal, exit_value: Decimal) -> Decimal:
-    return max(preference, share * exit_value)
+def preference_payout(preference: Decimal, share: Decimal, exit_value: Decimal, left: Decimal | None = None) -> Decimal:
+    """left: the money left after debt and senior preferences. A holder never gets more than that (A5.3)."""
+    payout = max(preference, share * exit_value)
+    return payout if left is None else min(payout, max(ZERO, left))

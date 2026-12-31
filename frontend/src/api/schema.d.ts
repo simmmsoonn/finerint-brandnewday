@@ -758,6 +758,12 @@ export interface components {
             value_without_growth: string;
             /** Value With Other Stakes */
             value_with_other_stakes?: string | null;
+            /** Value After Share Pay */
+            value_after_share_pay?: string | null;
+            /** Second Look Value */
+            second_look_value?: string | null;
+            /** Second Look Return */
+            second_look_return?: string | null;
         };
         /** Decision */
         Decision: {
@@ -1063,6 +1069,14 @@ export interface components {
             group_sales_hkd?: string | null;
             /** Years Trading */
             years_trading?: string | null;
+            /** Is New Holding Company */
+            is_new_holding_company?: boolean | null;
+            /** Business Years Trading */
+            business_years_trading?: string | null;
+            /** Parent Company */
+            parent_company?: string | null;
+            /** Parent Guarantee */
+            parent_guarantee?: boolean | null;
             /** Relies On Investors */
             relies_on_investors?: boolean | null;
             /** Recent Equity Round */
@@ -1608,6 +1622,41 @@ export interface components {
             base: components["schemas"]["TargetPrice"];
             bear: components["schemas"]["TargetPrice"];
         };
+        /**
+         * TwelveMonthTarget
+         * @description The 12-month target price, or why there is none. It never changes the decision. Prices are per share in `currency`, and differences are fractions.
+         */
+        TwelveMonthTarget: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "single" | "range" | "none";
+            /** Reason */
+            reason?: string | null;
+            /** Price */
+            price?: string | null;
+            /** Low */
+            low?: string | null;
+            /** High */
+            high?: string | null;
+            /** Method */
+            method?: string | null;
+            /** Cases */
+            cases?: {
+                [key: string]: string;
+            };
+            /** Currency */
+            currency?: string | null;
+            /** Price Date */
+            price_date?: string | null;
+            /** Difference */
+            difference?: string[];
+            /** Dividends */
+            dividends?: string | null;
+            /** Note */
+            note?: string | null;
+        };
         /** User */
         User: {
             /** Name */
@@ -1683,6 +1732,9 @@ export interface components {
             /** Methods Agree */
             methods_agree: boolean;
             dcf: components["schemas"]["DcfDetails"] | null;
+            target?: components["schemas"]["TwelveMonthTarget"] | null;
+            /** Second Look */
+            second_look?: string | null;
             /** Missing */
             missing: string[];
             /** Limits Confidence */
@@ -1698,6 +1750,8 @@ export interface components {
             label: string;
             /** Headline */
             headline: string;
+            /** Disclosure */
+            disclosure: string;
             /** Step */
             step: string;
             /** Missing Information */

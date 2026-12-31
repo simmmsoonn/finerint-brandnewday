@@ -13,6 +13,7 @@ Write the section you are asked for, and call `submit_section` once.
 - "Net profit" is the whole group's. A figure named `net_profit_attributable` is only the shareholders' part: call it "net profit attributable to shareholders", and never compare the two.
 - A fact with tier C or D comes from news or another outside page. Say "a news report says". If the event may have ended since, give the date of that report.
 - Say each thing once. Don't repeat a figure or an event that this section already has.
+- If a ratio has a second row, such as "without the owner's loan" or "with cash dividends from associates and joint ventures", give both figures.
 - Say when a figure is an estimate, or when a source is the company's own statement.
 - Describe allegations as allegations. "Not found" is never evidence of wrongdoing, or proof that there is no risk.
 - An action says what to do, why, who does it, when, and which finding it settles. "Monitor closely" isn't an action.

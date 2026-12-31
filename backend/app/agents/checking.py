@@ -18,7 +18,7 @@ from ..data.quotes import find_quote, number_in_quote
 from ..schemas import Fact, Page, Question
 from ..settings import checklist, config, event_rules, figure_names, figures_for
 from ..tools.records import _EARLIER, describe_fact, evidence_status, page_sources, reconciliation_row, stored_rates
-from .common import as_json, case_facts, prompt
+from .common import as_json, case_facts, prompt, recent
 from .models import ModelFailed, run_agent
 
 if TYPE_CHECKING:
@@ -202,7 +202,7 @@ def run_cross_check(ctx: "Context") -> None:
     questions = ctx.store.questions(ctx.case_id)
     counted = {question.id: evidence_status(ctx, question.id) for question in questions}
     user = as_json({**case_facts(ctx), "questions": [{"id": question.id, "text": question.text, "critical": question.critical, "facts": counted[question.id][2], "verified_allowed": counted[question.id][0]} for question in questions],
-                    "possible_differences_found_by_code": differences, "facts": [describe_fact(fact, sources) for fact in ctx.store.facts(ctx.case_id)][:140],
+                    "possible_differences_found_by_code": differences, "facts": [describe_fact(fact, sources) for fact in recent(ctx.store.facts(ctx.case_id), ctx.case.as_of_date)][:140],
                     "claims": [{"claim_id": claim.id, "question_id": claim.question_id, "text": claim.text, "label": claim.label, "quote": claim.quote[:300]} for claim in ctx.store.claims(ctx.case_id)],
                     "gaps": [{"question_id": gap.question_id, "item": gap.item, "reason": gap.reason} for gap in ctx.store.gaps(ctx.case_id)]})
     checked: set[str] = set()
@@ -273,10 +273,23 @@ def settle(ctx: "Context", differences: list[dict[str, Any]]) -> None:
             status = "verified" if may_verify else "single_source"
         elif status == "verified" and not may_verify:
             status = "single_source"
+        if status in ("verified", "single_source") and _debt_from_data_sites_only(ctx, question.id):  # A2.3, critical question 4
+            status = "not_found"
         if status in ("not_found", "no_access") and question.id not in gaps:
             ctx.store.add_gap(ctx.case_id, question_id=question.id, item=question.text[:200], reason="not_found", tried=["All stored documents"], request="Provide a document that answers this question")
         if status != question.status:
             ctx.store.set_question_status(ctx.case_id, question.id, status, question.status_reason or "Set by code from the stored evidence")
+
+
+_DEBT = {"short_term_debt", "long_term_debt", "total_debt_reported", "short_term_borrowings", "long_term_borrowings", "principal_due_12m", "debt_due_by_year"}
+
+
+def _debt_from_data_sites_only(ctx: "Context", question_id: str) -> bool:
+    """What the company owes is answered by its own accounts or papers. A figure found only on a data site leaves the question open."""
+    if ctx.case.company_type != "ordinary" or question_id not in ("LEN-3", "EQ-8"):
+        return False
+    sources, debts = page_sources(ctx), [fact for fact in ctx.store.facts(ctx.case_id) if fact.item in _DEBT and fact.value is not None]
+    return bool(debts) and all(sources[fact.page_id][0].tier in ("C", "D") and sources[fact.page_id][0].kind != "upload" for fact in debts)
 
 
 def ask_for_key_figures(ctx: "Context") -> None:

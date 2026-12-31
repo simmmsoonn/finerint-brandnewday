@@ -104,7 +104,7 @@ def test_gds_runs_from_intake_to_a_draft_report(store):
     ctx = whole_run(store, models)
     assert ctx.case.stage == "finished", ctx.case.stage_reason
     ratios = {ratio.code: ratio.display for ratio in store.ratios(ctx.case_id) if ratio.case_name == "base" and ratio.variant == "main"}
-    assert {code: ratios[code] for code in ("L1", "L3", "L4", "L16", "L17")} == {"L1": "0.28x", "L3": "6.15x", "L4": "8.80x", "L16": "0.90x", "L17": "2.10x"}
+    assert {code: ratios[code] for code in ("L1", "L3", "L4", "L16", "L17")} == {"L1": "0.27x", "L3": "6.15x", "L4": "8.80x", "L16": "0.90x", "L17": "2.10x"}  # Nothing here says US GAAP, so leases count as due
     decisions = store.decisions(ctx.case_id)
     assert len(decisions) == 4 and decisions[-1].final_draft_verdict == "lend_with_conditions" and decisions[-1].decided_by == "agent"
     report = store.report(ctx.case_id)
@@ -150,7 +150,7 @@ def test_the_equity_goal_gives_a_different_report_from_the_same_company(store):
     # Interest cover and Debt load are both High, and two High families mean Sell for a share.
     assert final.final_draft_verdict == "sell" and final.rule_used == "High findings in two or more families"
     summary = [sentence.text for sentence in store.report(ctx.case_id).sections[0].sentences[:2]]
-    assert "Verdict: Sell" in summary[0]
+    assert "Model result: Sell" in summary[0]
     assert all(words in summary[1] for words in ("(E1) 3.51x", "(L16) 0.90x", "(L3) 6.15x"))  # The numbers that caused it, not only E1
 
 

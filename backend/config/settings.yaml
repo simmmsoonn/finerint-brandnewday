@@ -1,7 +1,8 @@
 # Every threshold, limit and model name lives here. Nothing financial is written in Python.
-# Source: Finance Reference, Rule Version 6 (sections in brackets). Decimals are read exactly, never as floats.
-# Version 6 is approved by Dixon. Hans still has to confirm its five fixes (C1). Proposals 68 to 77 (A14) are NOT rules yet.
-rule_version: 6
+# Source: Finance Reference, Rule Version 12 (sections in brackets). Decimals are read exactly, never as floats.
+# Hans chose version 12 as the final version for the submission on 31 December 2026. RULES_CODE_CHANGES.md lists what changed since version 6.
+# It is approved for a labelled demo, not signed off: no qualified person has signed, and test round 10 gave 25 of 30 against a target of 27.
+rule_version: 12
 
 # ---------------------------------------------------------------- models
 models:
@@ -94,17 +95,23 @@ labels:
   review_status: "Draft levels, not yet reviewed"
   verdict: "Draft recommendation. Not advice. A person decides."
   export_note: "AI-generated report. Not reviewed by a person"  # At the top of every exported page
+  model_result: "Model result"  # Before every decision (A2.7)
   borrower_only: "covers the borrower only, not a specific loan"  # Beside a lender's decision if no loan was requested
+  # Close to the decision in every report (A2.7). {company} is filled in. The last sentence is left out if there is no target price.
+  disclosure_start: "We prepared this report on {company} with our own AI agent, as an independent student project, using public information and any documents provided."
+  disclosure_loan: "It is not lending or financial advice and is not an offer or approval of a loan. The figures may contain errors. The result rests on the agent's assumptions and should be treated as an illustration."
+  disclosure_security: "It is not investment advice and is not a recommendation to buy or sell any security. Prices are delayed and the figures may contain errors."
+  disclosure_target: "The target range rests on the agent's assumptions and should be treated as an illustration."
 
 # ---------------------------------------------------------------- warning levels (A3.3, A4.3, A4.9, A5.2)
 # better: which direction is healthy. A value exactly on a limit takes the better level (A2.1 #12).
 # benchmark: false = asterisk level: capped at Warning, and its Warnings never help create a High (A2.2).
 # high_by_exception: true = one of the five approved exceptions (A2.2): no benchmark, but still allowed to be High.
-#   First K7 (deposits). Third K4, S7, K8. Fourth K9, S8. Fifth, new in version 6: L18, and K7 for a quarterly loss with a dividend cut.
+#   First K7 (deposits). Third K4, S7, K8. Fourth K9, S8. Fifth: L18, and K7 for a quarterly loss with a dividend cut. Sixth: L19.
 #   The parts that name later-phase ratios (G3, F4, F6, G1, A2, F1) aren't in version 1.
 # high: null = the ratio has no High column.
 levels:
-  L1:  {name: Debt service cover, better: higher, healthy: 1.25, high: 1.00, benchmark: true, unit: x, formula: "(EBITDA - cash tax - maintenance capex) / (interest + scheduled principal due in 12 months)"}
+  L1:  {name: Debt service cover, better: higher, healthy: 1.25, high: 1.00, benchmark: true, unit: x, formula: "(EBITDA - cash tax - maintenance capex) / (interest + scheduled principal and lease payments due in 12 months)"}
   L2:  {name: Interest cover, better: higher, healthy: 3.0, high: 1.5, benchmark: true, unit: x, formula: "EBIT / interest expense"}
   L3:  {name: Net leverage, better: lower, healthy: 3.0, high: 5.0, benchmark: true, unit: x, formula: "Net debt including leases / EBITDA"}
   L4:  {name: Gross leverage, better: lower, healthy: 4.0, high: 6.0, benchmark: true, unit: x, formula: "Total debt including leases / EBITDA"}
@@ -112,7 +119,7 @@ levels:
   L6:  {name: Current ratio, better: higher, healthy: 1.2, high: 1.0, benchmark: false, unit: x, formula: "Current assets / current liabilities"}
   L7:  {name: Quick ratio, better: higher, healthy: 0.8, high: 0.5, benchmark: false, unit: x, formula: "(Current assets - inventory) / current liabilities"}
   L8:  {name: Net gearing, better: lower, healthy: 0.60, high: 1.00, benchmark: true, unit: percent, formula: "(Net debt + perpetual securities) / (total equity - perpetual securities)"}
-  L9:  {name: Liabilities to assets, better: lower, healthy: 0.60, high: 0.70, benchmark: true, unit: percent, formula: "Total liabilities / total assets"}
+  L9:  {name: Liabilities to assets, better: lower, healthy: 0.60, high: 0.70, benchmark: true, unit: percent, formula: "(Total liabilities - customers' advances) / (total assets - customers' advances)"}
   L10: {name: Loan-to-value, better: lower, healthy: 0.60, high: 0.70, benchmark: true, unit: percent, formula: "(Our loan + prior-ranking debt) / asset value"}
   L11: {name: Largest customer, better: lower, healthy: 0.20, high: 0.40, benchmark: false, unit: percent, formula: "Largest customer / revenue"}
   L12: {name: Change in cash conversion days, better: lower, healthy: 0.20, high: 0.40, benchmark: false, unit: percent, formula: "Cash conversion days / cash conversion days a year ago - 1"}
@@ -123,6 +130,8 @@ levels:
   L17: {name: 12-month cash cover, better: higher, healthy: 1.2, high: 1.0, benchmark: true, unit: x, formula: "Cash sources / cash uses over the next 12 months"}
   # L18 is High only if it is below zero in each of the last 2 years. The code reads both years.
   L18: {name: Operating cash before interest, better: higher, healthy: 0, high: null, benchmark: false, high_by_exception: true, unit: currency, formula: "Operating cash flow after tax + interest paid - interest received"}
+  # L19 has no Warning level: above 50% is High by exception.
+  L19: {name: Sales to related companies, better: lower, healthy: 0.50, high: 0.50, benchmark: false, high_by_exception: true, unit: percent, formula: "Sales to related companies / revenue"}
   E1:  {name: Cash quality, better: higher, healthy: 1.0, high: null, benchmark: true, unit: x, formula: "Operating cash flow / net profit"}
   E2:  {name: Receivables gap, better: lower, healthy: 0.10, high: 0.20, benchmark: false, unit: points, formula: "Receivables growth - revenue growth"}
   E3:  {name: One-off share, better: lower, healthy: 0.10, high: 0.30, benchmark: false, unit: percent, formula: "One-off gains / pre-tax profit"}
@@ -140,6 +149,7 @@ levels:
   S6:  {name: Fixed commitments, better: lower, healthy: 1.0, high: 3.0, benchmark: false, unit: x, formula: "Payments that can't be cancelled / cash the company can freely use"}
   S7:  {name: One-off revenue, better: lower, healthy: 0.50, high: 0.50, benchmark: false, high_by_exception: true, unit: percent, formula: "Revenue from an event that won't last / revenue"}
   S8:  {name: Shrinking business, better: higher, healthy: 0.0, high: -0.10, benchmark: false, high_by_exception: true, unit: percent, formula: "Change in paying customers in one year, read with gross margin"}
+  S9:  {name: Latest quarter's sales, better: higher, healthy: 0.0, high: null, benchmark: false, unit: percent, formula: "Sales in the latest quarter / same quarter last year - 1"}
   M1:  {name: Take rate, better: higher, healthy: null, high: null, benchmark: false, unit: percent, formula: "Platform revenue / total value of sales on the platform"}
   M2:  {name: Match rate, better: higher, healthy: null, high: null, benchmark: false, unit: percent, formula: "Requests that find a match / all requests"}
   M3:  {name: Repeat rate, better: higher, healthy: null, high: null, benchmark: false, unit: percent, formula: "Purchases by returning users / all purchases"}
@@ -148,18 +158,22 @@ levels:
   K1:  {name: CET1 capital ratio, better: higher, healthy: 0.02, high: 0.0, benchmark: true, unit: percent, formula: "CET1 ratio, read against the bank's own requirement"}
   K2:  {name: Liquidity coverage ratio, better: higher, healthy: 1.20, high: 1.00, benchmark: true, unit: percent, formula: "Published LCR"}
   K3:  {name: Net stable funding ratio, better: higher, healthy: 1.10, high: 1.00, benchmark: true, unit: percent, formula: "Published NSFR"}
+  # Smaller banks report these two in place of K2 and K3 (A4.9). There is no Warning level.
+  LMR: {name: Liquidity maintenance ratio, better: higher, healthy: 0.25, high: 0.25, benchmark: true, unit: percent, formula: "Published liquidity maintenance ratio, in place of the LCR"}
+  CFR: {name: Core funding ratio, better: higher, healthy: 0.75, high: 0.75, benchmark: true, unit: percent, formula: "Published core funding ratio, in place of the NSFR"}
   K4:  {name: Bad loan ratio, better: lower, healthy: 0.02, high: 0.04, benchmark: false, high_by_exception: true, warnings_count: true, unit: percent, formula: "Classified or impaired loans / total loans"}
   K5:  {name: Cost-to-income ratio, better: lower, healthy: 0.45, high: null, benchmark: true, unit: percent, formula: "Published cost-to-income ratio"}
   K6:  {name: ROE gap, better: higher, healthy: 0.0, high: -0.03, benchmark: true, unit: points, formula: "ROE without one-off gains - cost of equity"}
   # K7 is graded on the change in deposits, then on profit without one-off gains. See bank.dividend_cut_at_least.
   K7:  {name: Stability, better: higher, healthy: -0.05, high: -0.10, benchmark: false, high_by_exception: true, unit: percent, formula: "Change in deposits in a quarter, with profit for the year and the latest quarter"}
   K8:  {name: Hidden bond losses, better: lower, healthy: 0.20, high: 0.50, benchmark: false, high_by_exception: true, warnings_count: true, unit: percent, formula: "Unrealised losses on bonds held at cost / CET1 capital"}
-  K9:  {name: Uninsured deposits, better: lower, healthy: 0.50, high: 0.80, benchmark: false, high_by_exception: true, unit: percent, formula: "Uninsured deposits / total deposits"}
+  K9:  {name: Uninsured deposits, better: lower, healthy: 0.50, high: 0.80, benchmark: false, high_by_exception: true, warnings_count: true, unit: percent, formula: "Uninsured deposits / total deposits"}
   N1:  {name: Solvency, better: higher, healthy: 1.50, high: 1.00, benchmark: true, unit: percent, formula: "Capital base / prescribed capital amount"}
   N2:  {name: Combined ratio, better: lower, healthy: 1.00, high: null, benchmark: true, unit: percent, formula: "Published combined ratio"}
-  N3:  {name: ROE gap, better: higher, healthy: 0.0, high: -0.03, benchmark: true, unit: points, formula: "ROE - cost of equity"}
+  N3:  {name: ROE gap, better: higher, healthy: 0.0, high: -0.03, benchmark: true, unit: points, formula: "ROE without one-off gains - cost of equity"}
 
-# A3.4. Shown beside the general level. The Decision agent may use it only with cited evidence.
+# A3.4. If a stored document shows that the sector case applies, the sector level decides and the general one is shown beside it.
+# Otherwise the general level decides. The sector that a user typed isn't proof.
 sector_levels:
   long_contract_infrastructure:
     applies_to: "Data centres, utilities and infrastructure with long contracts"
@@ -180,7 +194,7 @@ families:
   debt_load: {name: Debt load, ratios: [L3, L4, L8, L9]}
   short_term_cash: {name: Short-term cash, ratios: [L5, L6, L7, L17]}
   security: {name: Security, ratios: [L10]}
-  customer_reliance: {name: Customer reliance, ratios: [L11, S5, S7]}
+  customer_reliance: {name: Customer reliance, ratios: [L11, L19, S5, S7]}
   working_capital: {name: Working capital, ratios: [L12, L18]}
   currency: {name: Currency, ratios: [L14]}
   hidden_debt: {name: Hidden debt, ratios: [L15]}
@@ -189,7 +203,7 @@ families:
   dilution_control: {name: Dilution and control, ratios: [E6, E8]}
   use_of_capital: {name: Use of capital, ratios: [E7, E9]}
   capital: {name: Capital, ratios: [K1, K8]}
-  funding: {name: Funding, ratios: [K2, K3, K9]}
+  funding: {name: Funding, ratios: [K2, K3, LMR, CFR, K9]}
   loan_quality: {name: Loan quality, ratios: [K4]}
   bank_profitability: {name: Profitability, ratios: [K5, K6]}
   stability: {name: Stability, ratios: [K7]}
@@ -197,7 +211,7 @@ families:
   insurer_profitability: {name: Profitability, ratios: [N2, N3]}
   startup_cash: {name: Cash, ratios: [S1, S2, S6]}
   unit_economics: {name: Unit economics, ratios: [S3, S4, M4]}
-  growth: {name: Growth, ratios: [S8]}
+  growth: {name: Growth, ratios: [S8, S9]}
   recent_events: {name: Recent events, ratios: []}
   rules_governance: {name: Rules and governance, ratios: []}
   conflicts: {name: Open conflicts, ratios: []}
@@ -211,14 +225,13 @@ aggregation:
 core_tests:
   lender: {L16: 1.00, L17: 1.00, L1: 1.00}
   # A finding on one of these can never be lowered while it fails its test (PRD 7.3).
-  never_lowered: [L16, L17, K1, K2, K3, N1, M4]
-  bank_minimums: {K1: 0.045, K2: 1.00, K3: 1.00, N1: 1.00}
+  never_lowered: [L16, L17, K1, K2, K3, LMR, CFR, N1, M4]
+  # K1 is the Hong Kong minimum. A mainland bank uses bank.mainland_cet1_minimum, and any other bank its own regulator's.
+  bank_minimums: {K1: 0.045, K2: 1.00, K3: 1.00, LMR: 0.25, CFR: 0.75, N1: 1.00}
 
 # ---------------------------------------------------------------- stress test (A3.5)
 stress:
-  # Version 6 as written: "EBITDA down 20%" makes a loss 20% SMALLER, which is a known fault (A14, item 68).
-  # Set to true once the reviewers approve item 68. No decision changes, because L16 is below 1.00x either way.
-  losses_grow: false
+  losses_grow: true  # A loss gets bigger under stress, not smaller. The rate rise applies to all borrowings except leases
   base: {ebitda_change: 0, rate_points: 0, lose_largest_customer: false}
   downside: {ebitda_change: -0.20, rate_points: 0.01, lose_largest_customer: false}
   severe: {ebitda_change: -0.35, rate_points: 0.02, lose_largest_customer: true}
@@ -227,7 +240,6 @@ currency_shock: 0.10
 # ---------------------------------------------------------------- SME, corporate and loan periods (A3.10, A3.11)
 sme: {manufacturing_staff_below: 100, other_staff_below: 50, group_sales_max_hkd: 500000000}
 borrower: {new_business_years: 1, credit_agency_turnover_hkd_at_most: 100000000}
-# T3 has known faults with trade finance and strong borrowers (A14, item 72). Its code is one function, _check_cover in rules/loans.py.
 loan_periods: # longest period in months. null = not offered.
   new_business: {working_capital: null, general: null, equipment: null, property: null}
   startup: {working_capital: 12, general: 36, equipment: 36, property: null}
@@ -243,6 +255,7 @@ equity:
   sell_below: 0.0
   minimum_methods: 2
   minimum_peers: 4
+  above_price_by: 0.05  # A value supports a Buy only if it is more than 5% above the price, after trading costs (A4.7)
   collapsed_profit_fall: 0.50
   dcf:
     years: 10
@@ -256,8 +269,13 @@ equity:
     terminal_share_flag: 0.75
     rate_grid_points: 0.01
     growth_grid_points: 0.005
+  # The second look for a company that is still building (A4.7): 3 years of capital spending against depreciation.
+  still_building_capex_to_depreciation: 1.5
+  # A year in which the authorities closed the business: its sales were less than half of the latest year's (A4.7).
+  closed_year_sales_below: 0.50
+  fair_pb_bear_bull_points: 0.03
   fair_pb_growth: 0.03
-bank: {hong_kong_cet1_requirement: 0.075, liquidity_maintenance_minimum: 0.25, core_funding_minimum: 0.75, dividend_cut_at_least: 0.50, lowest_requirement_with_buffers: 0.07}  # 4.5% minimum + 2.5% conservation buffer (A4.9). Less than that is a minimum without its buffers
+bank: {hong_kong_cet1_requirement: 0.075, mainland_cet1_minimum: 0.05, dividend_cut_at_least: 0.50, lowest_requirement_with_buffers: 0.07}  # 4.5% minimum + 2.5% conservation buffer (A4.9). Less than that is a minimum without its buffers
 # Hong Kong Base Rate (A1.3). Refresh it on the first of each month and before every demo (A14). For reference: no ratio uses it.
 market: {base_rate: 0.045, checked_on: 2026-12-30}
 
@@ -269,10 +287,13 @@ cost_of_equity_estimate:
   beta: 1
   RMB: {risk_free_rate: 0.015, checked_on: 2026-12-22, rate_source: "China 10-year government bond, about 1.5% (CNBC, 22 December 2026)", equity_risk_premium: 0.0514, premium_source: "Damodaran, January 2026, China"}
   HKD: {risk_free_rate: 0.0507, checked_on: 2026-12-29, rate_source: "US 10-year Treasury (US Treasury, 29 December 2026)", equity_risk_premium: 0.0501, premium_source: "Damodaran, January 2026, Hong Kong"}
+  USD: {risk_free_rate: 0.0507, checked_on: 2026-12-29, rate_source: "US 10-year Treasury (US Treasury, 29 December 2026)", equity_risk_premium: 0.0446, premium_source: "Damodaran, January 2026, United States"}
 # Rules that the project uses although a reviewer still has to confirm them. The report says so beside the ratio.
-awaiting_confirmation:
-  K7: "The test of the latest quarter is fix 63 of rule version 6. Dixon approved it, and Hans still has to confirm it"
-  L18: "This ratio is fix 65 of rule version 6. Dixon approved it, and Hans still has to confirm it"
+awaiting_confirmation: {}
+# News events (A2.5). fine_share: penalties of 12 months, plus older open ones, against the average pre-tax profit of 3 years.
+news: {fine_share_at_most: 0.05, waiver_counts_days: 365}
+# A condition that no rule names gets a figure and a date of our own (A2.7).
+own_condition_days: 90
 
 # ---------------------------------------------------------------- cross-check (A2.1, TECH_SPEC 7.4)
 # debt_parts_tolerance: parts of debt that add up to less than the stated total by more than this are incomplete.

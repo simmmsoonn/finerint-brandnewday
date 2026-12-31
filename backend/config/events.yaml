@@ -28,11 +28,20 @@ events:
   audit_qualified: {severity: high, family: rules_governance, text: "Qualified audit opinion"}
   auditor_resigned: {severity: high, words: "resign|辞任|辭任|离任|離任", family: rules_governance, text: "Auditor resigned"}
   charge_not_registered: {severity: high, family: rules_governance, goals: [lender], text: "Charge registered late or not at all (A3.7)"}
-  founder_deal: {severity: high, family: rules_governance, goals: [startup, equity], text: "Deal between the company and a founder, not shown to be fair (A5.4)"}
+  founder_deal: {severity: high, family: rules_governance, text: "Deal between the company and a founder or owner, such as a lease or licence, not shown to be fair (A5.4). Not money owed to owners"}
   ip_not_assigned: {severity: high, family: rules_governance, goals: [startup, equity], text: "IP owned by a founder or university with no signed assignment (A5.4)"}
-  waiver_request: {severity: high, words: "waive|exten|restructur|standstill|豁免|展期|重组|重組", family: recent_events, text: "Asked lenders for a waiver, extension or restructuring"}
+  # A2.5, notes on waivers. Code decides if a renewal is routine, and if an ended waiver is only Medium.
+  waiver_request: {severity: high, words: "waive|exten|restructur|standstill|豁免|展期|重组|重組", family: recent_events, text: "Asked lenders for a waiver or a restructuring, or for more time because a loan can't be repaid when due. Not over yet"}
+  waiver_ended: {severity: high, words: "waive|exten|restructur|standstill|豁免|展期|重组|重組", family: recent_events, text: "A waiver of a loan condition that has ended. period_end = the day it ended"}
+  loan_renewed: {severity: high, words: "renew|exten|refinanc|roll|续|續|展期", family: recent_events, text: "A loan was renewed, agreed before its due date, with no sign that the borrower couldn't repay it"}
   large_withdrawals: {severity: high, family: recent_events, text: "Large deposit or fund withdrawals, or limits on them"}
-  investigation: {severity: high, family: recent_events, text: "Regulator or criminal investigation"}
+  investigation: {severity: high, family: recent_events, text: "Open regulator or criminal investigation into suspected wrongdoing by the company, its managers or its controlling shareholder. Also if it is about a former manager and an official source or the company says that the company itself is affected"}
+  former_manager_investigation: {severity: medium, text: "Investigation into someone who left the company more than 12 months before it was announced, and who has no post or control there any more"}
+  inspection: {severity: medium, text: "Merger review, or a tax or local inspection with no charge or claim against the company"}
+  # Code applies the size test of A2.5 to an open fine. A serious one never gets it.
+  fine: {severity: high, family: recent_events, text: "A fine, order or settlement that isn't closed, or whose fault isn't shown to be fixed"}
+  fine_serious: {severity: high, family: recent_events, text: "A fine, order or settlement about fraud, false accounts, bribery or money laundering, also for weak checks against it, or one that stops or limits the main business or a licence"}
+  fine_closed: {severity: medium, text: "A fine, order or settlement that is closed: an official source says that the fault is fixed, and no limit on the business remains"}
   fraud_claim: {severity: high, family: recent_events, text: "Fraud claim with evidence"}
   boycott: {severity: high, family: recent_events, text: "Confirmed consumer boycott, or products removed from sale, in a main market"}
   executive_exit: {severity: high, family: recent_events, text: "CEO or CFO left suddenly"}
@@ -40,12 +49,12 @@ events:
   rating_review_junk: {severity: high, family: recent_events, rating_action: true, text: "Rating at BBB- or Baa3 placed on review for a downgrade, also called CreditWatch negative or Rating Watch Negative"}
   coupon_deferred: {severity: high, words: "defer|suspend|递延|遞延", family: recent_events, text: "Coupon deferred as the terms allow"}
   main_loss: {severity: high, family: recent_events, text: "Lost a main customer or licence"}
-  regulator_action_main_business: {severity: high, family: recent_events, goals: [startup], text: "Regulator took confirmed action against the main business, such as a fine or ban"}
+  regulator_action_main_business: {severity: high, family: recent_events, goals: [startup], text: "Regulator took confirmed action against the main business, such as a fine or ban, that is still open or still limits it. An audit or inquiry isn't such action"}
   "13.46": {severity: medium, text: "Annual report later than 4 months after the year end"}
   "13.48": {severity: medium, text: "Interim report later than 3 months after the half-year"}
   "13.18": {severity: medium, text: "A loan sets conditions on the controlling holder"}
   profit_warning: {severity: medium, text: "Profit warning"}
-  rating_cut: {severity: medium, rating_action: true, text: "One-notch rating cut"}
+  rating_cut: {severity: medium, rating_action: true, text: "Rating cut of any size that stays at BBB- or Baa3 or above"}
   lawsuit: {severity: medium, text: "Ordinary lawsuit"}
   management_change: {severity: medium, text: "Planned management change"}
   cross_default: {severity: medium, goals: [lender], text: "Another loan can force ours into default"}

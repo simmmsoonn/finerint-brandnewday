@@ -42,11 +42,11 @@ _FIGURES = {
     "bank": (("Net profit", ("net_profit",)), ("Total assets", ("total_assets",)), ("Customer deposits", ("customer_deposits", "deposits")), ("Total equity", ("total_equity",))),
     "insurer": (("Net profit", ("net_profit",)), ("Total assets", ("total_assets",)), ("Total equity", ("total_equity",))),
 }
-_VALUES = ("VALUE", "DCF", "REVERSE_DCF", "RETURN", "REQUIRED_RETURN")
+_VALUES = ("VALUE", "DCF", "REVERSE_DCF", "RETURN", "REQUIRED_RETURN", "SECOND_RETURN")
 # Graded by a rule of their own, so their general limits would mislead (A4.9, A5.2).
 _OWN_RULE = {"K1", "K7", "L18", "S7", "S8", "M4"}
 _INTERNAL = re.compile(r"rule version|^In [A-Z]{3}$")  # Notes for the reviewers of the rules, and a currency that the figure shows already
-_BY_CODE = ("Verdict: ", "The numbers behind it: ", "Rule used: ", "Confidence: ")
+_BY_CODE = ("Model result: ", "Verdict: ", "Conditions: ", "The numbers behind it: ", "Rule used: ", "Confidence: ")
 
 
 class Sheet(BaseModel):
@@ -362,7 +362,7 @@ class _Builder:
     def view(self) -> Sheet:
         """The decision on one page: the strongest reasons, and what would change it."""
         verdict, decision = self.verdict, self.decision
-        name, _, scope = verdict.headline.partition(": ")
+        name, _, scope = verdict.headline.rstrip(")").partition(" (")
         more = scope[:1].upper() + scope[1:] or ("Information is missing, so this can change once it arrives" if verdict.missing_information else verdict.rule_used)
         left = "".join(f"<h3>{title}</h3>{_list(map(self._reason, points))}" for title, points in self._sides() if points)
         if not left and self.summary:
@@ -374,7 +374,7 @@ class _Builder:
         figures = self._figures()
         side = f'<p>Confidence</p><p class="num">{_e(verdict.confidence.capitalize())}</p><p>{_e(verdict.confidence_reason)}</p>' + (f"<p>{_e(verdict.settled_because)}</p>" if verdict.settled_because else "") + (f"<hr>{figures}" if figures else "")
         rule = f'<p class="rule"><b>Rule behind the decision</b><br>{_e(" ".join(_stop(item) for item in [verdict.rule_used, *verdict.rule_reasons]))}</p>'
-        return Sheet(id="view", title="Our view", html=clean(f'<h1>Our view</h1><p class="call">{_e(f"{_stop(name)} {_stop(more)}")}</p><div class="side"><div>{left}</div><aside>{side}</aside></div>{rule}'))
+        return Sheet(id="view", title="Our view", html=clean(f'<h1>Our view</h1><p class="call">{_e(f"{_stop(name)} {_stop(more)}")}</p><div class="side"><div>{left}</div><aside>{side}</aside></div>{rule}<p>{_e(verdict.disclosure)}</p>'))
 
     def summing_up(self) -> Sheet | None:
         """The checked summary of the report, sentence by sentence. Our view already shows it if the decision has no reasons."""

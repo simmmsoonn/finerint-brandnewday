@@ -31,7 +31,7 @@ from .document import Sheet
 log = logging.getLogger("finerint")
 # Letters outside Western Europe. A font on this computer is put into the file, so every reader shows it. Without one, the reader's own East Asian fonts are named.
 # MSung-Light isn't used: macOS shows other characters for it, and Chrome leaves many out.
-_WIDE_FONTS = ("/System/Library/Fonts/Supplemental/Arial Unicode.ttf", "/Library/Fonts/Arial Unicode.ttf", "C:/Windows/Fonts/ARIALUNI.TTF", "/usr/share/fonts/truetype/wqy/wqy-microhei.ttc", "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc", "/usr/share/fonts/truetype/arphic/uming.ttc")
+_WIDE_FONTS = ("/System/Library/Fonts/Supplemental/Arial Unicode.ttf", "/Library/Fonts/Arial Unicode.ttf", "C:/Windows/Fonts/ARIALUNI.TTF", "C:/Windows/Fonts/msyh.ttc", "/usr/share/fonts/truetype/wqy/wqy-microhei.ttc", "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc", "/usr/share/fonts/truetype/arphic/uming.ttc")
 _HAN, _CHINESE, _KOREAN, _OTHER, _OTHER_BOLD, _WIDEST = "HeiseiMin-W3", "STSong-Light", "HYSMyeongJo-Medium", "ReportOther", "ReportOther-Bold", "ReportWide"
 for _name in (_HAN, _CHINESE, _KOREAN):
     pdfmetrics.registerFont(UnicodeCIDFont(_name))
@@ -441,7 +441,7 @@ def make_sheets_pdf(sheets: list[Sheet], *, company: str, kind: str, verdict: st
     make = _Maker({found for page in pages for found in _places(page)})
     if not any(review_status.casefold() in words(piece).casefold() for page in pages for piece in page):
         footnote = f"{footnote} {review_status}."  # Someone deleted it beside the ratios
-    decision, _, scope = verdict.partition(": ")
+    decision, _, scope = verdict.removesuffix(")").partition(" (")  # "Model result: Lend (covers the borrower only, …)"
 
     def foot(canvas, document) -> None:
         canvas.setFillColor(_SOFT)

@@ -1,7 +1,7 @@
 # A2.3 numbers: 1 COM-1, 2 STA-5, 3 STA-3, 4 STA-2, 5 STA-1, 6 STA-6.
 questions:
   - {id: STA-1, text: "Are the founders' experience and key claims proven?", researcher: legal, critical: true, critical_number: 5, rules: [A5.4]}
-  - {id: STA-2, text: "How much revenue is signed, and how much is pilots or forecasts?", researcher: goal, critical: true, critical_number: 4, rules: [S5, S7, S8, A5.4], figures: [revenue, largest_customer_revenue, one_off_revenue, paying_customers, gross_margin]}
+  - {id: STA-2, text: "How much revenue is signed, and how much is pilots or forecasts?", researcher: goal, critical: true, critical_number: 4, rules: [S5, S7, S8, S9, A5.4], figures: [revenue, largest_customer_revenue, one_off_revenue, paying_customers, gross_margin, quarter_revenue, quarter_revenue_prior_year]}
   - {id: STA-3, text: "Do the unit economics work, and how long will the cash last?", researcher: financial, critical: true, critical_number: 3, rules: [S1, S2, S3, S4, S6, M1, M2, M3, M4], figures: [cash_balance, cash_restricted, client_money, customer_prepayments, operating_cash_flow, capital_spending, monthly_net_burn, net_burn_period, new_recurring_revenue_period, sales_marketing_spend, new_customers, monthly_revenue_per_customer, gross_margin, monthly_churn, fixed_commitments, margin_per_transaction]}
   - {id: STA-4, text: "How large is the real market, and who else serves it?", researcher: business, critical: false, rules: [A5.4]}
   - {id: STA-5, text: "Does the company own its technology and intellectual property?", researcher: legal, critical: true, critical_number: 2, rules: [A5.4]}

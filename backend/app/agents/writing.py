@@ -17,7 +17,7 @@ from ..schemas import Conflict, Fact, Ratio, Section, Sentence
 from ..settings import config
 from ..tools.records import describe_fact, page_sources
 from .checking import outdone
-from .common import as_json, case_facts, prompt
+from .common import as_json, case_facts, prompt, recent
 from .deciding import final_decision
 from .models import ModelFailed, run_agent
 
@@ -46,7 +46,7 @@ def _material(ctx: "Context", inputs: VerdictInputs) -> dict[str, Any]:
     ratios = [ratio for ratio in ctx.store.ratios(ctx.case_id) if ratio.result != "not_found"]
     everything = ctx.store.facts(ctx.case_id)
     weaker = outdone(everything, sources)
-    facts = [{name: value for name, value in describe_fact(fact, sources).items() if name not in ("page_id", "origin", "question_id")} for fact in everything if fact.id not in weaker]
+    facts = [{name: value for name, value in describe_fact(fact, sources).items() if name not in ("page_id", "origin", "question_id")} for fact in recent(everything, ctx.case.as_of_date) if fact.id not in weaker]
     scope = {} if inputs.goal != "lender" or about_a_loan(ctx.case, ctx.store.documents(ctx.case_id)) else {"scope": NO_LOAN}
     return {**case_facts(ctx), **scope, "verdict": label(inputs.goal, decision.final_draft_verdict), "step": step(inputs.goal, decision.final_draft_verdict, decision.missing_information), "missing_information": decision.missing_information, "rule_used": decision.rule_used, "rule_reasons": allowed.reasons, "conditions": allowed.conditions,
             "decided_by": decision.decided_by, "confidence": f"{decision.confidence}: {decision.confidence_reason}", "reasons_for": decision.reasons_for, "reasons_against": decision.reasons_against, "would_change_verdict": decision.would_change_verdict,
@@ -108,7 +108,9 @@ def _add_verdict(ctx: "Context", inputs: VerdictInputs, report_id: str) -> None:
     section = next(section for section in ctx.store.report(ctx.case_id).sections if section.key == "decision_summary")
     who = "the decision table alone" if decision.decided_by == "rules" else "the Decision agent, inside the coded limits"
     waiting = " Information is missing, so this can change once it arrives." if decision.missing_information else ""
-    lines = [f"Verdict: {headline(inputs.goal, decision.final_draft_verdict, loan_request=has_loan_request(ctx.case))}.{waiting} {config()['labels']['verdict']}",
+    must = [text.rstrip(".") for text in allowed.conditions] if decision.final_draft_verdict.endswith("with_conditions") else []
+    target = _target_line(ctx) if inputs.goal == "equity" else None
+    lines = [f"{headline(inputs.goal, decision.final_draft_verdict, loan_request=has_loan_request(ctx.case))}.{waiting} {config()['labels']['verdict']}", *([f"Conditions: {'. '.join(must)}."] if must else []), *([target] if target else []),
              f"Rule used: {decision.rule_used}. {'. '.join(allowed.reasons)}." if allowed.reasons else f"Rule used: {decision.rule_used}.",
              f"Confidence: {decision.confidence}. {decision.confidence_reason}. Decided by {who}.", *([decision.settled_because] if decision.settled_because else []), f"{config()['labels']['review_status']}."]
     basis = {"lender": {"bank": ("K1", "K6", "K7"), "insurer": ("N1", "N2", "N3")}.get(inputs.company_type, ("L1", "L16", "L17")), "equity": ("RETURN", "REQUIRED_RETURN", "E1"), "startup": ("S1", "S2", "S7")}[inputs.goal]
@@ -124,6 +126,21 @@ def _add_verdict(ctx: "Context", inputs: VerdictInputs, report_id: str) -> None:
     if shown:
         sentences.insert(1, Sentence(id=new_id("sent"), text="The numbers behind it: " + "; ".join(f"{ratio.name} ({ratio.code}) {ratio.display}{', an estimate' if ratio.estimate else ''}" for ratio in shown) + ".", kind="fact", ratio_ids=[ratio.id for ratio in shown], citation_result="supported", citation_reason="Copied by code from the ratio table"))
     ctx.store.save_section(ctx.case_id, report_id, Section(key="decision_summary", sentences=[*sentences, *section.sentences], actions=section.actions))
+
+
+def _target_line(ctx: "Context") -> str | None:
+    """The 12-month target price, or why there is none (A4.7). It never changes the decision."""
+    saved = next((run["state"]["valuation"] for run in reversed(ctx.store.runs(ctx.case_id)) if run["state"].get("valuation")), None)
+    found = (saved or {}).get("target")
+    if not found:
+        return "12-month target price: none. The shares couldn't be valued."
+    if found["kind"] == "none":
+        return f"12-month target price: none. {found['reason']}."
+    money, change = found["currency"] or "", [f"{(D(value) * 100).quantize(D('0.1')):+f}%" for value in found["difference"]]
+    if found["kind"] == "range":
+        return f"12-month target range: {money} {found['low']} to {found['high']} ({change[0]} to {change[-1]} against today's price). {found['reason']}. {found['note']}."
+    cases = ", ".join(f"{word} {money} {found['cases'][name]}" for name, word in (("bear", "bear"), ("base", "middle"), ("bull", "bull")) if name in found.get("cases", {}))
+    return f"12-month target price: {money} {found['price']} ({change[0]} against today's price), from {found['method'].lower()}{f'. Cases: {cases}' if cases else ''}. {found['note']}."
 
 
 _STATUS = {"verified": "Verified", "single_source": "Single source", "conflicting": "Conflicting", "not_found": "Not found", "no_access": "No access", "open": "Open"}

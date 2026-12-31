@@ -293,13 +293,13 @@ export function sourceGroups(view: ReportView): { groups: SourceGroup[]; unused:
 }
 
 // ------------------------------------------------------------------ the verdict
-const BY_CODE = /^(Verdict:|The numbers behind it:|Rule used:|Confidence:)/;
+const BY_CODE = /^(Model result:|Verdict:|Conditions:|12-month target|The numbers behind it:|Rule used:|Confidence:)/;
 export const finalDecision = (view: ReportView) => view.decisions.findLast((decision) => decision.final_draft_verdict);
 export const section = (view: ReportView, key: Section["key"]) => view.report?.sections?.find((item) => item.key === key);
 
-/** The part of the headline after the label: "Covers the borrower only, not a specific loan." */
+/** What the headline says in brackets after the label: "Covers the borrower only, not a specific loan." */
 export function onlyPart(view: ReportView): string | null {
-  const rest = view.verdict?.headline.slice(view.verdict.label.length).replace(/^[:\s]+/, "");
+  const rest = view.verdict?.headline.match(/\((.+)\)$/)?.[1];
   return rest ? endStop(rest.charAt(0).toUpperCase() + rest.slice(1)) : null;
 }
 
@@ -409,6 +409,11 @@ export function valuationOf(view: ReportView): Valuation | null {
         { label: "If sales don't grow at first", value: money(cents(dcf.value_without_growth), currency), note: compared(dcf.value_without_growth) },
       ]
     : [];
+  const { target } = saved;
+  const change = (part: string) => `${Number(part) > 0 ? "+" : ""}${percentOf(part)} against today's price`;
+  if (target?.kind === "single" && target.price) tiles.unshift({ label: "12-month target price", value: money(target.price, currency), note: `${change(target.difference![0]!)}. An estimate` });
+  if (target?.kind === "range" && target.low && target.high) tiles.unshift({ label: "12-month target range", value: `${money(target.low, currency)} to ${money(target.high, currency)}`, note: "The methods disagree, so there is no single target" });
+  if (target?.kind === "none") tiles.unshift({ label: "12-month target price", value: "None", note: target.reason ?? "" });
   return {
     currency, tiles, price: saved.price == null ? null : cents(saved.price), priceFact: view.facts.find((fact) => saved.price_fact_ids.includes(fact.id)), value: view.ratios.find((ratio) => ratio.code === "VALUE" && ratio.variant === lead?.name),
     points: cases.length ? cases : saved.methods.map((method) => ({ label: method.name, value: cents(method.value) })), methods: saved.methods.map((method) => method.name),

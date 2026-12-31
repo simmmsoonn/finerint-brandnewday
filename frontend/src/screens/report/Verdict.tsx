@@ -47,7 +47,7 @@ export function Verdict() {
       <div className="row">
         <Tag word={verdict.notice} tone="" />
       </div>
-      <h1>{verdict.label}</h1>
+      <h1>Model result: {verdict.label}</h1>
       <p>
         {only && <b>{only} </b>}
         {summary.length ? summary.map((sentence) => <span key={sentence.id}><Said sentence={sentence} /> </span>) : reasons}
@@ -62,6 +62,7 @@ export function Verdict() {
           {verdict.missing_information && "Information is missing, so this can change once it arrives."}
         </p>
       )}
+      <p className="hint">{verdict.disclosure}</p>
     </section>
   );
 }

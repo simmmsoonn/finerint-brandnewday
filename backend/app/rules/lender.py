@@ -1,6 +1,7 @@
-"""L1 to L18, the stress test and loan covenants (Finance Reference A3.2 to A3.5, A13.4)."""
+"""L1 to L19, the stress test and loan covenants (Finance Reference A3.2 to A3.5, A13.4)."""
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field, replace
 from datetime import date
 from decimal import Decimal
@@ -12,20 +13,32 @@ from .levels import NOT_MEANINGFUL, cap, grade, make_ratio
 
 ZERO = Decimal(0)
 ON_DEMAND = "if the bank asks for everything"  # The second L17 of A3.3
+NO_OWNER_LOAN, OWNER_LINE = "without the owner's loan", "with the owner's undrawn loan"
+OUR_LOAN = "with our loan added"
+ENDLESS = Decimal("Infinity")
+LEASES_ONLY = "Large leases are a risk here"
 
 
 @dataclass
 class Base:
     """The clean base figures of A3.2, with their estimates labelled."""
-    ebitda: Fig | None = None
+    ebitda: Fig | None = None  # Without one-offs. Under US rules, after rent
     basis: str = "unadjusted"
-    other_ebitda: Fig | None = None  # The basis that doesn't set the level, shown beside it
+    leverage_ebitda: Fig | None = None  # For L3 and L4 only: US rent is added back, because the leases are counted as debt
+    other_ebitda: Fig | None = None  # The basis that doesn't set the level, shown beside it, for L3 and L4
+    reported_ebitda: Fig | None = None  # As the accounts have it, if one-offs or impairments were taken out
+    dividends: Fig | None = None  # Cash dividends from associates and joint ventures, only in the second run of A3.2
     ebit: Fig | None = None
+    clean_ebit: Fig | None = None  # Without one-off gains, for L2
     interest: Fig | None = None
     tax: Fig | None = None
     maintenance: Fig | None = None
     principal: Fig | None = None
+    leases_due: Fig | None = None  # Lease payments due in the year, unless the rent is already taken off EBITDA
     borrowings: Fig | None = None
+    average_rate: Fig | None = None
+    new_interest: Fig | None = None  # A year's interest on money borrowed after the balance sheet date
+    owner: Fig | None = None  # Money owed to owners or directors with no repayment date, inside the debt above
     total_debt: Fig | None = None  # With leases
     net_debt: Fig | None = None  # With leases
     debt_due: Fig | None = None  # On the agreed schedule, with leases due in 12 months
@@ -33,11 +46,14 @@ class Base:
     cash: Fig | None = None
     lines: Fig | None = None
     unproven_lines: Fig | None = None
+    line_years: int | None = None  # Years until the committed lines end, if the report says so
+    owner_line: Fig | None = None  # A loan promised by an owner. Never a bank line
+    fines: Fig | None = None  # Not paid and not provided for
     capex: Fig | None = None
     payouts: Fig | None = None
     cash_for_debt: Fig | None = None  # SME bank-statement estimate (A3.11)
-    floating: Fig | None = None
     customer_profit: Fig | None = None
+    broken: bool = False
     notes: list[str] = field(default_factory=list)
 
 
@@ -107,40 +123,104 @@ def agreed_schedule(figures: Figures, short: Fig | None, *, broken: bool) -> tup
     return (short - moved).noted("Loans that the bank can call back at any time are counted on their agreed schedule"), moved
 
 
-def clean_base(figures: Figures, history: History | None = None, *, seasonal: bool = False, stopped: bool = False, broken: bool = False) -> Base:
-    get = figures.get
-    base = Base()
+_US_RULES = re.compile(r"\bu\.?s\.?\s*gaap\b|\bunited states\b|\basc 842\b", re.I)
 
-    # EBITDA (A3.2, TECH_SPEC 7.1): adjusted sets the level only if its adjustments are published.
+
+def rent_is_taken_off(figures: Figures, history: History | None) -> bool:
+    """Under US rules, rent is an operating cost and is already off EBITDA. It then never counts as debt due as well (A3.3)."""
+    return figures.get("operating_lease_cost_in_ebitda") is not None or bool(history and _US_RULES.search(history.said("accounting_rules")))
+
+
+def less(first: Fig, second: Fig) -> Fig:
+    """Never below zero."""
+    left = first - second
+    return left if left.value > 0 else replace(left, value=ZERO)
+
+
+def _earnings(base: Base, figures: Figures, history: History | None) -> None:
+    """EBITDA and EBIT (A2.1 #5 and #6, A3.2): the figure without one-offs decides. Adjusted EBITDA is used if its adjustments are published."""
+    get = figures.get
     operating = figures.first("operating_profit", "ebit")
     base.ebit = figures.first("ebit", "operating_profit")
-    unadjusted = operating + get("depreciation_amortisation") if operating and get("depreciation_amortisation") else None
-    if unadjusted and (income := get("interest_income")):
-        unadjusted = (unadjusted - income).noted("Interest income taken out of EBITDA")
+    reported = operating + get("depreciation_amortisation") if operating and get("depreciation_amortisation") else None
+    if reported and (income := get("interest_income")):
+        reported = (reported - income).noted("Interest income taken out of EBITDA")
         base.ebit = base.ebit - income
-    adjusted = get("adjusted_ebitda")
-    if lease_cost := get("operating_lease_cost_in_ebitda"):
-        note = "Operating lease cost added back, because lease liabilities are counted as debt (US GAAP)"
-        adjusted = (adjusted + lease_cost).noted(note) if adjusted else None
-        unadjusted = (unadjusted + lease_cost).noted(note) if unadjusted else None
-    published = history is not None and history.said_yes("ebitda_adjustments_published")
-    if adjusted and (published or unadjusted is None):
-        base.ebitda, base.basis, base.other_ebitda = adjusted, "adjusted", unadjusted
+    inside, all_gains = get("one_off_gains_in_operating_profit"), get("one_off_gains")
+    base.clean_ebit = (base.ebit - inside).noted("One-off gains taken out of operating profit") if base.ebit and inside and inside.value > 0 else base.ebit
+    clean = reported
+    if clean:
+        if (impaired := get("impairment_losses")) and impaired.value > 0:
+            clean = (clean + impaired).noted("Impairments of fixed assets, land use rights and goodwill added back, because they work like depreciation")
+        if (lost := get("one_off_losses_no_cash")) and lost.value > 0:
+            clean = (clean + lost).noted("A one-off loss that used no cash and won't repeat is added back")
+        if inside and inside.value > 0:
+            clean = (clean - inside).noted("One-off gains taken out of EBITDA")
+        elif inside is None and all_gains and all_gains.value > 0:
+            clean = (clean - all_gains).noted("One-off gains taken out of EBITDA. The accounts don't say if they are inside operating profit, so this is the careful choice", estimate=True)
+    adjusted, published = get("adjusted_ebitda"), history is not None and history.said_yes("ebitda_adjustments_published")
+    rent = get("operating_lease_cost_in_ebitda")
+
+    def with_rent(amount: Fig | None) -> Fig | None:
+        return (amount + rent).noted("Operating lease cost added back, because lease liabilities are counted as debt (US GAAP)") if amount and rent else amount
+
+    if adjusted and (published or clean is None):
+        base.ebitda, base.basis, base.other_ebitda = adjusted, "adjusted", with_rent(reported)
         if not published:
             base.ebitda = adjusted.noted("Adjusted EBITDA is used because operating profit wasn't found. Its adjustments weren't checked")
     else:
-        base.ebitda, base.basis, base.other_ebitda = unadjusted, "unadjusted", adjusted
+        base.ebitda, base.basis, base.other_ebitda = clean, "unadjusted", with_rent(adjusted)
+        base.reported_ebitda = reported if reported and clean.value != reported.value else None
+    base.leverage_ebitda = with_rent(base.ebitda)
+
+
+def _set_debt(base: Base, figures: Figures, history: History | None, *, broken: bool, owner: bool) -> Fig | None:
+    """Debt and what is due. Returns the scheduled debt due, before leases. owner: count money owed to owners and directors."""
+    get = figures.get
+    short, _, borrowings = total_borrowings(figures)
+    scheduled, base.on_demand = agreed_schedule(figures, short, broken=broken)
+    in_full = broken and (get("debt_repayable_on_demand") or get("on_demand_due_after_12m")) is not None
+    stated = None if in_full else get("principal_due_12m")
+    principal = stated or (scheduled.noted("Total short-term debt used as principal due. Some of it may be rolled over", estimate=True) if scheduled else None)
+    due = scheduled or get("principal_due_12m")
+    if (repaid := get("debt_repaid_after_year_end")) and repaid.value > 0:
+        repaid = repaid.noted("A repayment confirmed after the balance sheet date is taken off cash and debt")
+        principal, due, borrowings = (less(amount, repaid) if amount else None for amount in (principal, due, borrowings))
+    owed = get("owner_loans")
+    if owed and owed.value > 0:
+        said = history.said("owner_loans_in_debt") if history else ""
+        if said.startswith("yes"):  # Already in the debt figures. The schedule of the other loans leaves it out
+            if owner:
+                principal = principal + owed if stated and principal else principal
+            else:
+                principal = principal if stated else less(principal, owed) if principal else None
+                due, borrowings = (less(amount, owed) if amount else None for amount in (due, borrowings))
+        elif owner:
+            note = "Money owed to owners or directors is added to debt" + ("" if said.startswith("no") else ". The accounts don't say if it is already there, so this is the careful choice")
+            principal, due, borrowings = ((amount + owed).noted(note) if amount else None for amount in (principal, due, borrowings))
+        base.owner = owed if owner else None
+    base.principal, base.borrowings = principal, borrowings
+    return due
+
+
+def clean_base(figures: Figures, history: History | None = None, *, seasonal: bool = False, stopped: bool = False, broken: bool = False, owner: bool = True, dividends: Fig | None = None, tax: Fig | None = None) -> Base:
+    """The base figures of A3.2. owner, dividends and tax give the second runs: without the owner's loan, with cash dividends from associates, and with the full tax charge."""
+    get = figures.get
+    base = Base(broken=broken, dividends=dividends)
+    _earnings(base, figures, history)
     if stopped:
-        base.ebitda = Fig(ZERO, (), True, ("The business was stopped after the accounts and no current figure was found, so EBITDA is set to zero",))
-        base.other_ebitda = None
+        now = get("current_trading_ebitda")
+        base.ebitda = now.noted("The business was stopped after the accounts, so current trading is used", estimate=True) if now else Fig(ZERO, (), True, ("The business was stopped after the accounts and no current figure was found, so EBITDA is set to zero",))
+        base.leverage_ebitda, base.other_ebitda, base.reported_ebitda = base.ebitda, None, None
 
     if interest := get("interest_expense"):
         capitalised = get("interest_capitalised")
         base.interest = interest + capitalised if capitalised else interest.noted("Capitalised interest not found, so not included")
-    base.tax, expense = get("cash_tax"), get("income_tax_expense")
-    if base.tax is None and expense:
-        base.tax = expense.noted("Tax expense used, because tax paid wasn't found", estimate=True)
-        if expense.value < 0:  # Not cash that can repay a loan
+    charge, expense = get("current_tax_charge"), get("income_tax_expense")
+    base.tax = tax or get("cash_tax")
+    if base.tax is None and (charge or expense):
+        base.tax = charge.noted("Current tax charge used, because tax paid wasn't found", estimate=True) if charge else expense.noted("Tax expense used, because tax paid wasn't found", estimate=True)
+        if base.tax.value < 0:  # Not cash that can repay a loan
             base.tax = replace(base.tax, value=ZERO).noted("The company booked a tax credit. It isn't counted as cash, so tax is zero")
     capex, depreciation = get("capital_spending"), get("depreciation_amortisation")
     base.maintenance = get("maintenance_capex")
@@ -148,30 +228,44 @@ def clean_base(figures: Figures, history: History | None = None, *, seasonal: bo
         guess = lowest(depreciation, capex) if capex else depreciation
         base.maintenance = guess.noted("Maintenance capex estimated as depreciation, but never more than total capital spending", estimate=True)
 
-    short, long, borrowings = total_borrowings(figures)
-    scheduled, base.on_demand = agreed_schedule(figures, short, broken=broken)
-    in_full = broken and (get("debt_repayable_on_demand") or get("on_demand_due_after_12m")) is not None
-    base.principal = (None if in_full else get("principal_due_12m")) or (scheduled.noted("Total short-term debt used as principal due. Some of it may be rolled over", estimate=True) if scheduled else None)
-    raised = get("funds_raised_after_year_end")
-    raised = raised.noted("Money raised after the balance sheet date is counted as cash and as debt") if raised else None
-    base.borrowings = plus(borrowings, raised) if borrowings else None
+    due = _set_debt(base, figures, history, broken=broken, owner=owner)
+    if base.interest and base.borrowings and base.borrowings.value > 0:
+        base.average_rate = base.interest / base.borrowings
+    raised, shares = get("funds_raised_after_year_end"), get("funds_raised_as_shares")
+    if raised:
+        borrowed = less(raised, shares) if shares else raised.noted("Money raised after the balance sheet date is counted as cash and as debt, because nothing says that it came from selling shares")
+        base.new_interest = borrowed * base.average_rate if base.average_rate and borrowed.value > 0 else None
+        base.borrowings = plus(base.borrowings, borrowed) if base.borrowings else None
+    rent_off = rent_is_taken_off(figures, history)
     leases_now, leases_later = get("lease_liabilities_due_12m"), get("lease_liabilities_noncurrent")
     leases = plus(leases_now, leases_later) or get("lease_liabilities")
+    if not rent_off:
+        base.leases_due = plus(leases_now, get("lease_interest")) or (get("lease_payments").noted("Last year's lease payments used, because the part due this year wasn't found", estimate=True) if get("lease_payments") else None)
     cash = get("cash_unrestricted")
     if cash and get("cash_restricted") is None:
         cash = cash.noted("Restricted cash wasn't reported separately")
+    if cash:
+        held, owed_to_buyers = get("pre_sale_cash_included"), get("pre_sale_deposits")
+        if held is not None:
+            cash = less(cash, held).noted("Buyers' pre-sale money is taken out of cash") if held.value > 0 else cash
+        elif owed_to_buyers and owed_to_buyers.value > 0:
+            cash = less(cash, owed_to_buyers).noted("The accounts don't say how much pre-sale money sits inside cash, so all pre-sale deposits owed are taken out", estimate=True)
+        if (repaid := get("debt_repaid_after_year_end")) and repaid.value > 0:
+            cash = less(cash, repaid)
     base.cash = plus(cash, raised) if cash else None
     if base.borrowings:
         base.total_debt = base.borrowings + leases if leases else base.borrowings.noted("Lease liabilities not found, so not included")
         base.net_debt = base.total_debt - base.cash if base.cash else None
-    due = scheduled or get("principal_due_12m")
-    if due:
+    if due and rent_off:
+        base.debt_due = due.noted("Rent is already taken off EBITDA (US rules), so these leases aren't counted as debt due as well") if leases else due
+    elif due:
         base.debt_due = due + leases_now if leases_now else due.noted("Lease payments due in 12 months not found, so not included")
-    base.lines, base.unproven_lines = get("undrawn_committed_lines"), get("undrawn_lines_unconfirmed")
+    base.lines, base.unproven_lines, base.owner_line = get("undrawn_committed_lines"), get("undrawn_lines_unconfirmed"), get("undrawn_owner_loan")
+    base.line_years = int(get("committed_lines_years").value) if get("committed_lines_years") else None
+    base.fines = get("fines_unpaid")
     guidance = get("capex_next_12m")
     base.capex = guidance or (capex.noted("Last year's capital spending used, because no guidance was found", estimate=True) if capex else None)
     base.payouts = get("dividends_and_distributions") or get("dividends_paid")
-    base.floating = get("floating_rate_debt")
 
     share = get("largest_customer_share")
     revenue, cost = get("revenue"), get("cost_of_sales")
@@ -205,9 +299,8 @@ def strain(base: Base, case: str) -> Strain:
     rule = config()["stress"][case]
     factor, grows = 1 + Decimal(rule["ebitda_change"]), config()["stress"]["losses_grow"]
     interest = base.interest
-    if interest and rule["rate_points"]:
-        debt = base.floating or (base.borrowings.noted("Floating-rate debt not found, so the higher rate is applied to all debt", estimate=True) if base.borrowings else None)
-        interest = interest + debt * rule["rate_points"] if debt else interest.noted("Total debt not found, so the higher rate isn't applied", estimate=True)
+    if interest and rule["rate_points"]:  # On all borrowings except leases, fixed or floating (A3.5)
+        interest = interest + base.borrowings * rule["rate_points"] if base.borrowings else interest.noted("Total debt not found, so the higher rate isn't applied", estimate=True)
     lost, note = None, ()
     if rule["lose_largest_customer"]:
         lost = base.customer_profit
@@ -217,44 +310,72 @@ def strain(base: Base, case: str) -> Strain:
         if amount is None:
             return None
         changed = amount * (2 - factor if amount.value < 0 and grows else factor)
-        fault = ("EBITDA is negative, and rule version 6 makes the loss smaller under stress. This is a known fault (A14, item 68)",) if amount.value < 0 and factor != 1 and not grows else ()
-        return (changed - lost if lost else changed).noted(*note, *fault)
+        return (changed - lost if lost else changed).noted(*note)
 
     if base.cash_for_debt:
         cash = stressed(base.cash_for_debt)
         return Strain(None, interest, cash, cash - interest if cash and interest else None)
     ebitda = stressed(base.ebitda)
+    if ebitda and base.dividends:
+        ebitda = ebitda + base.dividends * factor  # Cut by the same share as EBITDA (A3.2)
     before = ebitda - base.tax - base.maintenance if ebitda and base.tax and base.maintenance else None
     after = ebitda - base.tax - interest if ebitda and base.tax and interest else None
     return Strain(ebitda, interest, before, after)
 
 
+def debt_service(base: Base, now: Strain) -> Fig | None:
+    """Interest, principal and lease payments due in the year."""
+    return plus(now.interest, base.principal, base.leases_due) if now.interest and base.principal else None
+
+
 def debt_service_cover(base: Base, now: Strain) -> Fig | None:  # L1
-    if not (now.before_debt and now.interest and base.principal):
-        return None
-    due = now.interest + base.principal
-    return now.before_debt / due if due.value > 0 else None
+    due = debt_service(base, now)
+    return now.before_debt / due if now.before_debt and due and due.value > 0 else None
 
 
 def interest_only_cover(now: Strain) -> Fig | None:  # L16
     return now.before_debt / now.interest if now.before_debt and now.interest and now.interest.value > 0 else None
 
 
-def cash_cover(base: Base, now: Strain, *, unproven: bool = True) -> Fig | None:  # L17
+def _sources_and_uses(base: Base, now: Strain, *, unproven: bool = True, renewed: Fig | None = None, owner_line: bool = False) -> tuple[Fig, Fig] | None:
     needed = [base.cash, base.debt_due, now.after_interest]
     if any(part is None for part in needed) or (base.capex is None and base.cash_for_debt is None):
         return None
     left = now.after_interest
-    lines = plus(base.lines, base.unproven_lines if unproven else None)
+    lines = plus(base.lines, base.unproven_lines if unproven else None, base.owner_line if owner_line else None)
     sources = plus(base.cash, lines, left if left.value > 0 else None)
     if lines is None:
         sources = sources.noted("No undrawn credit lines found, so cash only")
-    uses = plus(base.debt_due, base.capex, base.payouts, left * -1 if left.value < 0 else None)
+    due = less(base.debt_due, renewed) if renewed else base.debt_due
+    # Payments in bank statements already include capital spending (A3.11)
+    uses = plus(due, None if base.cash_for_debt else base.capex, base.payouts, base.fines, left * -1 if left.value < 0 else None)
     if base.payouts is None:
         uses = uses.noted("No dividends or distributions found, so none are included")
-    if base.capex is None:
-        uses = uses.noted("Capital spending not found, so not included")
-    return sources / uses if uses.value > 0 else None
+    if base.cash_for_debt:
+        uses = uses.noted("Capital spending isn't added, because the payments in the bank statements already include it")
+    return sources, uses
+
+
+def cash_cover(base: Base, now: Strain, **choices) -> Fig | None:  # L17
+    """renewed: a loan that already has a new date, which counts as due then. It never sets the level (A2.5)."""
+    both = _sources_and_uses(base, now, **choices)
+    return both[0] / both[1] if both and both[1].value > 0 else None
+
+
+def _against(top: Fig | None, due: Fig | None) -> Decimal | None:
+    """A ratio as a number for the core test. With nothing to pay it is endless, or below every minimum if the business loses cash (A3.3)."""
+    if top is None or due is None:
+        return None
+    if due.value > 0:
+        return top.value / due.value
+    return ENDLESS if top.value >= 0 else -ENDLESS
+
+
+def covers(base: Base, case: str = "base", **choices) -> dict[str, Decimal | None]:
+    """L1, L16 and L17 as numbers for the core test. None if a figure is missing."""
+    now = strain(base, case)
+    both = _sources_and_uses(base, now, **choices)
+    return {"L1": _against(now.before_debt, debt_service(base, now)), "L16": _against(now.before_debt, now.interest), "L17": _against(*both) if both else None}
 
 
 def cash_before_interest(figures: Figures | None) -> tuple[Fig | None, bool]:
@@ -295,19 +416,16 @@ def operating_cash_ratio(history: History, base: Base, period: str) -> Ratio:
     return make_ratio("L18", now, level=level, notes=tuple(notes), inputs=before.facts if before else (), period=period)
 
 
-def debt_free(base: Base) -> bool:
-    return base.interest is not None and base.interest.value == 0
-
-
-def lender_ratios(history: History, *, sector: str | None = None, loan: Fig | None = None, seasonal: bool = False, stopped: bool = False, broken: bool = False) -> tuple[list[Ratio], Base]:
+def lender_ratios(history: History, *, broken: bool = False, **rest) -> tuple[list[Ratio], Base]:
     """All lender ratios. broken: a payment was missed or a loan condition broken, so loans repayable on demand count in full."""
-    ratios, base = _lender_ratios(history, sector=sector, loan=loan, seasonal=seasonal, stopped=stopped, broken=broken)
+    ratios, base = _lender_ratios(history, broken=broken, **rest)
     if base.on_demand and any(note.startswith("Covenant breached") for ratio in ratios for note in ratio.notes):
-        return _lender_ratios(history, sector=sector, loan=loan, seasonal=seasonal, stopped=stopped, broken=True)
+        return _lender_ratios(history, broken=True, **rest)
     return ratios, base
 
 
-def _lender_ratios(history: History, *, sector: str | None, loan: Fig | None, seasonal: bool, stopped: bool, broken: bool) -> tuple[list[Ratio], Base]:
+def _lender_ratios(history: History, *, sector: str | None = None, sector_decides: bool = False, loan: Fig | None = None, new_loan: Fig | None = None, seasonal: bool = False, stopped: bool = False, broken: bool = False) -> tuple[list[Ratio], Base]:
+    """loan: what stands behind the security, for L10. new_loan: the loan requested, for L3, L4 and L8 shown again with it."""
     figures = history.current
     get = figures.get
     base = clean_base(figures, history, seasonal=seasonal, stopped=stopped, broken=broken)
@@ -315,57 +433,74 @@ def _lender_ratios(history: History, *, sector: str | None, loan: Fig | None, se
     ratios: list[Ratio] = []
 
     def add(code: str, value: Fig | None, **rest) -> None:
-        ratios.append(make_ratio(code, value, sector=sector, period=period, **{"basis": None, **rest}))
+        ratios.append(make_ratio(code, value, sector=sector, sector_decides=sector_decides, period=period, **{"basis": None, **rest}))
 
     def leverage(code: str, debt: Fig | None, ebitda: Fig | None, basis: str, **rest) -> None:
-        """EBITDA of zero or less has no meaning in a ratio (A2.1 #8). With debt outstanding it is still the worst level."""
+        """EBITDA of zero or less has no meaning in a ratio (A2.1 #8). With loans or bonds it is still the worst level, also with net cash. Leases alone give no level (A3.3)."""
         if debt is None or ebitda is None:
             return add(code, None, basis=basis, **rest)
         if ebitda.value <= 0:
-            level = "high" if debt.value > 0 else "healthy"
-            return add(code, None, result=NOT_MEANINGFUL, level=level, basis=basis, inputs=debt.facts + ebitda.facts, notes=("EBITDA is zero or negative",), **rest)
+            loans = base.borrowings is not None and base.borrowings.value > 0
+            notes = ("EBITDA is zero or negative",) if loans or debt.value <= 0 else ("EBITDA is zero or negative. Only leases are owed, so there is no level", LEASES_ONLY)
+            return add(code, None, result=NOT_MEANINGFUL, level="high" if loans else None, basis=basis, inputs=debt.facts + ebitda.facts, notes=notes, **rest)
         add(code, debt / ebitda, basis=basis, **rest)
 
     base_now = strain(base, "base")
     for case in ("base", "downside", "severe"):
         now = base_now if case == "base" else strain(base, case)
-        free = {"result": NOT_MEANINGFUL, "level": "healthy" if case == "base" else None, "notes": ("The company has no interest to pay",)} if debt_free(base) else {}
         shown = {} if case == "base" else {"level": None}
-        add("L1", debt_service_cover(base, now), case=case, basis=base.basis, **shown)
-        add("L16", interest_only_cover(now), case=case, basis=base.basis, **{**shown, **free})
-        add("L17", cash_cover(base, now), case=case, basis=base.basis, **shown)
+        numbers = covers(base, case)
+        for code, value, nothing in (("L1", debt_service_cover(base, now), "The company has no debt to pay in the year"), ("L16", interest_only_cover(now), "The company has no interest to pay"), ("L17", cash_cover(base, now), "Nothing has to be paid in the next 12 months")):
+            if numbers[code] is not None and numbers[code].is_infinite():
+                losing = numbers[code] < 0
+                notes = (nothing, *(("The business loses cash, so this counts as below 1.00x",) if losing else ()))
+                add(code, None, result=NOT_MEANINGFUL, level=("high" if losing else "healthy") if case == "base" else None, case=case, basis=base.basis, notes=notes, inputs=(now.before_debt or now.after_interest).facts)
+            else:
+                add(code, value, case=case, basis=base.basis, **shown)
     if base.unproven_lines:
         add("L17", cash_cover(base, base_now, unproven=False), variant="without unproven lines", basis=base.basis, sets_level=False)
+    if base.owner_line:
+        add("L17", cash_cover(base, base_now, owner_line=True), variant=OWNER_LINE, basis=base.basis, sets_level=False)
     if base.on_demand and base.debt_due:
         add("L17", cash_cover(replace(base, debt_due=base.debt_due + base.on_demand), base_now), variant=ON_DEMAND, basis=base.basis, sets_level=False)
-    if base.maintenance and base.maintenance.estimate and base_now.ebitda and base.tax and base.interest and base.principal and (base.interest + base.principal).value > 0:
-        add("L1", (base_now.ebitda - base.tax) / (base.interest + base.principal), variant="without the maintenance capex estimate", basis=base.basis, sets_level=False)
+    if base.maintenance and base.maintenance.estimate and base_now.ebitda and base.tax and (due := debt_service(base, base_now)) and due.value > 0:
+        add("L1", (base_now.ebitda - base.tax) / due, variant="without the maintenance capex estimate", basis=base.basis, sets_level=False)
 
-    # L2: an operating loss is "not meaningful", and High.
-    interest_free = {"result": NOT_MEANINGFUL, "level": "healthy", "notes": ("The company has no interest to pay",)}
-    if debt_free(base):
-        add("L2", None, **interest_free)
-        add("L13", None, **interest_free)
-    else:
-        if base.ebit and base.ebit.value < 0:
-            add("L2", None, result=NOT_MEANINGFUL, level="high", inputs=base.ebit.facts, notes=("Operating loss",))
+    # L2 and L13. A loss gives a negative number, below every minimum. Without interest, only the sign counts.
+    for code, top, loss in (("L2", base.clean_ebit, "Operating loss"), ("L13", base.ebitda, "EBITDA is zero or negative")):
+        basis = base.basis if code == "L13" else None
+        if top is None or (base.interest is None and top.value >= 0):
+            add(code, None, basis=basis)
+        elif base.interest is None or base.interest.value <= 0:
+            notes = (*(("The company has no interest to pay",) if base.interest else ()), *((loss,) if top.value < 0 else ()))
+            add(code, None, result=NOT_MEANINGFUL, level="high" if top.value < 0 else "healthy", basis=basis, inputs=top.facts, notes=notes)
         else:
-            add("L2", base.ebit / base.interest if base.ebit and base.interest else None)
-        if base.ebit and base.interest and get("impairment_losses"):
+            add(code, top / base.interest, basis=basis, notes=(loss,) if top.value < 0 else ())
+    if base.ebit and base.interest and base.interest.value > 0:
+        if base.clean_ebit is not base.ebit:
+            add("L2", base.ebit / base.interest, variant="with one-off gains", sets_level=False)
+        if get("impairment_losses"):
             add("L2", (base.ebit + get("impairment_losses")) / base.interest, variant="before impairment", sets_level=False)
-        if base.ebitda and base.ebitda.value <= 0:
-            add("L13", None, result=NOT_MEANINGFUL, level="high", basis=base.basis, inputs=base.ebitda.facts, notes=("EBITDA is zero or negative",))
-        else:
-            add("L13", base.ebitda / base.interest if base.ebitda and base.interest else None, basis=base.basis)
 
-    leverage("L3", base.net_debt, base.ebitda, base.basis)
-    leverage("L4", base.total_debt, base.ebitda, base.basis)
+    leverage("L3", base.net_debt, base.leverage_ebitda, base.basis)
+    leverage("L4", base.total_debt, base.leverage_ebitda, base.basis)
     if base.other_ebitda:
         other = "unadjusted" if base.basis == "adjusted" else "adjusted"
         leverage("L3", base.net_debt, base.other_ebitda, other, variant=other, sets_level=False)
         leverage("L4", base.total_debt, base.other_ebitda, other, variant=other, sets_level=False)
-    if (write_downs := get("inventory_write_downs")) and base.ebitda:
-        leverage("L3", base.net_debt, base.ebitda + write_downs, base.basis, variant="inventory write-downs added back", sets_level=False)
+    if (write_downs := get("inventory_write_downs")) and base.leverage_ebitda:
+        leverage("L3", base.net_debt, base.leverage_ebitda + write_downs, base.basis, variant="inventory write-downs added back", sets_level=False)
+    if new_loan and base.leverage_ebitda and base.total_debt:  # Our own loan never sets a level here (A3.2)
+        leverage("L4", base.total_debt + new_loan, base.leverage_ebitda, base.basis, variant=OUR_LOAN, sets_level=False)
+        if base.net_debt:
+            leverage("L3", base.net_debt + new_loan, base.leverage_ebitda, base.basis, variant=OUR_LOAN, sets_level=False)
+    if base.ebitda:
+        line = {"name": "EBITDA", "unit": "currency", "formula": "Operating profit + depreciation + amortisation, without one-offs", "sets_level": False, "period": period, "basis": base.basis}
+        ratios.append(make_ratio("EBITDA", base.ebitda, **line))
+        if base.reported_ebitda:
+            ratios.append(make_ratio("EBITDA", base.reported_ebitda, variant="as reported", **line))
+        if dividends := get("associate_dividends_received"):
+            ratios.append(make_ratio("EBITDA", base.ebitda + dividends, variant="with cash dividends from associates and joint ventures", **line))
 
     if base.debt_due and base.debt_due.value == 0:
         add("L5", None, result=NOT_MEANINGFUL, level="healthy", notes=("No debt is due in 12 months",))
@@ -377,6 +512,13 @@ def _lender_ratios(history: History, *, sector: str | None, loan: Fig | None, se
         add("L5", sources / base.debt_due if sources and base.debt_due else None)
         if base.unproven_lines and base.cash:
             add("L5", plus(base.cash, base.lines) / base.debt_due if base.debt_due else None, variant="without unproven lines", sets_level=False)
+        if base.owner_line and sources and base.debt_due:
+            add("L5", (sources + base.owner_line) / base.debt_due, variant=OWNER_LINE, sets_level=False)
+    if base.owner:  # Shown both ways (A3.3)
+        without = clean_base(figures, history, seasonal=seasonal, stopped=stopped, broken=broken, owner=False)
+        add("L17", cash_cover(without, strain(without, "base")), variant=NO_OWNER_LOAN, basis=base.basis, sets_level=False)
+        if without.debt_due and without.debt_due.value > 0 and base.cash:
+            add("L5", plus(without.cash, without.lines, without.unproven_lines) / without.debt_due, variant=NO_OWNER_LOAN, sets_level=False)
     current, liabilities = get("current_assets"), get("current_liabilities")
     has_current = current and liabilities and liabilities.value > 0
     add("L6", current / liabilities if has_current else None)
@@ -385,15 +527,18 @@ def _lender_ratios(history: History, *, sector: str | None, loan: Fig | None, se
     # L8: perpetual securities count in full as debt (A2.1 #15).
     equity, perpetual = get("total_equity"), get("perpetual_securities")
     if base.net_debt and equity:
-        def gearing(share: Decimal) -> Fig | None:
+        def gearing(share: Decimal, extra: Fig | None = None) -> Fig | None:
             part = perpetual * share if perpetual else None
-            top, bottom = (base.net_debt + part, equity - part) if part else (base.net_debt, equity)
+            debt = base.net_debt + extra if extra else base.net_debt
+            top, bottom = (debt + part, equity - part) if part else (debt, equity)
             return top / bottom if bottom.value > 0 else None
         main = gearing(Decimal(1))
         if main is None:
-            add("L8", None, result=NOT_MEANINGFUL, level="high" if base.net_debt.value > 0 else "healthy", inputs=equity.facts, notes=("Equity is zero or negative",))
+            add("L8", None, result=NOT_MEANINGFUL, level="high" if base.net_debt.value > 0 else None, inputs=equity.facts, notes=("Equity is zero or negative",))
         else:
             add("L8", main)
+            if new_loan:
+                add("L8", gearing(Decimal(1), new_loan), variant=OUR_LOAN, sets_level=False)
         if perpetual:
             add("L8", gearing(ZERO), variant="as reported", sets_level=False)
             add("L8", gearing(Decimal("0.5")), variant="half of perpetuals as debt", sets_level=False)
@@ -402,7 +547,16 @@ def _lender_ratios(history: History, *, sector: str | None, loan: Fig | None, se
     assets, owed = get("total_assets"), get("total_liabilities")
     if owed is None and assets and equity:
         owed = (assets - equity).noted("Total liabilities worked out as total assets - total equity")
-    add("L9", owed / assets if assets and owed and assets.value > 0 else None)
+    # L9 leaves out customers' advances, like the source of its 70% line. The plain ratio is shown beside it.
+    advances = get("customer_advances") or get("pre_sale_deposits")
+    if not (assets and owed and assets.value > 0):
+        add("L9", None)
+    elif advances and advances.value >= assets.value:
+        add("L9", None, result=NOT_MEANINGFUL, level="high", inputs=assets.facts + advances.facts, notes=("Customers' advances are as large as total assets",))
+    else:
+        add("L9", (owed - advances) / (assets - advances) if advances else (owed / assets).noted("Customers' advances weren't found, so none are taken off"))
+    if advances and advances.value > 0 and assets and owed and assets.value > 0:
+        add("L9", owed / assets, variant="plain, with customers' advances", sets_level=False)
 
     if loan and get("collateral_value") and get("collateral_value").value > 0:
         prior = get("prior_ranking_debt")
@@ -410,6 +564,8 @@ def _lender_ratios(history: History, *, sector: str | None, loan: Fig | None, se
         add("L10", top / get("collateral_value"))
     add("L11", largest_customer(figures))
     add("L12", working_capital_change(history))
+    related, revenue = get("related_party_sales"), get("revenue")
+    add("L19", related / revenue if related and revenue and revenue.value > 0 else None)
     ratios.append(operating_cash_ratio(history, base, period))
     ratios.append(_currency_mismatch(base, base_now, get("unhedged_foreign_debt"), sector, period))
     ratios.append(_hidden_debt(base, get("guarantees_given"), get("loans_to_outside_parties"), assets, sector, period))
@@ -451,11 +607,11 @@ def _currency_mismatch(base: Base, now: Strain, foreign: Fig | None, sector: str
         extra = foreign * shock
         part = 1 + share.value * shock
         cover = debt_service_cover(base, now)
-        shocked = now.before_debt / ((now.interest + base.principal) * part) if cover else None
+        shocked = now.before_debt / (debt_service(base, now) * part) if cover else None
         pushed_l1 = bool(cover and shocked and cover.value >= 1 and shocked.value < 1)
         pushed_l3 = False
-        if base.net_debt and base.ebitda and base.ebitda.value > 0:
-            before, after = base.net_debt / base.ebitda, (base.net_debt + extra) / base.ebitda
+        if base.net_debt and base.leverage_ebitda and base.leverage_ebitda.value > 0:
+            before, after = base.net_debt / base.leverage_ebitda, (base.net_debt + extra) / base.leverage_ebitda
             pushed_l3 = grade("L3", before.value) != "high" and grade("L3", after.value) == "high"
         if pushed_l1 or pushed_l3:
             level = "high"
@@ -464,18 +620,33 @@ def _currency_mismatch(base: Base, now: Strain, foreign: Fig | None, sector: str
 
 
 def _hidden_debt(base: Base, guarantees: Fig | None, loans: Fig | None, assets: Fig | None, sector: str | None, period: str) -> Ratio:
-    """L15 is High only if adding the guarantees to debt also pushes L3 or L4 into High."""
+    """L15 is High if L3 or L4 is High once the guarantees are added to debt, also if it was High before."""
     outside = plus(guarantees, loans)
     if outside is None or assets is None or assets.value <= 0:
         return make_ratio("L15", None, period=period)
     share = outside / assets
-    level, notes = grade("L15", share.value), []
-    if level == "warning" and guarantees and base.ebitda and base.ebitda.value > 0:
+    level, notes, ebitda = grade("L15", share.value), [], base.leverage_ebitda
+    if level == "warning" and ebitda:
         for code, debt in (("L3", base.net_debt), ("L4", base.total_debt)):
-            if debt and grade(code, (debt / base.ebitda).value) != "high" and grade(code, ((debt + guarantees) / base.ebitda).value) == "high":
+            total = plus(debt, guarantees) if debt else None
+            if total is None:
+                continue
+            owed = base.borrowings is not None and base.borrowings.value > 0 or bool(guarantees and guarantees.value > 0)
+            if (total.value > 0 and owed) if ebitda.value <= 0 else grade(code, (total / ebitda).value) == "high":
                 level = "high"
-                notes.append(f"Adding the guarantees to debt pushes {code} into High")
+                notes.append(f"With the guarantees added to debt, {code} is High")
     return make_ratio("L15", share, level=level, notes=tuple(notes), period=period)
+
+
+def shown_again(base: Base, words: str, period: str) -> list[Ratio]:
+    """L1, L16 and L17 of a second run, beside the first. They never set a level."""
+    made = []
+    for case in ("base", "downside"):
+        now = strain(base, case)
+        for code, value in (("L1", debt_service_cover(base, now)), ("L16", interest_only_cover(now)), ("L17", cash_cover(base, now))):
+            if value:
+                made.append(make_ratio(code, value, case=case, variant=words, basis=base.basis, sets_level=False, period=period))
+    return made
 
 
 # ------------------------------------------------------------------ covenants (A2.2, A13.4)
@@ -554,9 +725,9 @@ def covenant_value(covenant: Covenant, figures: Figures, base: Base, now: Strain
     if covenant.code == "L2":
         return cash / base.interest if cash and base.interest and base.interest.value > 0 else None
     if covenant.code == "L4":
-        return base.borrowings / base.ebitda if base.borrowings and base.ebitda and base.ebitda.value > 0 else None
+        return base.borrowings / base.leverage_ebitda if base.borrowings and base.leverage_ebitda and base.leverage_ebitda.value > 0 else None
     if covenant.code == "L3":
-        return base.net_debt / base.ebitda if base.net_debt and base.ebitda and base.ebitda.value > 0 else None
+        return base.net_debt / base.leverage_ebitda if base.net_debt and base.leverage_ebitda and base.leverage_ebitda.value > 0 else None
     equity = figures.get("total_equity")
     return base.borrowings / equity if base.borrowings and equity and equity.value > 0 else None
 

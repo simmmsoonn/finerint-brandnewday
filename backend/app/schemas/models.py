@@ -120,6 +120,10 @@ class Intake(Strict):
     is_manufacturer: bool | None = None
     group_sales_hkd: DecimalText | None = None
     years_trading: DecimalText | None = None
+    is_new_holding_company: bool | None = None  # Placed above an existing business, whose age then counts (A3.10)
+    business_years_trading: DecimalText | None = None
+    parent_company: str | None = None  # Of a business under 1 year old: the established group that would guarantee the loan
+    parent_guarantee: bool | None = None  # The parent signs a full guarantee, so the parent is tested instead
     relies_on_investors: bool | None = None
     recent_equity_round: bool | None = None
     seasonal_business: bool | None = None

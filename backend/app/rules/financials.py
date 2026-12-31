@@ -7,11 +7,12 @@ from decimal import Decimal
 
 from ..schemas import Intake, Ratio
 from ..settings import config
-from .equity import cost_of_equity, tax_rate
+from .equity import cost_of_equity, one_off_gains_after_tax, reported_roe, without_gains
 from .figures import Fig, Figures, History, percent
 from .levels import NOT_MEANINGFUL, grade, make_ratio
 
 ZERO = Decimal(0)
+ONLY_A_LOSS = "High only because of a loss"
 
 
 def cet1_requirement(figures: Figures) -> Fig | None:
@@ -83,33 +84,10 @@ def estimated_cost_of_equity(history: History, as_of: date | None) -> Fig | None
     return Fig(rate + beta * premium, notes=(f"Beta wasn't found, so {beta} is assumed. Cost of equity: {percent(rate)} + {beta} x {percent(premium)} = {percent(rate + beta * premium)}. Sources: {inputs['rate_source']}; {inputs['premium_source']}",), estimate=True)
 
 
-def one_off_gains_after_tax(figures: Figures) -> Fig | None:
-    """Gains to leave out of K6 and K7 (A4.9). One-off losses stay in."""
-    if after := figures.get("one_off_gains_after_tax"):
-        return after
-    gains = figures.get("one_off_gains")
-    if gains is None:
-        return None
-    rate = tax_rate(figures)
-    if rate:
-        return (gains * (1 - rate.value)).noted("One-off gains taken out after tax at the bank's average tax rate", estimate=True)
-    return gains.noted("One-off gains taken out in full, because the tax on them wasn't found", estimate=True)
-
-
-def _without_gains(earned: Fig, figures: Figures) -> Fig | None:
-    """ROE without one-off gains: the reported ROE, scaled by the profit that is left. None if there is nothing to take out."""
-    gains, profit = one_off_gains_after_tax(figures), figures.get("net_profit")
-    if gains is None or gains.value <= 0:
-        return None
-    if profit is None or profit.value == 0:
-        return earned.noted("One-off gains were reported, but profit wasn't found, so they are still inside this ROE")
-    return (earned * ((profit - gains) / profit)).noted("One-off gains are left out of ROE", estimate=True)
-
-
 def _roe_gap(code: str, history: History, intake: Intake, lender: bool, as_of: date | None = None) -> list[Ratio]:
-    """K6 leaves one-off gains out and shows the reported figure beside it. N3 still uses reported profit (test log, item 70)."""
-    reported, needed = history.current.get("return_on_equity"), cost_of_equity(history.current, intake)
-    earned = (_without_gains(reported, history.current) if reported and code == "K6" else None) or reported
+    """K6 and N3 leave one-off gains out, and show the reported figure beside it."""
+    reported, needed = reported_roe(history.current, history.before), cost_of_equity(history, intake)
+    earned = (without_gains(reported, history.current) if reported else None) or reported
     if needed is None and earned and earned.value >= 0 and (guess := estimated_cost_of_equity(history, as_of)):
         inputs = config()["cost_of_equity_estimate"][history.current.currency.upper()]
         most = ((earned.value - inputs["risk_free_rate"]) / inputs["equity_risk_premium"]).quantize(Decimal("0.1"))
@@ -154,12 +132,15 @@ def bank_ratios(history: History, intake: Intake, *, lender: bool, hong_kong_ban
     worked_out = (bad / loans).noted("Worked out as impaired loans / total loans, because the bank doesn't state the ratio") if bad and loans and loans.value > 0 else None
     for code, item in (("K2", "lcr"), ("K3", "nsfr"), ("K4", "bad_loan_ratio"), ("K5", "cost_to_income")):
         ratios.append(make_ratio(code, get(item) or (worked_out if code == "K4" else None), notes=("Smaller banks don't report this. If so, read K8 and K9 in its place",) if code in ("K2", "K3") and get(item) is None else ()))
+    for code, item, place in (("LMR", "liquidity_maintenance_ratio", "K2"), ("CFR", "core_funding_ratio", "K3")):  # Smaller banks report these instead
+        if get(item) and next(ratio for ratio in ratios if ratio.code == place and ratio.variant == "main").value is None:
+            ratios.append(make_ratio(code, get(item), notes=(f"This smaller bank reports it in place of {place}. Below the legal minimum fails the core test",)))
     ratios += _roe_gap("K6", history, intake, lender, as_of)
     ratios.append(_stability(history))
     ratios.append(_hidden_bond_losses(history))
     uninsured, held = get("uninsured_deposits"), get("deposits")
     ratios.append(make_ratio("K9", get("uninsured_deposits_share") or (uninsured / held if uninsured and held and held.value > 0 else None)))
-    return _with_dates(ratios, history, {"K1": ("cet1_ratio",), "K2": ("lcr",), "K3": ("nsfr",), "K4": ("bad_loan_ratio", "bad_loans"), "K5": ("cost_to_income",), "K6": ("return_on_equity",), "K7": ("deposits",), "K8": ("bonds_at_cost_fair_value", "unrealised_bond_losses"),
+    return _with_dates(ratios, history, {"K1": ("cet1_ratio",), "K2": ("lcr",), "K3": ("nsfr",), "LMR": ("liquidity_maintenance_ratio",), "CFR": ("core_funding_ratio",), "K4": ("bad_loan_ratio", "bad_loans"), "K5": ("cost_to_income",), "K6": ("return_on_equity",), "K7": ("deposits",), "K8": ("bonds_at_cost_fair_value", "unrealised_bond_losses"),
                                          "K9": ("uninsured_deposits_share", "uninsured_deposits")})
 
 
@@ -168,6 +149,7 @@ def _stability(history: History) -> Ratio:
     get = history.current.get
     deposits, year, quarter = get("deposits_change_quarter"), get("net_profit"), get("latest_quarter_profit")
     levels, notes, facts = [grade("K7", deposits.value) if deposits else None], [], []
+    other_high = levels[0] == "high"
 
     def without(profit: Fig, gains: Fig | None, words: str) -> Fig:
         if gains is None or gains.value <= 0:
@@ -194,6 +176,7 @@ def _stability(history: History) -> Ratio:
             facts += [*now.facts, *before.facts] if cut is not None else []
     if history.said_yes("large_withdrawal_confirmed"):
         levels.append("high")
+        other_high = True
         notes.append("The bank or its regulator confirmed a large withdrawal")
     missing = [words for words, found in (("the change in deposits", deposits), ("profit for the year", year), ("the latest quarter's profit", quarter)) if found is None]
     worst = next((level for level in ("high", "warning") if level in levels), None)
@@ -201,6 +184,8 @@ def _stability(history: History) -> Ratio:
         worst = "healthy"
     if missing:
         notes.append(f"Not found: {', '.join(missing)}")
+    if worst == "high" and not other_high:
+        notes.append(ONLY_A_LOSS)
     result = None if deposits else NOT_MEANINGFUL if worst else None
     return make_ratio("K7", deposits, result=result, level=worst, inputs=tuple(facts), notes=tuple(notes))
 

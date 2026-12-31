@@ -52,8 +52,8 @@ def test_wellchange_counts_its_loan_on_the_agreed_schedule():
     assert (results.ratio("L16").display, results.ratio("L17").display) == ("54.79x", "1.58x")
     assert results.ratio("L17", variant=ON_DEMAND).display == "0.99x" and results.ratio("L17", variant=ON_DEMAND).sets_level is False
     assert results.ratio("L5").level == "high"
-    # US$65,136 is due in 2024, not the US$496,517 that the balance sheet shows as current.
-    assert D(results.ratio("L1").value) == Decimal(952407) / Decimal(17383 + 65136)
+    # US$65,136 is due in 2024, plus US$84,883 of leases, not the US$496,517 that the balance sheet shows as current.
+    assert D(results.ratio("L1").value) == Decimal(952407) / Decimal(17383 + 65136 + 84883)
     assert any("agreed schedule" in note for note in results.ratio("L17").notes)
     assert results.allowed.verdict == "lend_with_conditions"
 
@@ -80,7 +80,7 @@ def test_a_missed_payment_or_breach_makes_the_full_loan_count(event):
     evidence.facts.append(fact("event", None, case=evidence.case, text_value="It happened", event_rule=event, end=None))
     results = run_rules(evidence)
     assert results.ratio("L17").display == "0.99x" and any("missed or a loan condition was broken" in note for note in results.ratio("L17").notes)
-    assert D(results.ratio("L1").value) == Decimal(952407) / Decimal(17383 + 496517)
+    assert D(results.ratio("L1").value) == Decimal(952407) / Decimal(17383 + 496517 + 84883)
 
 
 def test_a_breached_covenant_makes_the_full_loan_count_too():
@@ -90,12 +90,12 @@ def test_a_breached_covenant_makes_the_full_loan_count_too():
     # Also if only the later part of the loan was found, and L1 would otherwise use the schedule.
     evidence = wellchange(debt_repayable_on_demand=None, principal_due_12m="65136")
     evidence.facts.append(fact("event", None, case=evidence.case, text_value="It happened", event_rule="A3.6-5", end=None))
-    assert D(run_rules(evidence).ratio("L1").value) == Decimal(952407) / Decimal(17383 + 496517)
+    assert D(run_rules(evidence).ratio("L1").value) == Decimal(952407) / Decimal(17383 + 496517 + 84883)
 
 
 def test_the_part_moved_out_is_never_more_than_the_loan():
     evidence = wellchange(debt_repayable_on_demand="100000", on_demand_due_after_12m="431381")
-    assert D(run_rules(evidence).ratio("L1").value) == Decimal(952407) / Decimal(17383 + 396517)
+    assert D(run_rules(evidence).ratio("L1").value) == Decimal(952407) / Decimal(17383 + 396517 + 84883)
 
 
 # ------------------------------------------------------------------ fix 65: L18
@@ -118,7 +118,7 @@ def test_masonglory_uses_cash_before_it_pays_any_lender():
     results = masonglory()
     ratio = results.ratio("L18")
     assert (ratio.display, ratio.level, ratio.capped) == ("-1,689,000.00", "high", False)  # High by the fifth exception
-    assert (results.ratio("L17").display, results.ratio("L17", "downside").display) == ("1.15x", "0.97x")
+    assert (results.ratio("L17").display, results.ratio("L17", "downside").display) == ("1.15x", "0.96x")
     assert results.ratio("L5").display == "0.27x"
     # Weakest year 0.84x. It passes only with the cash it already holds, 1.10x, and its debt is repaid once, not every year.
     assert (results.ratio("T3").display, results.ratio("T3").level) == ("0.84x", "warning")
@@ -162,22 +162,20 @@ def test_l18_is_not_available_from_bank_statements_or_for_a_share():
     assert run_rules(gds_evidence(make_case("equity"), make_questions("equity"))).ratio("L18") is None
 
 
-def test_gds_is_unchanged_by_version_6():
+def test_gds_gets_no_second_l17_and_the_version_is_12():
     results = run_rules(gds_evidence(make_case(), make_questions("lender"), interest_paid="1600"))
     assert (results.ratio("L18").level, results.allowed.verdict) == ("healthy", "lend_with_conditions")
-    assert results.ratio("L17", variant=ON_DEMAND) is None and config()["rule_version"] == 6
+    assert results.ratio("L17", variant=ON_DEMAND) is None and config()["rule_version"] == 12
 
 
-def test_top_win_is_refused_and_the_known_stress_fault_is_named():
+def test_top_win_is_refused_and_its_loss_grows_under_stress():
     figures = {"adjusted_ebitda": "-55", "cash_tax": "1", "maintenance_capex": "0", "capital_spending": "0", "interest_expense": "311", "cash_unrestricted": "1660", "short_term_debt": "1149", "long_term_debt": "0", "operating_cash_flow": "2806"}
     results = run_rules(two_years(sme("Top Win", staff=7), figures, {}, date(2024, 6, 30), scale="thousand"))
-    assert (results.ratio("L16").display, results.ratio("L16", "downside").display, results.ratio("L5").display) == ("-0.18x", "-0.14x", "1.44x")
-    assert any("item 68" in note for note in results.ratio("L16", "downside").notes) and not any("item 68" in note for note in results.ratio("L16").notes)
+    assert (results.ratio("L16").display, results.ratio("L16", "downside").display, results.ratio("L5").display) == ("-0.18x", "-0.21x", "1.44x")
     assert results.allowed.verdict == "no_lend" and any("T3" in reason for reason in results.allowed.reasons)
 
 
-def test_one_setting_switches_to_the_proposed_stress_rule(monkeypatch):
-    monkeypatch.setitem(config()["stress"], "losses_grow", True)
+def test_a_loss_gets_bigger_under_stress():
     figures = {"adjusted_ebitda": "-100", "cash_tax": "0", "maintenance_capex": "0", "interest_expense": "100", "short_term_debt": "0", "long_term_debt": "0"}
     results = run_rules(simple_evidence(make_case(), make_questions("lender"), figures))
     assert (results.ratio("L16").display, results.ratio("L16", "downside").display, results.ratio("L16", "severe").display) == ("-1.00x", "-1.20x", "-1.35x")
@@ -240,11 +238,11 @@ def test_hsbc_roe_leaves_out_the_gain_on_canada_and_shows_the_reported_figure():
     assert (results.ratio("K6").level, results.ratio("K7").level, results.allowed.verdict) == ("healthy", "healthy", "lend")
 
 
-def test_one_off_losses_stay_in_and_an_insurer_keeps_its_reported_roe():
+def test_one_off_losses_stay_in_and_an_insurers_gains_come_out():
     losing = bank_run({**NYCB, "one_off_gains_after_tax": "0", "one_off_losses": "2392", "net_profit": "-10", "latest_quarter_profit": "10"})
     assert losing.ratio("K7").level == "high"
     results = bank_run({"solvency_ratio": "1.6", "return_on_equity": "0.12", "net_profit": "100", "one_off_gains": "90"}, bank("lender", "insurer", cost_of_equity="0.10"))
-    assert results.ratio("N3").display == "2.0 pts"  # Item 70 isn't approved
+    assert (results.ratio("N3").display, results.ratio("N3", variant="as reported, with one-off gains").display) == ("-8.8 pts", "2.0 pts")
 
 
 def test_gains_before_tax_are_taxed_at_the_banks_own_rate():
@@ -295,8 +293,8 @@ def test_deposits_are_compared_by_their_dates():
 
 
 @pytest.mark.parametrize("name, figures, verdict", [
-    # Round 4. PacWest shows a known fault (item 73): K9's Warning doesn't count yet.
-    ("PacWest", {"cet1_ratio": "0.087", "cet1_requirement": "0.07", "unrealised_bond_losses": "33", "cet1_capital": "100", "uninsured_deposits_share": "0.52", "cost_to_income": "0.51", "deposits_change_quarter": "-0.008", "net_profit": "424", "latest_quarter_profit": "49"}, "lend"),
+    # Round 4. PacWest has Warnings in Capital, Funding and Profitability. K9's Warning counts since version 7.
+    ("PacWest", {"cet1_ratio": "0.087", "cet1_requirement": "0.07", "unrealised_bond_losses": "33", "cet1_capital": "100", "uninsured_deposits_share": "0.52", "cost_to_income": "0.51", "deposits_change_quarter": "-0.008", "net_profit": "424", "latest_quarter_profit": "49"}, "lend_with_conditions"),
     ("Nanyang", {"cet1_ratio": "0.1455", "cet1_requirement": "0.075", "lcr": "2.13", "nsfr": "1.44", "bad_loan_ratio": "0.0282", "cost_to_income": "0.348", "return_on_equity": "0.048", "net_profit": "3000", "latest_quarter_profit": "1800"}, "lend"),
     ("Chong Hing", {"cet1_ratio": "0.1582", "cet1_requirement": "0.075", "bad_loan_ratio": "0.0314", "cost_to_income": "0.332", "return_on_equity": "0.0355", "net_profit": "1000", "latest_quarter_profit": "530"}, "lend"),
 ])
@@ -369,7 +367,7 @@ def test_wellchange_t3_uses_its_own_repayment_schedule():
     results = run_rules(evidence)
     own = Decimal("695981") / Decimal("7.8")
     assert results.inputs.exception is None
-    assert abs(Decimal(952407) / (own + 17383 + 112017) - D(results.ratio("T3").value)) < Decimal("0.0001")
+    assert abs(Decimal(952407) / (own + 17383 + 84883 + 112017) - D(results.ratio("T3").value)) < Decimal("0.0001")
 
 
 @pytest.mark.parametrize("answers, listed, stated, expected", [
@@ -454,8 +452,8 @@ def test_equity_questions_follow_a2_3():
     assert critical == {"COM-1": 1, "EQ-7": 2, "EQ-2": 3, "EQ-8": 4, "EQ-5": 5, "COM-4": 5, "EQ-3": 6}
 
 
-def test_exactly_the_five_exceptions_can_be_high_without_a_benchmark():
-    assert {code for code, rule in config()["levels"].items() if rule.get("high_by_exception")} == {"K4", "K7", "K8", "K9", "S7", "S8", "L18"}
+def test_exactly_the_approved_exceptions_can_be_high_without_a_benchmark():
+    assert {code for code, rule in config()["levels"].items() if rule.get("high_by_exception")} == {"K4", "K7", "K8", "K9", "S7", "S8", "L18", "L19"}
 
 
 def test_missing_information_is_part_of_the_decision():

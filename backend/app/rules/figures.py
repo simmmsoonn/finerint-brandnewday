@@ -124,13 +124,25 @@ class History:
     dates: dict[str, date] = field(default_factory=dict)  # item -> the date of the figure used in `current`
     price_currencies: dict[str, str | None] = field(default_factory=dict)  # A price or an amount per share -> its own currency. None: the source doesn't say
     closing: dict[str, list[tuple[date | None, Fig]]] = field(default_factory=dict)  # currency -> dated closing rates into the accounts' currency
+    full_year: Figures | None = None  # The last full financial year, also when `current` holds the last 12 months
+    part_now: Figures | None = None  # The newest part-year since then, and the same part of the year before
+    part_before: Figures | None = None
+    closed_years: set[date] = field(default_factory=set)  # Year ends in which the authorities closed the business, if that has ended (A4.7)
 
     @property
     def before(self) -> Figures | None:
         return self.earlier[0] if self.earlier else None
 
+    @property
+    def full_years(self) -> list[Figures]:
+        """Full financial years, newest first."""
+        return [self.full_year or self.current, *self.earlier]
+
+    def said(self, item: str) -> str:
+        return self.words[item][0].strip().lower() if item in self.words else ""
+
     def said_yes(self, item: str) -> bool:
-        return item in self.words and self.words[item][0].strip().lower().startswith(("yes", "true"))
+        return self.said(item).startswith(("yes", "true"))
 
 
 _COMPANY_NOISE = re.compile(r"\b(the|limited|ltd|holdings?|inc|incorporated|corp|corporation|company|co|group|plc|adr|ads)\b|[^\w\s]", re.I)
@@ -169,7 +181,9 @@ def _is_year(fact: Fact) -> bool:
 _LARGER_IS_CAUTIOUS = {"interest_expense", "interest_capitalised", "short_term_debt", "long_term_debt", "total_debt_reported", "short_term_borrowings", "long_term_borrowings", "finance_leases_current", "finance_leases_noncurrent",
                        "convertible_bonds_current", "convertible_bonds_noncurrent", "lease_liabilities", "lease_liabilities_due_12m", "lease_liabilities_noncurrent", "total_liabilities", "current_liabilities", "principal_due_12m",
                        "capital_spending", "cash_tax", "income_tax_expense", "guarantees_given", "loans_to_outside_parties", "unhedged_foreign_debt", "floating_rate_debt", "one_off_gains", "largest_customer_revenue", "largest_customer_share",
-                       "interest_received", "one_off_gains_after_tax", "latest_quarter_one_off_gains", "debt_repayable_on_demand", "uninsured_deposits", "perpetual_securities", "prior_ranking_debt", "dividends_and_distributions", "dividends_paid", "fixed_commitments", "monthly_net_burn", "one_off_revenue"}
+                       "interest_received", "one_off_gains_after_tax", "latest_quarter_one_off_gains", "debt_repayable_on_demand", "uninsured_deposits", "perpetual_securities", "prior_ranking_debt", "dividends_and_distributions", "dividends_paid", "fixed_commitments", "monthly_net_burn", "one_off_revenue",
+                       "current_tax_charge", "related_party_sales", "owner_loans", "paid_into_associates", "lease_interest", "one_off_gains_in_operating_profit", "income_that_may_not_last", "pre_sale_deposits", "pre_sale_cash_included", "share_based_pay",
+                       "debt_repaid_after_year_end", "fines_unpaid", "fines_last_12_months_and_open", "other_equity_payments", "other_equity_instruments"}
 
 
 def _caution(fact: Fact) -> Decimal:
@@ -222,6 +236,10 @@ def build_history(facts: list[Fact], sources: dict[str, SourceInfo], company: st
             continue
         if tier == "D" and not allow_claims and fact.item not in request_items:
             continue  # A claim to test, never proof (PRD section 6)
+        if fact.item == "closed_by_authorities" and fact.period_end and tier in ("A", "B") and (fact.text_value or "").strip().lower().startswith("yes"):
+            history.closed_years.add(fact.period_end)
+        if fact.item.startswith("waived_limit_"):
+            continue  # Read with their own words, see findings.waiver_is_settled
         if fact.value is None:
             history.words.setdefault(fact.item, (fact.text_value or "", fact.id))
         elif fact.item.startswith("covenant_"):
@@ -296,9 +314,12 @@ def build_history(facts: list[Fact], sources: dict[str, SourceInfo], company: st
         if matches and (found := choose(item, matches, "latest")):
             other = matches[0].period_end
             history.current.values[item] = found.noted(f"{item} is dated {other}") if other and start and (kind in dated or kind == "rate") and other != start else found
+    history.full_year = Figures(history.current.label, dict(history.current.values), currency, history.current.period_end)
+    _part_year_results(history, usable, choose, start)
     _last_twelve_months(history, usable, kinds, choose, start)
     _debt_schedule(history, yearly_debt, currency, start)
     _latest_quarter(history, usable, choose)
+    _quarter_sales(history, usable, choose)
     _runway_figures(history, usable, choose)
     _newest_at_a_date(history, usable, choose)
     _part_years(history, usable)
@@ -312,7 +333,7 @@ def build_history(facts: list[Fact], sources: dict[str, SourceInfo], company: st
 
 # Regulatory ratios and the figures behind them stand at one date, so the newest one counts, not the one in the last full-year accounts.
 # In a live run on ICBC the table showed December 2025 although September 2026 was stored.
-_NEWEST = (("cet1_ratio",), ("cet1_capital",), ("cet1_requirement",), ("cet1_minimum",), ("capital_buffers",), ("lcr",), ("nsfr",), ("bad_loan_ratio",), ("bad_loans", "total_loans"), ("solvency_ratio",),
+_NEWEST = (("cet1_ratio",), ("cet1_capital",), ("cet1_requirement",), ("cet1_minimum",), ("capital_buffers",), ("lcr",), ("nsfr",), ("liquidity_maintenance_ratio",), ("core_funding_ratio",), ("bad_loan_ratio",), ("bad_loans", "total_loans"), ("solvency_ratio",),
            ("solvency_capital_base", "solvency_prescribed_capital"), ("bonds_at_cost_book_value", "bonds_at_cost_fair_value"))
 
 
@@ -355,11 +376,12 @@ def _part_years(history: History, usable: list[Fact]) -> None:
 
 # Facts about an offer, a loan or a line, not balance sheet lines. A later date is fine, and is noted.
 _ANY_DATE = {"deposits", "uninsured_deposits", "undrawn_committed_lines", "undrawn_lines_unconfirmed", "funds_raised_after_year_end", "new_loan_amount", "collateral_value", "prior_ranking_debt", "pre_money_valuation", "new_investment", "fixed_commitments",
-             "unrealised_bond_losses", "cet1_capital_raised_after", "cash_balance", "client_money", "customer_prepayments"}
+             "unrealised_bond_losses", "cet1_capital_raised_after", "cash_balance", "client_money", "customer_prepayments",
+             "funds_raised_as_shares", "debt_repaid_after_year_end", "fines_unpaid", "fines_last_12_months_and_open", "undrawn_owner_loan", "renewed_loan_amount"}
 # Dated in the year after the accounts, so they never say which year the accounts are for.
 _LOOKS_AHEAD = {"capex_next_12m", "principal_due_12m"}
 # A bank's latest quarter, which is never part of a full year's figures.
-_QUARTER = {"latest_quarter_profit", "latest_quarter_one_off_gains"}
+_QUARTER = {"latest_quarter_profit", "latest_quarter_one_off_gains", "quarter_revenue", "quarter_revenue_prior_year"}
 
 
 def _year_ends(usable: list[Fact], kinds: dict) -> list[date]:
@@ -387,6 +409,37 @@ def _year_ends(usable: list[Fact], kinds: dict) -> list[date]:
 _ANY_LENGTH = {"monthly_net_burn", "net_burn_period", "new_recurring_revenue_period", "bank_receipts_6m", "bank_payments_6m", "bank_statement_tax_paid", "monthly_revenue_per_customer",
                "sales_marketing_spend", "capex_next_12m", "dividends_and_distributions", *_QUARTER}
 _CORE_FLOWS = ("revenue", "operating_profit", "depreciation_amortisation", "adjusted_ebitda", "interest_expense", "net_profit", "operating_cash_flow", "capital_spending", "income_tax_expense", "cash_tax")
+
+
+def _part_year_results(history: History, usable: list[Fact], choose, year_end: date | None) -> None:
+    """Results published for part of the year since the last accounts, beside the same part of the year before (A2.2)."""
+    parts = [fact for fact in usable if year_end and fact.item in _CORE_FLOWS and fact.period_start and fact.period_end and not _is_year(fact) and abs(fact.period_start - year_end) <= timedelta(days=3)]
+    if not parts:
+        return
+    end = max(fact.period_end for fact in parts)
+    history.part_now, history.part_before = Figures(f"part-year to {end}", {}, None, end), Figures("the same part of the year before", {}, None, end)
+    for item in ("revenue", "operating_profit", "one_off_gains_in_operating_profit"):
+        new = [fact for fact in usable if fact.item == item and fact.period_end == end and fact.period_start and abs(fact.period_start - year_end) <= timedelta(days=3)]
+        old = [fact for fact in usable if fact.item == item and fact.period_start and fact.period_end and not _is_year(fact)
+               and 350 <= (end - fact.period_end).days <= 380 and abs((end - year_end) - (fact.period_end - fact.period_start)).days <= 4]
+        for figures, matches in ((history.part_now, new), (history.part_before, old)):
+            if matches and (found := choose(item, matches, figures.label)):
+                figures.values[item] = found
+
+
+def _quarter_sales(history: History, usable: list[Fact], choose) -> None:
+    """S9: the latest quarter's sales, and those of the same quarter a year earlier. Never two quarters that don't match."""
+    values, held = history.current.values, [fact for fact in usable if fact.item == "quarter_revenue" and fact.period_end]
+    if not held:
+        return
+    end = max(fact.period_end for fact in held)
+    before = [fact for fact in usable if fact.item in ("quarter_revenue", "quarter_revenue_prior_year") and fact.period_end and 350 <= (end - fact.period_end).days <= 380]
+    now, old = choose("quarter_revenue", [fact for fact in held if fact.period_end == end], "latest quarter"), choose("quarter_revenue_prior_year", before, "same quarter last year") if before else None
+    values.pop("quarter_revenue_prior_year", None)
+    if now:
+        values["quarter_revenue"] = now
+    if old:
+        values["quarter_revenue_prior_year"] = old
 
 
 def _last_twelve_months(history: History, usable: list[Fact], kinds: dict, choose, year_end: date | None) -> None:

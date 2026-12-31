@@ -76,7 +76,7 @@ def make_docx(content: Content) -> bytes:
 
     document.add_heading(_clean(content.company), 0)
     document.add_paragraph(content.title)
-    document.add_heading(f"Verdict: {content.verdict}", 1)
+    document.add_heading(content.verdict, 1)
     for name, value in content.facts:
         line = document.add_paragraph()
         line.add_run(f"{name}: ").bold = True

@@ -81,11 +81,11 @@ def test_bad_loans_worked_out_at_a_newer_date_replace_an_older_stated_ratio():
     assert rules(case, facts).ratio("K4").display == "3.0%"
 
 
-# ------------------------------------------------------------------ agent logic 2: K7's rule still waits for a reviewer
-def test_k7_says_that_its_rule_waits_for_a_reviewer():
+# ------------------------------------------------------------------ agent logic 2: K7's rule is confirmed since version 7
+def test_k7_no_longer_waits_for_a_reviewer():
     case = icbc()
     ratio = rules(case, bank_figures(case)).ratio("K7")
-    assert (ratio.display, ratio.level) == ("1.5%", "healthy") and any("fix 63" in note and "Hans still has to confirm" in note for note in ratio.notes)
+    assert (ratio.display, ratio.level) == ("1.5%", "healthy") and not any("still has to confirm" in note for note in ratio.notes)
 
 
 # ------------------------------------------------------------------ must fix 7 and 1: the CET1 minimum rises, and shares were sold
@@ -165,8 +165,8 @@ def test_without_a_loan_request_the_loan_questions_are_left_out(store):
     assert len(store.questions(case.id)) == 9 and store.get_case(case.id).assumptions == ["It is tested as a bank"]
     assert stated_assumptions(case)[0] == NO_LOAN and len(stated_assumptions(case)) == 2
     asked = icbc(intake=Intake(amount="1000000", purpose="general"))
-    assert about_a_loan(asked) and headline("lender", "lend", loan_request=True) == "Lend"
-    assert headline("lender", "lend", loan_request=False) == "Lend: covers the borrower only, not a specific loan"
+    assert about_a_loan(asked) and headline("lender", "lend", loan_request=True) == "Model result: Lend"
+    assert headline("lender", "lend", loan_request=False) == "Model result: Lend (covers the borrower only, not a specific loan)"
     # An uploaded application is a request too.
     store.add_document(case.id, title="Application", kind="upload", document_type="loan_application", tier="D", content=b"x", pages=[{"text": "We ask for HK$5 million"}], published_on=case.as_of_date)
     assert len(plan_rules(ctx)) == 12
@@ -327,11 +327,11 @@ def test_the_export_shows_the_scope_the_dates_and_what_rests_on_news(store):
     ctx = whole_run(store, ScriptedModels())
     owner = SimpleNamespace(store=store, user_id="u", username="u")
     data = collect(owner, ctx.case_id)
-    assert data.verdict.headline == "Lend with conditions: covers the borrower only, not a specific loan" and data.verdict.label == "Lend with conditions"
+    assert data.verdict.headline == "Model result: Lend with conditions (covers the borrower only, not a specific loan)" and data.verdict.label == "Lend with conditions"
     cited = next(sentence for section in data.report.sections if section.key == "analysis" for sentence in section.sentences if sentence.fact_ids)
     data = data.model_copy(update={"facts": [item.model_copy(update={"tier": "D"}) for item in data.facts], "ratios": [ratio.model_copy(update={"period": "2026-09-30", "notes": ["At 2026-09-30"]}) for ratio in data.ratios]})
     content = build(data)
-    assert content.verdict.startswith("Lend with conditions: covers the borrower only")
+    assert content.verdict.startswith("Model result: Lend with conditions (covers the borrower only")
     analysis = content.blocks[2]
     assert any("Outside report only, not confirmed" in plain(note) for text, note in analysis.paragraphs if text == cited.text) or cited.ratio_ids
     assert analysis.tables[0][1].heading[4] == "As at" and [name for name, _ in analysis.tables][-1] in ("Notes on the ratios", "Stress test")

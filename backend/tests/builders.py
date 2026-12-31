@@ -33,7 +33,7 @@ def fact(item: str, value: str | None, *, case: Case, page="page_A", end=date(20
 def gds_evidence(case: Case, questions, **extra) -> Evidence:
     facts = [fact(item, value, case=case) for item, value in {**GDS_2025, **extra}.items()]
     facts.append(fact("revenue", "10322.1", case=case, end=date(2024, 12, 31)))
-    facts.append(fact("ebitda_adjustments_published", None, case=case, text_value="yes"))
+    facts += [fact("ebitda_adjustments_published", None, case=case, text_value="yes"), fact("accounting_rules", None, case=case, text_value="US GAAP")]
     return Evidence(case, facts, {"page_A": document()}, questions)
 
 

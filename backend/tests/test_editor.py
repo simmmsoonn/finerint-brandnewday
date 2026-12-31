@@ -222,7 +222,7 @@ def test_long_content_flows_over_the_pages():
 
 
 def test_the_pdf_of_odd_edits():
-    pages = pdf_of("", "<p>中文報告 简体 한국 Łódź ≥1.5x → 😀</p><p><a href='#source-9'>[9]</a> <a href='https://example.com/?a=1&b=2'>link</a></p>", "<ul><li><ol><li>only inner</li></ol></li></ul><hr><div class='two2'><div>left</div><div>right</div></div>", verdict="Lend with conditions: covers the borrower only, not a specific loan", company="中文公司 " * 40)
+    pages = pdf_of("", "<p>中文報告 简体 한국 Łódź ≥1.5x → 😀</p><p><a href='#source-9'>[9]</a> <a href='https://example.com/?a=1&b=2'>link</a></p>", "<ul><li><ol><li>only inner</li></ol></li></ul><hr><div class='two2'><div>left</div><div>right</div></div>", verdict="Model result: Lend with conditions (covers the borrower only, not a specific loan)", company="中文公司 " * 40)
     text = "\n".join(pages)
     assert "Łódź" in text and "link" in text and "only inner" in text and "left right" in text and "Covers the borrower only" in pages[0]
     assert all("Draft levels, not yet reviewed" in page for page in pages)  # Deleted beside the ratios, so it moves to the foot

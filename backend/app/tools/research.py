@@ -428,6 +428,7 @@ def _filing_note(ctx: "Context", document_id: str) -> dict[str, Any]:
 class EdgarFigures(Arguments):
     items: list[str] = Field(min_length=1, max_length=40, description=f"Only these names: {', '.join(sorted({name for names in load_yaml(CONFIG / 'xbrl.yaml').values() for name in names}))}")
     year: int | None = Field(default=None, ge=1995, le=2100, description="Financial year. Latest if left out")
+    years: int = Field(default=2, ge=1, le=4, description="How many years, newest first")
 
 
 @lru_cache(maxsize=1)
@@ -450,7 +451,7 @@ def edgar_figures(ctx: "Context", agent: str, args: EdgarFigures) -> dict[str, A
         raise ToolProblem("The SEC has no XBRL figures for this company. Read the filing itself with edgar_search")
     rows, missing, newest = [], [], None
     for item in args.items:
-        found = _reported(reported["facts"], item, as_of, args.year)
+        found = _reported(reported["facts"], item, as_of, args.year, args.years)
         if not found:
             missing.append(item)
         for tag, unit, entry in found:
@@ -466,8 +467,8 @@ def edgar_figures(ctx: "Context", agent: str, args: EdgarFigures) -> dict[str, A
     return {"note": NOTE, "page_id": page.id, "scale": "one", "missing": missing, "text": page.text}
 
 
-def _reported(facts: dict[str, Any], item: str, as_of: date, year: int | None) -> list[tuple[str, str, dict[str, Any]]]:
-    """The latest year and the year before, from annual reports filed by the cut-off date."""
+def _reported(facts: dict[str, Any], item: str, as_of: date, year: int | None, years: int = 2) -> list[tuple[str, str, dict[str, Any]]]:
+    """The latest year and the years before it, from annual reports filed by the cut-off date."""
     for standard, names in _tags().items():
         for tag in names.get(item, []):
             for unit, entries in (facts.get(standard, {}).get(tag) or {}).get("units", {}).items():
@@ -477,10 +478,10 @@ def _reported(facts: dict[str, Any], item: str, as_of: date, year: int | None) -
                         continue
                     if entry.get("start") and not 350 <= (date.fromisoformat(entry["end"]) - date.fromisoformat(entry["start"])).days <= 380:
                         continue
-                    if year and int(entry["end"][:4]) not in (year, year - 1):
+                    if year and not year - years < int(entry["end"][:4]) <= year:
                         continue
                     usable[entry["end"]] = entry  # A later filing restates an earlier one
-                ends = sorted(usable, reverse=True)[:2]
+                ends = sorted(usable, reverse=True)[:years]
                 if ends and (year is None or ends[0].startswith(str(year))) and (year or int(ends[0][:4]) >= as_of.year - 2):
                     return [(f"{standard}:{tag}", unit.replace("CNY", "RMB"), usable[end]) for end in ends]
     return []

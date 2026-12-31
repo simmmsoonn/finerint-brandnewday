@@ -85,7 +85,7 @@ def make_pdf(content: Content) -> bytes:
         made.splitInRow = int(max(made._rowHeights[1:], default=0) + made._rowHeights[0] > page_height)
         return made
 
-    story = [Paragraph(_words(content.company), title), Paragraph(_words(content.title), body), Spacer(1, 6), Paragraph(_words(f"Verdict: {content.verdict}"), heading), *(Paragraph(f"<b>{_words(name)}:</b> {_words(value)}", body) for name, value in content.facts)]
+    story = [Paragraph(_words(content.company), title), Paragraph(_words(content.title), body), Spacer(1, 6), Paragraph(_words(content.verdict), heading), *(Paragraph(f"<b>{_words(name)}:</b> {_words(value)}", body) for name, value in content.facts)]
     for block in content.blocks:
         story.append(Paragraph(_words(block.title), heading))
         for text, note in block.paragraphs:

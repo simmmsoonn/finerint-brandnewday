@@ -21,18 +21,18 @@ def gds():
 @pytest.mark.parametrize("code, variant, shown, level", [
     ("L1", "main", "0.28x", "high"),
     ("L1", "without the maintenance capex estimate", "0.93x", "high"),
-    ("L2", "main", "Not meaningful", "high"),
+    ("L2", "main", "-0.03x", "high"),
     ("L2", "before impairment", "0.92x", "high"),
     ("L3", "main", "6.15x", "high"),
     ("L3", "unadjusted", "9.76x", "high"),
     ("L4", "main", "8.80x", "high"),
-    ("L5", "main", "3.81x", "healthy"),
+    ("L5", "main", "3.92x", "healthy"),  # 3.81x with operating leases, which A13.1 still shows. Rent is already off EBITDA, so A3.3 leaves them out,
     ("L6", "main", "2.60x", "healthy"),
     ("L8", "main", "124.5%", "high"),
     ("L9", "main", "65.3%", "warning"),
     ("L13", "main", "3.31x", "healthy"),
     ("L16", "main", "0.90x", "high"),
-    ("L17", "main", "2.10x", "healthy"),
+    ("L17", "main", "2.13x", "healthy"),
 ])
 def test_a13_1_lender_ratios(gds, code, variant, shown, level):
     ratio = gds.ratio(code, variant=variant)
@@ -76,7 +76,7 @@ def test_sector_level_is_shown_beside_the_general_level():
 
 
 def test_stress_cases_match_a13_7(gds):
-    assert (gds.ratio("L16", "downside").display, gds.ratio("L17", "downside").display) == ("0.19x", "1.92x")
+    assert (gds.ratio("L16", "downside").display, gds.ratio("L17", "downside").display) == ("0.19x", "1.94x")
     assert D(gds.ratio("L16", "severe").value) < D(gds.ratio("L16", "downside").value)
 
 
@@ -159,7 +159,7 @@ def test_the_part_due_this_year_is_never_counted_twice(left_out, totals):
     evidence.documents["page_B"] = document("B", "results_announcement")
     evidence.facts += [fact(item, value, case=evidence.case, page=f"page_{tier}", id=f"fact_{item}_{value}").model_copy(update={"quote": quote}) for item, value, tier, quote in NOTE_11 if value not in left_out]
     results = run_rules(evidence)
-    assert (results.ratio("L4").display, results.ratio("L3").display, results.ratio("L5").display) == ("8.80x", "6.15x", "3.81x")
+    assert (results.ratio("L4").display, results.ratio("L3").display, results.ratio("L5").display) == ("8.80x", "6.15x", "3.92x")
 
 
 def test_totals_that_agree_but_leave_out_the_bonds_are_not_believed():
@@ -245,14 +245,14 @@ def test_one_figure_about_next_year_never_replaces_the_accounts():
     results = run_rules(evidence)
     assert results.history.current.label == "year to 2025-12-31"
     assert (results.ratio("L1").display, results.ratio("L3").display) == ("0.28x", "6.15x")
-    assert results.ratio("L17").display == "2.27x"  # 17,604.9 / (3,759.0 + 4,000), with the guidance
+    assert results.ratio("L17").display == "2.30x"  # 17,604.9 / (3,648.9 + 4,000), with the guidance
 
 
 def test_two_balance_sheet_dates_are_never_mixed():
     """Seen in a live run: bonds that became current in 2026 were added to the debt of December 2025."""
     evidence = gds_evidence(make_case(), make_questions("lender"), **{name: value for name, value in PARTS.items() if value})
     evidence.facts.append(fact("convertible_bonds_current", "4188.0", case=evidence.case, end=date(2026, 9, 30)))
-    assert run_rules(evidence).ratio("L4").display == "8.80x" and run_rules(evidence).ratio("L5").display == "3.81x"
+    assert run_rules(evidence).ratio("L4").display == "8.80x" and run_rules(evidence).ratio("L5").display == "3.92x"
 
 
 def test_a_row_with_the_figures_own_name_wins():

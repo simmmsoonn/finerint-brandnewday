@@ -75,6 +75,10 @@ def run_research(ctx: "Context") -> bool:
     return True
 
 
+# Figures that a rule compares over three years, or averages.
+_OLDER_YEARS = {"revenue", "operating_profit", "net_profit", "pre_tax_profit", "income_tax_expense", "operating_cash_flow", "capital_spending", "depreciation_amortisation", "associate_dividends_received", "interest_paid", "interest_received"}
+
+
 def fill_reported_figures(ctx: "Context") -> int:
     """Code adds the standard figures that the researchers missed, from the company's own XBRL data at the SEC.
 
@@ -91,7 +95,7 @@ def fill_reported_figures(ctx: "Context") -> int:
     questions = {question.id for question in ctx.store.questions(ctx.case_id)}
     wanted = [name for name in home if name in reportable_figures() and home[name] in questions]
     saved = {(fact.item, fact.period_end) for fact in ctx.store.facts(ctx.case_id) if fact.value is not None and same_company(fact.company, case.company.legal_name)}
-    reported = call_tool(ctx, "financial", "edgar_figures", {"items": wanted}) if wanted else {}
+    reported = call_tool(ctx, "financial", "edgar_figures", {"items": wanted, "years": 4}) if wanted else {}
     added = 0
     for line in reported.get("text", "").split("\n"):
         cells = [cell.strip() for cell in line.split(" | ")]
@@ -101,10 +105,17 @@ def fill_reported_figures(ctx: "Context") -> int:
         days = [date.fromisoformat(day) for day in re.findall(r"\d{4}-\d{2}-\d{2}", period)]
         if not days or (item, days[-1]) in saved or Decimal(value) == 0:
             continue
+        if (case.as_of_date - days[-1]).days > 800 and item not in _OLDER_YEARS:
+            continue
         currency = unit.split("/")[0] if unit != "shares" else None
         answer = call_tool(ctx, "financial", "save_fact", {"question_id": home[item], "item": item, "value": value, "currency": currency, "unit": "shares" if unit == "shares" else "per_share" if "/" in unit else "currency",
                                                           "period_start": str(days[0]) if len(days) == 2 else None, "period_end": str(days[-1]), "page_id": reported["page_id"], "quote": line})
         added += "fact_id" in answer
+    # The tag of each figure says which accounting rules it follows. Under US rules, rent is already taken off EBITDA (A3.3)
+    if home.get("accounting_rules") in questions and not any(fact.item == "accounting_rules" for fact in ctx.store.facts(ctx.case_id)):
+        line = next((line for line in reported.get("text", "").split("\n") if " | us-gaap:" in line or " | ifrs-full:" in line), None)
+        if line:
+            call_tool(ctx, "financial", "save_fact", {"question_id": home["accounting_rules"], "item": "accounting_rules", "text_value": "US GAAP" if "us-gaap:" in line else "IFRS", "page_id": reported["page_id"], "quote": line})
     if added:
         ctx.say("financial", f"Code added {added} reported figures that weren't found by hand")
     return added
@@ -320,7 +331,8 @@ def _look_for_answers(ctx: "Context", assignment: Assignment, mine: list[Questio
     def answered() -> set[str]:
         return {fact.question_id for fact in ctx.store.facts(ctx.case_id)} | {gap.question_id for gap in ctx.store.gaps(ctx.case_id)} | {claim.question_id for claim in ctx.store.claims(ctx.case_id)}
 
-    wanted, reminded = list(_figures_for(ctx, assignment.question_ids)), []
+    rare = figure_names()
+    wanted, reminded = [name for name in _figures_for(ctx, assignment.question_ids) if not rare[name].get("rare")], []
 
     def unfinished() -> str | None:
         """One reminder with the exact figures that are missing. After that the agent may stop."""

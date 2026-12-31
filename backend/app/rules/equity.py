@@ -4,13 +4,13 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
-from statistics import median
+from statistics import median, quantiles
 from typing import Any
 
 from ..schemas import Intake, Ratio
 from ..settings import config
 from .figures import D, Fig, Figures, History, code, into_accounts, plus
-from .lender import Base, clean_base
+from .lender import Base, clean_base, total_borrowings
 from .levels import NOT_MEANINGFUL, grade, make_ratio
 
 ONE, ZERO = Decimal(1), Decimal(0)
@@ -47,13 +47,71 @@ def pre_tax_profit(figures: Figures) -> Fig | None:
     return built.noted("Pre-tax profit worked out as net profit + tax, because the reported line leaves out part of the profit")
 
 
-def cost_of_equity(figures: Figures, intake: Intake) -> Fig | None:
+def cost_of_equity(history: History, intake: Intake) -> Fig | None:
+    figures = history.current
     if intake.cost_of_equity:
         return Fig(D(intake.cost_of_equity), notes=("Cost of equity given by the user",))
     if supplied := figures.get("cost_of_equity"):
         return supplied
-    parts = [figures.get(name) for name in ("risk_free_rate", "beta", "equity_risk_premium")]
-    return parts[0] + parts[1] * parts[2] if all(parts) else None
+    rate, beta, premium = figures.get("risk_free_rate"), _beta(history, intake), figures.get("equity_risk_premium")
+    return rate + beta * premium if rate and beta and premium else None
+
+
+def _beta(history: History, intake: Intake) -> Fig | None:
+    """A4.5: a stored beta. At a public offer the industry's, adjusted for the company's own debt. For an unlisted bank the median of listed local banks."""
+    figures = history.current
+    industry = figures.get("industry_unlevered_beta") if intake.public_offer else None
+    if industry:
+        price, count, rate, debt, tax = share_price(figures, intake), figures.get("shares_diluted") or figures.get("shares_outstanding"), exchange(history, intake), total_borrowings(figures)[2], tax_rate(figures)
+        equity = price * count * rate if price and count and rate else None
+        if debt and debt.value > 0 and equity and equity.value > 0:
+            industry = industry * (debt / equity * (ONE - tax.value if tax else ONE) + ONE)
+        return industry.noted("Beta estimated from the average of the industry (Damodaran), adjusted for the company's own debt", estimate=True)
+    if stored := figures.get("beta"):
+        return stored
+    peers = [values["peer_beta"] for values in history.peers.values() if "peer_beta" in values]
+    return Fig(median([peer.value for peer in peers]), tuple(fact for peer in peers for fact in peer.facts), True, (f"Beta estimated as the median of {len(peers)} listed local banks",)) if peers else None
+
+
+def one_off_gains_after_tax(figures: Figures) -> Fig | None:
+    """Gains to leave out of ROE and a bank's profit (A4.9). One-off losses stay in."""
+    if after := figures.get("one_off_gains_after_tax"):
+        return after
+    gains = figures.get("one_off_gains")
+    if gains is None:
+        return None
+    rate = tax_rate(figures)
+    if rate:
+        return (gains * (1 - rate.value)).noted("One-off gains taken out after tax at the average tax rate", estimate=True)
+    return gains.noted("One-off gains taken out in full, because the tax on them wasn't found", estimate=True)
+
+
+def ordinary_equity(figures: Figures | None) -> Fig | None:
+    """Equity of the ordinary shareholders: without minority interests and other equity instruments (A4.9)."""
+    equity = figures.get("total_equity") if figures else None
+    if equity is None:
+        return None
+    for part in ("minority_interests", "other_equity_instruments"):
+        equity = equity - figures.get(part) if figures.get(part) else equity
+    return equity if equity.value > 0 else None
+
+
+def reported_roe(figures: Figures, before: Figures | None = None) -> Fig | None:
+    """ROE of ordinary shareholders (A4.9). Worked out if the payments on other equity instruments and both balances are known, else as the company publishes it."""
+    profit, paid, now, old = figures.get("net_profit_attributable"), figures.get("other_equity_payments"), ordinary_equity(figures), ordinary_equity(before)
+    if profit and paid and paid.value > 0 and now and old:
+        return ((profit - paid) / ((now + old) / 2)).noted("ROE worked out without payments to holders of other equity instruments")
+    return figures.get("return_on_equity")
+
+
+def without_gains(earned: Fig, figures: Figures) -> Fig | None:
+    """ROE without one-off gains: scaled by the profit that is left. None if there is nothing to take out."""
+    gains, profit = one_off_gains_after_tax(figures), figures.get("net_profit")
+    if gains is None or gains.value <= 0:
+        return None
+    if profit is None or profit.value == 0:
+        return earned.noted("One-off gains were reported, but profit wasn't found, so they are still inside this ROE")
+    return (earned * ((profit - gains) / profit)).noted("One-off gains are left out of ROE", estimate=True)
 
 
 def share_price(figures: Figures, intake: Intake) -> Fig | None:
@@ -170,7 +228,9 @@ def equity_ratios(history: History, intake: Intake) -> list[Ratio]:
         add("E5", None, result=NOT_MEANINGFUL, notes=("No dividend was paid",))
     else:
         add("E5", free / dividends if free and dividends else None)
-    add("E6", growth(get("shares_outstanding"), before.get("shares_outstanding")))
+    # At a public offer, preferred shares that convert count as ordinary shares, in both years (A4.3)
+    ordinary = [plus(year.get("shares_outstanding"), year.get("convertible_preferred_share_count")) if intake.public_offer and year.get("shares_outstanding") else year.get("shares_outstanding") for year in (figures, before)]
+    add("E6", growth(*ordinary))
     equity, goodwill = get("total_equity"), get("goodwill")
     add("E7", goodwill / equity if goodwill and equity and equity.value > 0 else None)
     held, pledged = get("controlling_holder_shares"), get("controlling_holder_pledged_shares")
@@ -180,7 +240,9 @@ def equity_ratios(history: History, intake: Intake) -> list[Ratio]:
     price, count = share_price(figures, intake), get("shares_diluted") or get("shares_outstanding")
     rate = exchange(history, intake)
     market = price * count * rate if price and count and rate else None
-    capital = wacc(figures, base, cost_of_equity(figures, intake), market)
+    capital = wacc(figures, base, cost_of_equity(history, intake), market)
+    if intake.public_offer and equity and get("convertible_preferred_shares"):
+        equity = equity + get("convertible_preferred_shares")
     rate = tax_rate(figures)
     if base.ebit and rate and equity and base.net_debt and capital:
         opening = before.get("total_equity") + old.net_debt if before.get("total_equity") and old.net_debt else None
@@ -222,6 +284,10 @@ class Valuation:
     caps_confidence: list[str] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
     ratios: list[Ratio] = field(default_factory=list)
+    bear_failed: str | None = None  # The bear case fails without a number, such as an ROE of 3% or less
+    second_look: str | None = None  # A second result that turns a Sell into a Hold at best (A4.7, A4.9)
+    hold_because: str | None = None  # Two results that give different decisions, so Hold (A4.7)
+    target: dict[str, Any] | None = None  # The 12-month target price, or why there is none. It never changes the decision
     price_currency: str | None = None
     price_date: date | None = None
     price_given: bool = False  # The user gave the price, so it has no stored source
@@ -235,7 +301,14 @@ def describe_valuation(valuation: Valuation) -> dict[str, Any]:
     return {"currency": valuation.price_currency or None, "price": text(price.value) if price else None, "price_date": str(valuation.price_date) if valuation.price_date else None, "price_fact_ids": list(price.facts) if price else [], "price_given_by_user": valuation.price_given,
             "leading_method": valuation.source, "expected_return": text(valuation.expected_return), "required_return": text(valuation.required_return), "required_is_estimate": valuation.required_is_estimate, "bear_return": text(valuation.bear_return),
             "methods": [{"name": method.name, "value": text(method.value), "cases": {name: text(value) for name, value in method.cases.items()}, "fact_ids": list(method.facts), "notes": list(method.notes)} for method in valuation.methods],
-            "methods_agree": valuation.agree, "dcf": {name: text(value) for name, value in valuation.dcf.items()}, "missing": list(valuation.missing), "limits_confidence": list(valuation.caps_confidence), "notes": list(valuation.notes)}
+            "methods_agree": valuation.agree, "dcf": {name: text(value) for name, value in valuation.dcf.items()}, "missing": list(valuation.missing), "limits_confidence": list(valuation.caps_confidence), "notes": list(valuation.notes), "second_look": valuation.second_look or valuation.hold_because, "target": valuation.target}
+
+
+def standing(value: Decimal, price: Decimal) -> str:
+    """above, below or neither (A4.7). Peers and discount rates aren't exact enough to support a Buy on a gap of 5% or less."""
+    rule = config()["equity"]
+    left = value * (1 - rule["trading_cost"])
+    return "above" if left > price * (1 + rule["above_price_by"]) else "below" if left < price else "neither"
 
 
 def yearly_return(value: Decimal, price: Decimal, required: Decimal) -> Decimal:
@@ -272,38 +345,77 @@ def firm_value(cash: Decimal, first_growth: Decimal, rate: Decimal, long_run: De
     return total + terminal, terminal / (total + terminal) if total + terminal else ZERO
 
 
-def starting_cash(history: History) -> Fig | None:
-    """Free cash flow after leases, before interest and working capital. Averaged over 3 years if negative or unusual."""
-    rule = config()["equity"]["dcf"]
-
-    def one(figures: Figures) -> Fig | None:
-        cash, capex = figures.get("operating_cash_flow"), figures.get("capital_spending")
-        if not (cash and capex):
-            return None
-        free = cash - capex
-        free = free - figures.get("lease_payments") if figures.get("lease_payments") else free.noted("Lease payments not found, so not taken off", estimate=True)
-        free = free - figures.get("working_capital_change") if figures.get("working_capital_change") else free.noted("Working capital changes not found, so not taken out", estimate=True)
-        rate = tax_rate(figures)
-        keep = ONE - rate.value if rate else ONE
-        if paid := figures.get("interest_paid"):
-            free = free + paid * keep
-        if got := figures.get("interest_received"):
-            free = free - got * keep
-        return free
-
-    years = [one(figures) for figures in [history.current, *history.earlier]]
-    latest = years[0] if years else None
-    if latest is None:
+def _free_cash(figures: Figures, *, building: bool = False) -> Fig | None:
+    """Free cash flow after leases, before interest and working capital. building: spending on growth is replaced by depreciation, if that is lower (A4.7)."""
+    cash, capex = figures.get("operating_cash_flow"), figures.get("capital_spending")
+    if not (cash and capex):
         return None
-    before = years[1] if len(years) > 1 else None
+    if building:
+        worn = _depreciation(figures)
+        if worn is None:
+            return None
+        property_bought = figures.get("investment_property_spending")
+        rest = capex - property_bought if property_bought else capex
+        kept = worn if worn.value < rest.value else rest
+        capex = kept + property_bought if property_bought else kept
+    free = cash - capex
+    free = free - figures.get("lease_payments") if figures.get("lease_payments") else free.noted("Lease payments not found, so not taken off", estimate=True)
+    free = free - figures.get("working_capital_change") if figures.get("working_capital_change") else free.noted("Working capital changes not found, so not taken out", estimate=True)
+    rate = tax_rate(figures)
+    keep = ONE - rate.value if rate else ONE
+    if paid := figures.get("interest_paid"):
+        free = free + paid * keep
+    if got := figures.get("interest_received"):
+        free = free - got * keep
+    return free
+
+
+def _depreciation(figures: Figures) -> Fig | None:
+    """Without leased assets, whose payments are already taken off."""
+    total, leased = figures.get("depreciation_amortisation"), figures.get("right_of_use_depreciation")
+    return total - leased if total and leased else total
+
+
+def starting_cash(history: History, *, building: bool = False, leave_out: date | None = None) -> tuple[Fig | None, bool]:
+    """The cash flow that the DCF starts from, and whether it is an average. The last three FULL years are averaged if the latest result is negative or unusual."""
+    rule, years = config()["equity"]["dcf"], history.full_years
+    latest = _free_cash(history.current, building=building)
+    if latest is None:
+        return None, False
+    older = years if history.current.balance_date else years[1:]  # After 12 months to a newer date comes the last full year
+    before = _free_cash(older[0], building=building) if older else None
     unusual = before is not None and before.value != 0 and abs(latest.value / before.value - 1) > rule["unusual_change"]
     if latest.value > 0 and not unusual:
-        return latest
+        return latest, False
     span = years[: rule["average_years"]]
-    if len(span) < rule["average_years"] or any(year is None for year in span):
-        return None
-    mean = (span[0] + span[1] + span[2]) / 3
-    return mean.noted("The latest year was negative or changed by more than 50%, so the 3-year average is used") if mean.value > 0 else None
+    amounts = [_free_cash(year, building=building) for year in span if year.period_end != leave_out or leave_out is None]
+    if len(span) < rule["average_years"] or any(amount is None for amount in amounts):
+        return None, True
+    mean = plus(*amounts) / len(amounts)
+    beside = f" The last 12 months gave {latest.value.quantize(ONE):,f}" if history.current.balance_date else ""
+    return mean.noted(f"The latest result was negative or changed by more than 50%, so the average of the last {len(amounts)} full years is used.{beside}"), True
+
+
+def still_building(history: History) -> bool:
+    """A4.7: a profit in the latest year, and three years of capital spending of at least 1.5 times depreciation. Investment property isn't counted."""
+    profit, years = history.current.get("net_profit"), history.full_years[:3]
+    spent = [year.get("capital_spending") for year in years]
+    worn = [_depreciation(year) for year in years]
+    if not (profit and profit.value > 0) or len(years) < 3 or any(amount is None for amount in [*spent, *worn]):
+        return False
+    bought = sum((amount.value - (year.get("investment_property_spending").value if year.get("investment_property_spending") else ZERO) for amount, year in zip(spent, years)), ZERO)
+    total = sum((amount.value for amount in worn), ZERO)
+    return total > 0 and bought >= total * config()["equity"]["still_building_capex_to_depreciation"]
+
+
+def closed_year(history: History) -> date | None:
+    """The one year, of the three that are averaged, in which the authorities closed the business and sales were less than half of the latest year's (A4.7)."""
+    now, found = history.current.get("revenue"), []
+    for year in history.full_years[: config()["equity"]["dcf"]["average_years"]]:
+        sales = year.get("revenue")
+        if any(year.period_end and abs((year.period_end - end).days) <= 3 for end in history.closed_years) and now and sales and sales.value < now.value * config()["equity"]["closed_year_sales_below"]:
+            found.append(year.period_end)
+    return found[0] if len(found) == 1 else None
 
 
 @dataclass
@@ -322,7 +434,8 @@ def dcf_method(history: History, intake: Intake, base: Base, price: Fig, equity_
     """Returns the method with its expected and bear-case yearly returns."""
     figures, rule = history.current, config()["equity"]
     recipe, floor = rule["dcf"], rule["minimum_rate"]
-    cash, rate = starting_cash(history), exchange(history, intake)
+    (cash, averaged), rate = starting_cash(history), exchange(history, intake)
+    cash = cash if cash and cash.value > 0 else None
     shares = figures.get("shares_diluted") or figures.get("shares_outstanding")
     sold = growth(figures.get("revenue"), history.before.get("revenue") if history.before else None)
     if not (cash and shares and rate and base.borrowings and base.cash and sold) or shares.value <= 0:
@@ -337,12 +450,17 @@ def dcf_method(history: History, intake: Intake, base: Base, price: Fig, equity_
         discount = required
     bridge = Bridge(net_debt.value, others.value if others else ZERO, shares.value, rate.value)
 
-    def value(first: Decimal, at: Decimal = discount) -> Decimal:
-        return bridge.per_share(firm_value(cash.value, first, at)[0])
+    def value(first: Decimal, at: Decimal = discount, start: Decimal = cash.value) -> Decimal:
+        return bridge.per_share(firm_value(start, first, at)[0])
 
     step, weights = recipe["bear_bull_points"], recipe["weights"]
-    cases = {"bear": value(sold.value - step), "base": value(sold.value), "bull": value(sold.value + step)}
-    weighted = sum((weights[name] * cases[name] for name in cases), ZERO)
+
+    def weigh(start: Decimal, *, flat: bool = False) -> tuple[Decimal, dict[str, Decimal]]:
+        firsts = {name: recipe["long_run_growth"] for name in weights} if flat else {"bear": sold.value - step, "base": sold.value, "bull": sold.value + step}
+        made = {name: value(first, start=start) for name, first in firsts.items()}
+        return sum((weights[name] * made[name] for name in made), ZERO), made
+
+    weighted, cases = weigh(cash.value)
     expected, bear = yearly_return(weighted, price.value, required), yearly_return(cases["bear"], price.value, required)
     facts = tuple(dict.fromkeys([*cash.facts, *net_debt.facts, *(others.facts if others else ()), *shares.facts, *sold.facts, *rate.facts]))
     notes = [*rate.notes, *cash.notes, "Default DCF recipe (A4.7). All of it is our own judgement", f"Discount rate {(discount * 100).quantize(Decimal('0.1'))}%"]
@@ -368,10 +486,41 @@ def dcf_method(history: History, intake: Intake, base: Base, price: Fig, equity_
         line("DCF", "DCF value per share", value(ZERO), "currency", "Default DCF recipe", variant="first-year growth of 0%")
         if band(flat, required) != band(expected, required):
             out.caps_confidence.append("Sales changed by more than 10%, and a DCF with 0% first-year growth gives a different decision")
+    _second_results(history, out, averaged, expected, required, line, lambda start, flat=False: (amount := weigh(start, flat=flat)[0], yearly_return(amount, price.value, required)), sold.value)
+    if (pay := figures.get("share_based_pay")) and pay.value > 0:  # Pay in shares is a cost too (A4.7)
+        after_pay = weigh(cash.value - pay.value)[0]
+        line("DCF", "DCF value per share", after_pay, "currency", "Default DCF recipe", variant="with pay in shares taken off")
+        out.dcf["value_after_share_pay"] = after_pay
+        if band(yearly_return(after_pay, price.value, required), required) != band(expected, required):
+            out.caps_confidence.append("Taking pay in shares off the cash flow gives a different decision")
     if associates := figures.get("associates"):
         out.dcf["value_with_other_stakes"] = weighted + associates.value / shares.value / rate.value
         line("DCF", "DCF value per share", out.dcf["value_with_other_stakes"], "currency", "Default DCF recipe", variant="with stakes in other companies")
     return Method("Discounted cash flow", weighted, facts, tuple(notes), cases), expected, bear
+
+
+def _second_results(history: History, out: Valuation, averaged: bool, expected: Decimal, required: Decimal, line, weigh, sold: Decimal) -> None:
+    """Two second results of A4.7. Neither ever gives a Buy, a target price or a method that agrees."""
+    percent = lambda rate: f"{(rate * 100).quantize(Decimal('0.1'))}%"  # noqa: E731
+    if averaged and (closed := closed_year(history)):
+        left, _ = starting_cash(history, leave_out=closed)
+        if left and left.value > 0:
+            amount, result = weigh(left.value)
+            line("DCF", "DCF value per share", amount, "currency", "Default DCF recipe", variant=f"without {closed.year}, when the authorities closed the business")
+        other = band(result, required) if left and left.value > 0 else "watch"  # An average that can't be used counts as Hold
+        if other != band(expected, required):
+            out.hold_because = f"The authorities closed the business in {closed.year}. With that year the return is {percent(expected)} a year, and without it {percent(result) if left and left.value > 0 else 'it cannot be worked out'}. The two give different decisions"
+    if expected < config()["equity"]["sell_below"] and still_building(history):
+        start, _ = starting_cash(history, building=True)
+        if start is None or start.value <= 0:
+            return
+        # A company that only replaces what wears out can't also grow fast. A shrinking one never gets more growth here
+        amount, result = weigh(start.value, sold >= config()["equity"]["dcf"]["long_run_growth"])
+        line("DCF", "DCF value per share", amount, "currency", "Second look for a company that is still building", variant="spending on growth replaced by depreciation")
+        line("SECOND_RETURN", "Expected yearly return, second look", result, "percent", "Second look for a company that is still building")
+        out.dcf["second_look_value"], out.dcf["second_look_return"] = amount, result
+        if result >= config()["equity"]["sell_below"]:
+            out.second_look = f"The company is still building. The main result is {percent(expected)} a year. With spending on growth replaced by depreciation it is {percent(result)}, so the core test isn't failed, and the best decision is Hold"
 
 
 def reverse_dcf(value, price: Decimal) -> Decimal | None:
@@ -397,55 +546,112 @@ def _usable_peers(history: History, item: str) -> dict[str, Fig]:
             and not ("peer_net_profit_growth" in values and values["peer_net_profit_growth"].value < fall)}
 
 
+def _quartiles(numbers: list[Decimal]) -> dict[str, Decimal]:
+    lower, middle, upper = quantiles(numbers, n=4, method="inclusive")
+    return {"bear": lower, "base": middle, "bull": upper}
+
+
 def peer_method(history: History, intake: Intake, base: Base, price: Fig, out: Valuation) -> Method | None:
-    """P/E and EV/EBITDA together count as one method. If they point in opposite directions, the methods disagree."""
+    """P/E and EV/EBITDA together count as one method, at the lower of the two values. If they point in opposite directions, the methods disagree (A4.4)."""
     figures, enough = history.current, config()["equity"]["minimum_peers"]
     rate = exchange(history, intake)
-    values: list[Decimal] = []
+    values: list[tuple[Decimal, dict[str, Decimal]]] = []
     facts: list[str] = []
     earned = figures.get("earnings_per_share")
     earned = in_price_currency(history, "earnings_per_share", earned, rate) if earned else None
     ratios = _usable_peers(history, "peer_pe")
     if len(ratios) >= enough and earned and earned.value > 0:
-        middle = median([peer.value for peer in ratios.values()])
-        values.append(middle * earned.value)
+        marks = _quartiles([peer.value for peer in ratios.values()])
+        values.append((marks["base"] * earned.value, {name: mark * earned.value for name, mark in marks.items()}))
         facts += [fact for peer in ratios.values() for fact in peer.facts] + list(earned.facts)
-        out.ratios.append(make_ratio("PE", Fig(price.value / earned.value, earned.facts), name="P/E", formula="Price / diluted EPS", sets_level=False, notes=(f"Median of {len(ratios)} peers: {middle.quantize(Decimal('0.1'))}x",)))
-    shares = figures.get("shares_diluted") or figures.get("shares_outstanding")
+        out.ratios.append(make_ratio("PE", Fig(price.value / earned.value, earned.facts), name="P/E", formula="Price / diluted EPS", sets_level=False, notes=(f"Median of {len(ratios)} peers: {marks['base'].quantize(Decimal('0.1'))}x",)))
+    shares, ebitda = figures.get("shares_diluted") or figures.get("shares_outstanding"), base.leverage_ebitda
     ratios = _usable_peers(history, "peer_ev_ebitda")
-    if len(ratios) >= enough and base.ebitda and base.ebitda.value > 0 and base.net_debt and shares and rate:
-        middle = median([peer.value for peer in ratios.values()])
+    if len(ratios) >= enough and ebitda and ebitda.value > 0 and base.net_debt and shares and rate:
+        marks = _quartiles([peer.value for peer in ratios.values()])
         others = plus(figures.get("minority_interests"), figures.get("preferred_shares"))
         between = base.net_debt.value + (others.value if others else ZERO) - (figures.get("associates").value if figures.get("associates") else ZERO)
-        values.append((middle * base.ebitda.value - between) / shares.value / rate.value)
-        facts += [fact for peer in ratios.values() for fact in peer.facts] + list(base.ebitda.facts + base.net_debt.facts)
-        own = (price.value * shares.value * rate.value + between) / base.ebitda.value
-        out.ratios.append(make_ratio("EV_EBITDA", Fig(own, base.ebitda.facts + base.net_debt.facts), name="EV/EBITDA", formula="(Market cap + net debt + minority interests + preferred shares - associates) / EBITDA",
-                                     sets_level=False, notes=(f"Median of {len(ratios)} peers: {middle.quantize(Decimal('0.1'))}x",)))
+        each = {name: (mark * ebitda.value - between) / shares.value / rate.value for name, mark in marks.items()}
+        values.append((each["base"], each))
+        facts += [fact for peer in ratios.values() for fact in peer.facts] + list(ebitda.facts + base.net_debt.facts)
+        own = (price.value * shares.value * rate.value + between) / ebitda.value
+        out.ratios.append(make_ratio("EV_EBITDA", Fig(own, ebitda.facts + base.net_debt.facts), name="EV/EBITDA", formula="(Market cap + net debt + minority interests + preferred shares - associates) / EBITDA",
+                                     sets_level=False, notes=(f"Median of {len(ratios)} peers: {marks['base'].quantize(Decimal('0.1'))}x",)))
     if not values:
         out.notes.append(f"Peer multiples can't be used: at least {enough} comparable peers are needed")
         return None
-    if len(values) == 2 and (values[0] > price.value) != (values[1] > price.value):
+    if {standing(value, price.value) for value, _ in values} >= {"above", "below"}:
         out.caps_confidence.append("P/E and EV/EBITDA point in opposite directions")
         out.agree = False
-    return Method("Peer multiples", sum(values, ZERO) / len(values), tuple(dict.fromkeys(facts)))
+    lower, cases = min(values, key=lambda pair: pair[0])
+    return Method("Peer multiples", lower, tuple(dict.fromkeys(facts)), ("The lower of the values from P/E and EV/EBITDA is used",) if len(values) == 2 else (), cases)
 
 
-def fair_price_to_book(history: History, intake: Intake, equity_cost: Fig | None, out: Valuation) -> Method | None:
-    """Banks and insurers (A4.9): (ROE - g) / (cost of equity - g) x book value per share, with a 3-year average ROE."""
-    steady = config()["equity"]["fair_pb_growth"]
-    returns = [figures.get("return_on_equity") for figures in [history.current, *history.earlier[:2]]]
-    returns = [value for value in returns if value]
+def fair_price_to_book(history: History, intake: Intake, equity_cost: Fig | None, price: Fig, required: Decimal, out: Valuation) -> tuple[Method, Decimal, Decimal | None] | None:
+    """Banks and insurers (A4.9): (ROE - g) / (cost of equity - g) x book value per share, with a 3-year average ROE without one-off gains, and a cost of equity of at least 8%."""
+    rule = config()["equity"]
+    steady, step = rule["fair_pb_growth"], rule["fair_pb_bear_bull_points"]
+    years = history.full_years[:4]
+    pairs = [(found, year) for index, year in enumerate(years[:3]) if (found := reported_roe(year, years[index + 1] if index + 1 < len(years) else None))]
+    if not pairs and history.current.get("return_on_equity"):
+        pairs = [(history.current.get("return_on_equity"), history.current)]
+    reported, returns = [value for value, _ in pairs], [without_gains(value, year) or value for value, year in pairs]
     book = history.current.get("book_value_per_share")
     book = in_price_currency(history, "book_value_per_share", book, exchange(history, intake)) if book else None
-    if not (returns and book and equity_cost) or equity_cost.value <= steady:
+    if not (returns and book and equity_cost):
         return None
-    mean = sum((value.value for value in returns), ZERO) / len(returns)
+    cost = max(equity_cost.value, rule["minimum_rate"])
+    average = lambda values: sum((value.value for value in values), ZERO) / len(values)  # noqa: E731
+    worth = lambda earned: (earned - steady) / (cost - steady) * book.value  # noqa: E731
+    mean = average(returns)
     if mean <= steady:
         out.notes.append("Fair price-to-book can't be used, because ROE is 3% or less")
         return None
-    fair = (mean - steady) / (equity_cost.value - steady)
-    return Method("Fair price-to-book", fair * book.value, tuple(fact for value in returns for fact in value.facts) + book.facts, (*book.notes, *(() if len(returns) == 3 else ("Fewer than three years of ROE were found",))))
+    facts = tuple(dict.fromkeys([*(fact for value in returns for fact in value.facts), *book.facts]))
+    notes = (*book.notes, *dict.fromkeys(note for value in returns for note in value.notes), *(() if len(returns) == 3 else ("Fewer than three years of ROE were found",)), *(("The cost of equity is set to the 8% floor",) if cost > equity_cost.value else ()))
+    cases = {"base": worth(mean), "bull": worth(mean + step)}
+    bear = None
+    if mean - step > steady:
+        cases = {"bear": worth(mean - step), **cases}
+        bear = yearly_return(cases["bear"], price.value, required)
+    else:
+        out.bear_failed = f"The bear case fails: with ROE 3 points lower, at {((mean - step) * 100).quantize(Decimal('0.1'))}%, fair price-to-book can't be worked out"
+    if average(reported) != mean:
+        out.ratios.append(make_ratio("VALUE", Fig(worth(average(reported)), facts), name="Value per share: fair price-to-book", unit="currency", formula="Fair price-to-book", variant="on reported ROE, with one-off gains", sets_level=False))
+    method = Method("Fair price-to-book", worth(mean), facts, notes, cases)
+    expected = yearly_return(method.value, price.value, required)
+    if expected < rule["sell_below"] and history.said_yes("life_insurer"):
+        _second_look_at_a_life_insurer(history, out, expected, price, required, lambda earned: worth(earned) if earned > steady else None)
+    if embedded := history.current.get("embedded_value_per_share"):
+        embedded = in_price_currency(history, "embedded_value_per_share", embedded, exchange(history, intake))
+        if embedded and embedded.value > 0:
+            out.ratios.append(make_ratio("PEV", Fig(price.value / embedded.value, embedded.facts, notes=embedded.notes), name="Price / embedded value", formula="Share price / embedded value per share", sets_level=False))
+    return method, expected, bear
+
+
+def _second_look_at_a_life_insurer(history: History, out: Valuation, expected: Decimal, price: Fig, required: Decimal, worth) -> None:
+    """A4.9: the accounts leave most future profit on policies out of ROE. So the operating return that the insurer publishes is tried before a Sell. Hold at best."""
+    years, earned = history.full_years[:4], []
+    for index, year in enumerate(years[:3]):
+        profit, now, before = year.get("insurer_operating_profit_after_tax"), ordinary_equity(year), ordinary_equity(years[index + 1]) if index + 1 < len(years) else None
+        if profit and now:
+            earned.append(profit / ((now + before) / 2 if before else now.noted("Closing equity used, because the opening balance wasn't found", estimate=True)))
+        elif published := year.get("insurer_operating_return_on_equity"):
+            earned.append(published.noted("The insurer's own published operating return on equity"))
+    if len(earned) < 3:
+        out.notes.append("The second look for a life insurer couldn't be run: three years of operating profit for ordinary shareholders weren't found")
+        return
+    mean = plus(*earned) / 3
+    value = worth(mean.value)
+    if value is None:
+        return
+    result = yearly_return(value, price.value, required)
+    percent = lambda rate: f"{(rate * 100).quantize(Decimal('0.1'))}%"  # noqa: E731
+    out.ratios += [make_ratio("VALUE", Fig(value, mean.facts, mean.estimate, mean.notes), name="Value per share: fair price-to-book", unit="currency", formula="Fair price-to-book", variant="on operating return on equity", sets_level=False),
+                   make_ratio("SECOND_RETURN", Fig(result, mean.facts, mean.estimate), name="Expected yearly return, second look", unit="percent", formula="Fair price-to-book on operating return on equity", sets_level=False)]
+    if result >= config()["equity"]["sell_below"]:
+        out.second_look = f"This is a life insurer. On reported return on equity the result is {percent(expected)} a year. On its operating return on equity of {percent(mean.value)} it is {percent(result)}, so the core test isn't failed, and the best decision is Hold"
+        out.caps_confidence.append("The decision rests on the second look for life insurers")
 
 
 def peer_book_method(history: History, intake: Intake) -> Method | None:
@@ -453,17 +659,48 @@ def peer_book_method(history: History, intake: Intake) -> Method | None:
     book = in_price_currency(history, "book_value_per_share", book, exchange(history, intake)) if book else None
     if len(peers) < config()["equity"]["minimum_peers"] or book is None:
         return None
-    return Method("Peer price-to-book", median([peer.value for peer in peers.values()]) * book.value, tuple(fact for peer in peers.values() for fact in peer.facts) + book.facts, book.notes)
+    marks = _quartiles([peer.value for peer in peers.values()])
+    return Method("Peer price-to-book", marks["base"] * book.value, tuple(fact for peer in peers.values() for fact in peer.facts) + book.facts, book.notes, {name: mark * book.value for name, mark in marks.items()})
 
 
-def value_shares(history: History, intake: Intake, *, financial: bool = False) -> Valuation:
+def target_price(history: History, intake: Intake, out: Valuation, returns: dict[str, Decimal], required: Decimal, *, suspended: bool) -> dict[str, Any]:
+    """The 12-month target price of A4.7, or the reason why there is none. It never changes the decision."""
+    text = lambda value: format(value.quantize(Decimal("0.01")), "f")  # noqa: E731
+    why = "At a public offer, the value is shown against the offer price instead" if intake.public_offer else "Trading is suspended" if suspended else "Fewer than two valuation methods could be used" if len(out.methods) < config()["equity"]["minimum_methods"] else None
+    if why:
+        return {"kind": "none", "reason": why}
+    price = out.price.value
+    dividend = Fig(D(intake.expected_dividends)) if intake.expected_dividends else None
+    if dividend is None and (stored := history.current.get("dividend_per_share")):
+        dividend = in_price_currency(history, "dividend_per_share", stored, exchange(history, intake))
+    paid = dividend.value if dividend else ZERO
+
+    def target(method: Method, value: Decimal | None = None) -> Decimal:
+        result = returns[method.name] if value is None else yearly_return(value, price, required)
+        return max(ZERO, price * (1 + result) - paid)
+
+    stands = {method.name: standing(method.value, price) == "above" for method in out.methods}
+    leading = next((method for method in out.methods if method.name == out.source), out.methods[0])
+    if any(stands.values()) and not all(stands.values()):
+        ends = sorted(target(method) for method in out.methods)
+        found = {"kind": "range", "low": text(ends[0]), "high": text(ends[-1]), "reason": "One method gives a value above today's price and another doesn't, so there is no single target"}
+        points = [ends[0], ends[-1]]
+    else:
+        chosen = min(out.methods, key=lambda method: method.value) if all(stands.values()) else leading
+        points = [target(chosen)]
+        found = {"kind": "single", "price": text(points[0]), "method": chosen.name, "cases": {name: text(target(chosen, value)) for name, value in ({**chosen.cases, "base": chosen.value} if chosen.cases else {}).items() if name in ("bear", "base", "bull")}}
+    return {**found, "currency": out.price_currency or None, "price_date": str(out.price_date) if out.price_date else None, "difference": [format((point / price - 1).quantize(Decimal("0.0001")), "f") for point in points],
+            "dividends": text(paid) if dividend else None, "note": "An estimate, not a proven forecast" + ("" if dividend else ". Dividends weren't found, so none are taken off")}
+
+
+def value_shares(history: History, intake: Intake, *, financial: bool = False, suspended: bool = False) -> Valuation:
     figures, rule = history.current, config()["equity"]
     out = Valuation(price=share_price(figures, intake), agree=True, price_currency=price_currency(history, intake), price_date=None if intake.share_price else history.dates.get("share_price"), price_given=bool(intake.share_price))
     if out.price is None or out.price.value <= 0:
         out.missing.append("Share price at the cut-off date")
         out.price = None
         return out
-    price, base, equity_cost = out.price, clean_base(figures, history), cost_of_equity(figures, intake)
+    price, base, equity_cost = out.price, clean_base(figures, history), cost_of_equity(history, intake)
     floor = rule["minimum_rate"]
     out.required_return = max(equity_cost.value, floor) if equity_cost else floor
     out.required_is_estimate = equity_cost is None
@@ -486,9 +723,10 @@ def value_shares(history: History, intake: Intake, *, financial: bool = False) -
             notes.append("No holding period was given, so one year is assumed")
         candidates.append((Method("User target prices", weighted, price.facts, tuple(notes), {name: D(cases[name].price) for name in ("bear", "base", "bull")}), expected, bear))
     if financial:
-        for method in (fair_price_to_book(history, intake, equity_cost, out), peer_book_method(history, intake)):
-            if method:
-                candidates.append((method, yearly_return(method.value, price.value, required), None))
+        if found := fair_price_to_book(history, intake, equity_cost, price, required, out):
+            candidates.append(found)
+        if peers := peer_book_method(history, intake):
+            candidates.append((peers, yearly_return(peers.value, price.value, required), None))
     else:
         if found := dcf_method(history, intake, base, price, equity_cost, required, out):
             candidates.append(found)
@@ -499,25 +737,37 @@ def value_shares(history: History, intake: Intake, *, financial: bool = False) -
     if unknown_rate:
         out.notes.append(f"Not found: {missing_rate(history, intake)}. The accounts can't be compared with the share price without it")
     out.methods = [method for method, _, _ in candidates]
+    out.target = target_price(history, intake, out, {method.name: result for method, result, _ in candidates}, required, suspended=suspended)
     # Peer multiples are only ever the second check. They don't set the expected return by themselves.
     leading = next((candidate for candidate in candidates if candidate[0].name in ("User target prices", "Discounted cash flow", "Fair price-to-book")), None)
     if leading is None:
+        out.agree = False
         if unknown_rate:
             out.missing.append(missing_rate(history, intake))
+            return out
+        if out.methods:  # Peers alone never fail the core test. The row for fewer than two methods applies (A4.7)
+            out.notes.append("Only peer multiples could be used, so the expected return can't be worked out")
+            _list_values(out)
             return out
         out.missing.append("Bull, base and bear target prices with probabilities, or the figures for the default DCF recipe")
         return out
     out.source, out.expected_return, out.bear_return = leading[0].name, leading[1], leading[2]
-    directions = {method.value > price.value for method in out.methods}
-    if len(directions) > 1:
+    out.target = target_price(history, intake, out, {method.name: result for method, result, _ in candidates}, required, suspended=suspended)
+    stands = {standing(method.value, price.value) for method in out.methods}
+    if stands != {"above"}:  # Only methods that are all above the price agree
         out.agree = False
+    if stands >= {"above", "below"}:
         out.caps_confidence.append("The valuation methods disagree on whether the share is worth more than today's price")
     if len(out.methods) < rule["minimum_methods"]:
         out.agree = False
-    for method in out.methods:
-        out.ratios.append(make_ratio("VALUE", Fig(method.value, method.facts, False, method.notes), name=f"Value per share: {method.name.lower()}", unit="currency", formula=method.name, variant=method.name, sets_level=False))
+    _list_values(out)
     out.ratios.append(make_ratio("RETURN", Fig(out.expected_return, leading[0].facts, False, leading[0].notes), name="Expected yearly return after trading costs", unit="percent", formula=f"{leading[0].name}, less 0.217% for buying and selling", sets_level=False))
     out.ratios.append(make_ratio("REQUIRED_RETURN", Fig(required, equity_cost.facts if equity_cost else (), equity_cost is None, equity_cost.notes if equity_cost else ()), name="Required yearly return", unit="percent", formula="Cost of equity, never below 8%", sets_level=False))
     if out.bear_return is not None:
         out.ratios.append(make_ratio("BEAR_RETURN", Fig(out.bear_return, leading[0].facts), name="Bear-case yearly return", unit="percent", formula=leading[0].name, sets_level=False))
     return out
+
+
+def _list_values(out: Valuation) -> None:
+    for method in out.methods:
+        out.ratios.append(make_ratio("VALUE", Fig(method.value, method.facts, False, method.notes), name=f"Value per share: {method.name.lower()}", unit="currency", formula=method.name, variant=method.name, sets_level=False))

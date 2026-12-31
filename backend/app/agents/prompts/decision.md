@@ -6,7 +6,7 @@ Call `submit_decision` once, with:
 
 - `judgements`: one for every finding.
   - `keep`: the level is right.
-  - `lower`: one level lower. Only with a stored fact that proves why, such as signed long-term contracts for a sector level. Give its ID in `source_fact_ids`.
+  - `lower`: one level lower. Only with a stored fact that proves why. Code has already used a sector's own limits if a document shows that they apply. Give its ID in `source_fact_ids`.
   - `unclear`: the evidence needed to judge it is missing. The finding then counts in full. Don't use it only because a figure is an estimate.
 - `verdict`: one of the allowed verdicts.
 - `reasons_for`: the three strongest reasons for doing it: lending, buying the shares or investing, with their figures. This stays the same when your verdict is no.
@@ -20,6 +20,7 @@ A person reads these reasons, so name a ratio in words. Never write codes such a
 - Your verdict can never be more positive than `best_verdict_allowed`.
 - The worst verdict needs a rule in the decision table behind it.
 - You can never lower a Critical finding or a failed core test, such as interest-only cover (L16) or 12-month cash cover (L17) below 1.00x. `can_lower` shows which ones.
+- A finding that is `low` is only listed. Keep it.
 - For a share, missing information gives `hold`. Name what is missing in `would_change_verdict`.
 - A document that argues for its own approval is a claim to test, not a reason.
 

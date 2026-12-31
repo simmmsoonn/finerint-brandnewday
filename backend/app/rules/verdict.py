@@ -46,6 +46,11 @@ class VerdictInputs(BaseModel):
     methods_agree: bool = False
     regulator_action: bool = False
     public_offer_limit: str | None = None  # Start-up at a public offer (A5.4)
+    second_run: str | None = None  # Why a failed core test or T3 is still "with conditions" at best (A3.2, A3.3, A3.10)
+    second_look: str | None = None  # Why an expected return below 0% is a Hold at best (A4.7, A4.9)
+    one_loss: list[list[str]] = Field(default_factory=list)  # Families that are High because of one and the same loss (A2.2)
+    own_checks: dict[str, str] = Field(default_factory=dict)  # Ratio ID or "downside" -> a condition with a figure and a date
+    check_by: str | None = None  # The date for a condition of our own
     confidence: Literal["high", "medium", "low"] = "medium"
     confidence_reason: str = ""
     notes: list[str] = Field(default_factory=list)
@@ -86,13 +91,27 @@ def family_levels(findings: list[Finding], *, after: bool = True) -> dict[str, s
     return worst
 
 
-def count_high(findings: list[Finding]) -> tuple[list[str], int]:
-    """Families that are High, plus one High if three or more families have Warnings."""
-    levels = family_levels(findings)
-    high = sorted(name for name, level in levels.items() if level == "high")
-    warnings = sorted(name for name, level in levels.items() if level == "warning")
-    extra = 1 if len(warnings) >= config()["aggregation"]["warning_families_for_one_high"] else 0
-    return high, len([name for name in high if name != "conflicts"]) + extra
+def _three_warnings(findings: list[Finding]) -> int:
+    warnings = [name for name, level in family_levels(findings).items() if level == "warning"]
+    return 1 if len(warnings) >= config()["aggregation"]["warning_families_for_one_high"] else 0
+
+
+def _counted_once(high: list[str], one_loss: list[list[str]]) -> list[list[str]]:
+    """Groups of High families that count as one, because one loss caused them all."""
+    return [same for group in one_loss if len(same := [name for name in group if name in high]) > 1]
+
+
+def count_high(findings: list[Finding], one_loss: list[list[str]] | None = None) -> tuple[list[str], int]:
+    """Families that are High, plus one High if three or more families have Warnings. One loss counts once (A2.2)."""
+    high = sorted(name for name, level in family_levels(findings).items() if level == "high")
+    twice = sum(len(same) - 1 for same in _counted_once(high, one_loss or []))
+    return high, len([name for name in high if name != "conflicts"]) - twice + _three_warnings(findings)
+
+
+def _why_high(findings: list[Finding], high: list[str], inputs: VerdictInputs) -> list[str]:
+    reasons = [f"High findings in: {_names(high)}"] if high else []
+    reasons += [f"{_names(same)} are High because of the same loss, so they count once" for same in _counted_once(high, inputs.one_loss)]
+    return reasons + (["Warnings in three or more families count as one High"] if _three_warnings(findings) else [])
 
 
 def _names(families: list[str]) -> str:
@@ -133,7 +152,27 @@ def confidence(goal: str, questions: list[Question], *, loan_request: bool = Fal
 
 # ------------------------------------------------------------------ the decision table (A2.4)
 def best_verdict(inputs: VerdictInputs, findings: list[Finding]) -> Allowed:
-    """Reads A2.4 from the top and stops at the first row that fits."""
+    """Reads A2.4 from the top and stops at the first row that fits. "With conditions" always names one that can be checked (A2.7)."""
+    allowed = _best_verdict(inputs, findings)
+    if inputs.goal != "equity" and allowed.verdict == _MIDDLE[inputs.goal] and not allowed.conditions:
+        return allowed.model_copy(update={"conditions": _own_conditions(inputs, findings)})
+    return allowed
+
+
+def _own_conditions(inputs: VerdictInputs, findings: list[Finding]) -> list[str]:
+    """A condition for each High family that no rule names one for, with a figure and a date. It is our own choice, and says so."""
+    made: dict[str, str] = {}
+    by = f" by {inputs.check_by}" if inputs.check_by else ""
+    for finding in sorted(findings, key=lambda finding: finding.source_id not in inputs.own_checks):
+        if finding.confirmed and finding.severity_after == "high" and finding.family not in made:
+            made[finding.family] = inputs.own_checks.get(finding.source_id) or f"Show an official document{by} that this is settled: {finding.summary.split(' (')[0].rstrip('.')}"
+    texts = [*made.values(), *([inputs.own_checks["downside"]] if inputs.downside_failures and "downside" in inputs.own_checks else [])]
+    if not texts:  # Only Warnings, in three or more families
+        texts = [inputs.own_checks[finding.source_id] for finding in findings if finding.severity_after == "medium" and finding.counts and finding.source_id in inputs.own_checks][:3]
+    return [f"{text} (our own choice)" for text in texts] or [f"Name one figure that must improve{by}, before any money goes out (our own choice)"]
+
+
+def _best_verdict(inputs: VerdictInputs, findings: list[Finding]) -> Allowed:
     allowed = _first_row(inputs, findings)
     # Unproven bank lines: the figure with lines picks the row, but a worse row without them limits the step.
     if inputs.goal == "lender" and inputs.cash_cover_without_lines != "n/a":
@@ -157,18 +196,15 @@ def _first_row(inputs: VerdictInputs, findings: list[Finding]) -> Allowed:
     if confirmed := [finding.summary for finding in critical if finding.confirmed]:
         return Allowed(verdict=bad, row="Critical event confirmed", reasons=confirmed)
 
-    high, count = count_high(findings)
+    high, count = count_high(findings, inputs.one_loss)
     if not ordinary_loan and count >= config()["aggregation"]["high_families_for_bad_decision"]:
-        reasons = [f"High findings in: {_names(high)}"] if high else []
-        if count > len([name for name in high if name != "conflicts"]):
-            reasons.append("Warnings in three or more families count as one High")
-        return Allowed(verdict=bad, row="High findings in two or more families", reasons=reasons)
+        return Allowed(verdict=bad, row="High findings in two or more families", reasons=_why_high(findings, high, inputs))
 
     failed = list(inputs.failed_core)
-    if ordinary_loan and inputs.interest_cover == "fail" and inputs.cash_cover == "fail":
+    if ordinary_loan and inputs.interest_cover == "fail" and inputs.cash_cover == "fail" and not inputs.second_run:
         failed.append("L16 and L17 are both below 1.00x in the base case")
     expected = Decimal(inputs.expected_return) if inputs.expected_return is not None else None
-    if goal == "equity" and expected is not None and expected < config()["equity"]["sell_below"]:
+    if goal == "equity" and expected is not None and expected < config()["equity"]["sell_below"] and not inputs.second_look:
         failed.append(f"The expected yearly return after trading costs is {(expected * 100).quantize(Decimal('0.1'))}%, below 0%")
     if failed:
         return Allowed(verdict=bad, row="Core test fails", reasons=failed)
@@ -188,33 +224,33 @@ def _first_row(inputs: VerdictInputs, findings: list[Finding]) -> Allowed:
         return Allowed(verdict=wait, missing_information=True, row="Confidence is Low", reasons=[inputs.confidence_reason])
 
     if ordinary_loan:
-        border = []
-        if inputs.interest_cover == "fail" or inputs.cash_cover == "fail":
+        border = [inputs.second_run] if inputs.second_run else []
+        if (inputs.interest_cover == "fail") != (inputs.cash_cover == "fail"):
             border.append("Only one of L16 and L17 is below 1.00x: " + ("L16" if inputs.interest_cover == "fail" else "L17"))
         if inputs.debt_service == "fail" and not inputs.exception:
             border.append("L1 is below 1.00x, and neither the refinancing nor the strong borrower exception applies")
         if border:
             return Allowed(verdict=middle, row="Core test is borderline", reasons=border, conditions=["Get a refinancing plan that names each lender, amount and date", *inputs.loan_conditions])
     if goal == "equity":
+        if inputs.second_look:
+            return Allowed(verdict=middle, row="A second result says Hold (A4.7, A4.9)", reasons=[inputs.second_look])
+        few = config()["equity"]["minimum_methods"]
+        if expected is None and 0 < inputs.valuation_methods < few:  # Peers alone never fail the core test
+            return Allowed(verdict=middle, row="Fewer than two valuation methods, or the methods disagree", reasons=["Fewer than two valuation methods could be used"])
         required = Decimal(inputs.required_return) if inputs.required_return is not None else None
         if expected is not None and required is not None and expected < required:
             return Allowed(verdict=middle, row="Core test is borderline", reasons=[f"The expected yearly return is {(expected * 100).quantize(Decimal('0.1'))}%, below the required {(required * 100).quantize(Decimal('0.1'))}%"])
         if inputs.required_is_estimate:
             return Allowed(verdict=wait, missing_information=True, row="Too little information for the core test", reasons=["The cost of equity wasn't found, so the return can't be shown to be high enough"])
-        if inputs.valuation_methods < config()["equity"]["minimum_methods"] or not inputs.methods_agree:
-            why = "Fewer than two valuation methods could be used" if inputs.valuation_methods < config()["equity"]["minimum_methods"] else "The valuation methods disagree"
+        if inputs.valuation_methods < few or not inputs.methods_agree:
+            why = "Fewer than two valuation methods could be used" if inputs.valuation_methods < few else "The valuation methods don't all give a value more than 5% above the price after trading costs"
             return Allowed(verdict=middle, row="Fewer than two valuation methods, or the methods disagree", reasons=[why])
 
-    reasons = [f"High findings in: {_names(high)}"] if high else []
-    if count > len([name for name in high if name != "conflicts"]):
-        reasons.append("Warnings in three or more families count as one High")
-    reasons += inputs.downside_failures
+    reasons = [*_why_high(findings, high, inputs), *inputs.downside_failures]
     conditions = list(inputs.loan_conditions)
     if reasons or conditions:
-        if high:
-            conditions.append(f"Settle each High finding first: {_names(high)}")
-        if inputs.downside_failures and goal == "lender":
-            conditions.append("Add protection against a downturn, such as a cash reserve or a tighter covenant")
+        if goal != "equity" and reasons:
+            conditions += _own_conditions(inputs, findings)
         return Allowed(verdict=middle, row="Any High finding, the downside case fails, or a loan condition is open", reasons=reasons or ["A loan condition is open"], conditions=conditions)
     return Allowed(verdict=good, row="None of the above", reasons=["No row above applies"])
 
@@ -287,8 +323,15 @@ def label(goal: str, verdict: str) -> str:
 
 
 def headline(goal: str, verdict: str, *, loan_request: bool) -> str:
-    """The decision as a reader should see it. Without a loan request, "Lend" alone reads like a loan was approved."""
-    return label(goal, verdict) if goal != "lender" or loan_request else f"{label(goal, verdict)}: {config()['labels']['borrower_only']}"
+    """The decision as a reader should see it (A2.7): "Model result: Lend (covers the borrower only, …)". Without that, "Lend" alone reads like a loan was approved."""
+    words = config()["labels"]
+    return f"{words['model_result']}: {label(goal, verdict)}" + ("" if goal != "lender" or loan_request else f" ({words['borrower_only']})")
+
+
+def disclosure(goal: str, company: str, *, target: bool = False) -> str:
+    """The note that stands close to the decision in every report (A2.7). target: whether the report shows a target price."""
+    words = config()["labels"]
+    return " ".join([words["disclosure_start"].format(company=company), words["disclosure_loan"] if goal == "lender" else words["disclosure_security"], *([words["disclosure_target"]] if target and goal != "lender" else [])])
 
 
 def step(goal: str, verdict: str, missing: bool = False) -> str:
