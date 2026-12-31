@@ -129,7 +129,7 @@ class WebReader:
         self._robots: dict[str, RobotFileParser | None] = {}
         self._lock = threading.Lock()
 
-    def _follow(self, url: str, headers: dict[str, str]) -> Fetched:
+    def _follow(self, url: str, headers: dict[str, str], polite: bool = False) -> Fetched:
         for _ in range(MAX_REDIRECTS + 1):
             host, address = check_url(url)
             try:
@@ -138,6 +138,8 @@ class WebReader:
                 raise ServiceError(f"{host} didn't answer ({type(error).__name__})") from error
             if reply.status_code in (301, 302, 303, 307, 308) and reply.headers.get("location"):
                 url = urljoin(url, reply.headers["location"])
+                if polite and not blocked_site(url) and not self._allowed(url):  # The next site has rules of its own
+                    raise Blocked("This site's robots.txt doesn't allow automatic access")
                 continue
             if reply.status_code in (401, 402, 403, 451):
                 raise Blocked(f"{host} doesn't allow automatic access (HTTP {reply.status_code})")
@@ -169,7 +171,7 @@ class WebReader:
         check_url(url)
         if not self._allowed(url):
             raise Blocked("This site's robots.txt doesn't allow automatic access")
-        return self._follow(url, {"User-Agent": AGENT, "Accept": "text/html,application/pdf;q=0.9,*/*;q=0.5", "Accept-Language": "en,zh-HK;q=0.8"})
+        return self._follow(url, {"User-Agent": AGENT, "Accept": "text/html,application/pdf;q=0.9,*/*;q=0.5", "Accept-Language": "en,zh-HK;q=0.8"}, polite=True)
 
 
 class RateLimit:
