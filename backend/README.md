@@ -116,12 +116,12 @@ Chat questions and scanned uploads use models too, so they get a file of their o
 Langfuse shows the same runs on a website: steps, agents, model calls and tool calls inside each other, with times, errors and tokens.
 
 1. Sign up at the region you want. **Japan is closest to Hong Kong:** <https://jp.cloud.langfuse.com>. Others are the EU (<https://cloud.langfuse.com>) and the US (<https://us.cloud.langfuse.com>). An account belongs to one region only.
-2. Make an organisation and a project, then open **Settings**, **API Keys**, and create a pair of keys. The secret key is shown once.
+2. Make an organisation and a project, then open **Settings**, **API Keys**, and create a key. The secret key is shown once. **The public key is the project ID,** the part after `/project/` in the address of your project. Older accounts have a `pk-lf-...` key instead.
 3. Put them into `backend/.env`:
 
    ```
    LANGFUSE_ENABLED=true
-   LANGFUSE_PUBLIC_KEY=pk-lf-...
+   LANGFUSE_PUBLIC_KEY=your-project-id
    LANGFUSE_SECRET_KEY=sk-lf-...
    LANGFUSE_BASE_URL=https://jp.cloud.langfuse.com
    ```

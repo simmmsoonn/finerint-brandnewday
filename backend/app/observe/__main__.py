@@ -31,7 +31,8 @@ def show_list() -> int:
     paths = _logs()
     print(f"{len(paths)} logs in {observe_settings().log_dir}")
     for path in paths[:20]:
-        last = next((line for line in reversed(read(path)) if line["event"] in ("run_end", "run_pause")), None)
+        last = next(iter(read(path)[-1:]), None)
+        last = last if last and last["event"] in ("run_end", "run_pause") else None  # It went on after the approval
         print(f"{path.name}\n    " + (f"{last['status']}, {last['seconds']:.0f} s, {_tokens(last['tokens'])}, {last['llm_calls']} model calls, {last['tool_calls']} tool calls" if last else "still running, or cut off"))
     return 0
 
@@ -79,7 +80,7 @@ def check() -> int:
     run.end(call, usage_details=langfuse_sink.usage_details({"input": 120, "output": 30, "cached": 20, "reasoning": 10}))
     run.end(root, output={"status": "completed"})
     langfuse_sink.shutdown()
-    print("The keys are right, and a test trace with 150 tokens was sent. In Langfuse open Tracing, and look for \"check test\"")
+    print("The keys are right, and a test trace with 150 tokens was sent. In Langfuse, open Tracing to see it")
     return 0
 
 
