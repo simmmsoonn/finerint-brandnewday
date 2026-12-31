@@ -48,6 +48,7 @@ _LINES: tuple[tuple[str, str | None, str, str], ...] = (
 )
 # Figures that many Hong Kong companies print in several rows without a total. Code adds the rows of one statement up.
 _PARTS: tuple[tuple[str, str, str], ...] = (
+    ("financing activities", r"(interim |final |special )?(dividends?|distributions?) (paid|made)?.*(?<!received)", "dividends_and_distributions"),
     ("operating activities", r"(?!.*\b(costs?|fees?|grants?|income|discounts?|premiums?|subsid\w+)\b)(depreciation|amorti[sz]ation)\b.*", "depreciation_amortisation"),
     ("investing activities", r"((purchases?|additions?|payments?|acquisitions?|prepayments?) (of|to|for|on)( the)?( (purchases?|acquisitions?|additions?) (of|to))?( obtaining)? (?!.*(subsidiar|associate|joint venture|business|financial|investments?\b))(.*(property|plant|equipment|construction in progress|intangible|land use|leasehold land|right-of-use|software|investment propert)).*|capital expenditures?( paid)?)", "capital_spending"),
 )
@@ -149,8 +150,9 @@ def _read(page_id: str, text: str, carried: tuple[str, list, tuple[str, str], st
         label = match["label"].strip(" -–—:•·\uf0b7").casefold()
         if kind == "cash" and (part := next((name for where, pattern, name in _PARTS if where == section and re.fullmatch(pattern, label)), None)):
             parts.setdefault(part, []).append((place, label, (match["now"], match["before"])))
-            waiting = ""
-            continue
+            if part != "dividends_and_distributions":  # The row is also a figure of its own: dividends_paid
+                waiting = ""
+                continue
         item = next((name for where, part, pattern, name in _LINES if where == kind and (part is None or part == section) and re.fullmatch(pattern, label)), None)
         if item is None and waiting and not re.search(r"received from|paid to", waiting, re.I):  # A label over two lines, not a list under a heading
             label = f"{waiting} {match['label']}".strip(" -–—:").casefold()

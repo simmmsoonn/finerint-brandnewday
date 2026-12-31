@@ -87,12 +87,16 @@ Investing activities
 Payments for purchase of property, plant and equipment (1,208) (1,412)
 Payments for construction in progress (1,297) (846)
 Payments for acquisition of subsidiaries, net of cash acquired 31 (2,170) (38)
-Payments for purchase of intangible assets (145) (133)"""
+Payments for purchase of intangible assets (145) (133)
+Financing activities
+Dividends paid to equity shareholders of the Company 27 (6,585) (6,072)
+Dividends paid to non-controlling interests of subsidiaries (1,088) (957)"""
 
 
 def test_rows_without_a_total_are_added_up():
     lines = {(line.item, line.end.year): line for line in statement_figures([("p1", CASH)])}
     worn, spent = lines["depreciation_amortisation", 2025], lines["capital_spending", 2025]
+    assert (lines["dividends_and_distributions", 2025].amount, lines["dividends_paid", 2025].amount) == (7673, 6585)
     assert (worn.amount, worn.sum, worn.currency, worn.scale) == (6335, "1,371 + 4,787 + 177", "RMB", "million")
     assert (spent.amount, lines["interest_expense", 2025].amount) == (2650, 833)  # Not the subsidiaries that were bought
 
@@ -279,6 +283,13 @@ def test_a_missing_tax_line_does_not_stop_the_last_12_months():
     now = half_year(make_case()).current
     assert "last 12 months" in now.label and now.get("revenue").value == D("110000000") and now.get("cash_tax").value == D("6000000")
     assert now.get("cash_unrestricted").value == D("30000000") and now.get("principal_due_12m") is None  # That schedule started at the year-end
+
+
+def test_an_announced_dividend_does_not_hide_the_ones_that_were_paid():
+    case = make_case()
+    facts = [*(fact(item, "100", case=case) for item in ("revenue", "net_profit", "operating_profit", "total_assets")), fact("dividends_and_distributions", "60", case=case), fact("dividends_and_distributions", "13", case=case, start=date(2026, 1, 1), end=date(2026, 12, 31))]
+    history = build_history(facts, {item.id: SourceInfo("A") for item in facts}, case.company.legal_name)
+    assert history.current.get("dividends_and_distributions").value == D("60000000")
 
 
 def test_debt_under_two_names_is_one_debt():
