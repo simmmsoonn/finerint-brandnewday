@@ -237,7 +237,7 @@ def test_the_same_file_server_is_not_trusted_for_others(store):
 
 
 def test_copies_of_exchange_notices_are_blocked():
-    assert blocked_site("https://newsfile.futunn.com/public/NN-PersistNoticeAttachment/1.pdf") and blocked_site("https://newsfile.moomoo.com/a.pdf") and not blocked_site("https://www.futunn.com/")
+    assert blocked_site("https://newsfile.futunn.com/public/NN-PersistNoticeAttachment/1.pdf") and blocked_site("https://newsfile.moomoo.com/a.pdf") and blocked_site("http://notice.10jqka.com.cn/api/pdf/1.pdf") and not blocked_site("https://www.futunn.com/")
 
 
 # ------------------------------------------------------------------ guards on saved facts

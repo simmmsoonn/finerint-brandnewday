@@ -84,7 +84,7 @@ search_depth: advanced
 
 blocked_sites: [hkex.com.hk, hkexnews.hk, hkexgroup.com]
 # Mirrors, caches and proxies that could serve HKEX pages. Any host containing a keyword is refused too.
-blocked_mirrors: [hkgem.com, archive.org, archive.ph, archive.today, archive.is, webcache.googleusercontent.com, translate.goog, translate.google.com, r.jina.ai, 12ft.io, newsfile.futunn.com, newsfile.moomoo.com, iis.aastocks.com]
+blocked_mirrors: [hkgem.com, archive.org, archive.ph, archive.today, archive.is, webcache.googleusercontent.com, translate.goog, translate.google.com, r.jina.ai, 12ft.io, newsfile.futunn.com, newsfile.moomoo.com, iis.aastocks.com, notice.10jqka.com.cn]
 blocked_host_keywords: [hkexnews, hkex-news, hkexgroup]
 social_sites: [facebook.com, x.com, twitter.com, reddit.com, weibo.com, lihkg.com, tiktok.com, youtube.com, medium.com, quora.com, xueqiu.com, stocktwits.com]
 reliable_news: [reuters.com, bloomberg.com, scmp.com, ft.com, theedgemarkets.com, theedgesingapore.com, theedgemalaysia.com, wsj.com, nikkei.com, thestandard.com.hk, rthk.hk, caixinglobal.com, hkej.com, hket.com, mingpao.com, apnews.com, cnbc.com]
