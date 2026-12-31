@@ -71,6 +71,46 @@ def test_code_reads_the_statements_of_a_pdf():
     assert (line.currency, line.scale, line.start, line.end) == ("HKD", "thousand", date(2025, 1, 1), date(2025, 12, 31))
 
 
+CASH = """Consolidated Statement of Cash Flows
+For the year ended 31 December 2025
+2025 2024
+Note RMB’million RMB’million
+Operating activities
+Profit before taxation 21,446 21,884
+– Depreciation of property, plant and equipment 10 1,371 1,023
+– Depreciation of right-of-use assets 11 4,787 4,305
+– Amortisation/write-off of intangible assets 14 177 143
+– Amortisation of deferred finance costs 99 98
+– Interest expenses 3 833 626
+Net cash generated from operating activities 20,996 16,741
+Investing activities
+Payments for purchase of property, plant and equipment (1,208) (1,412)
+Payments for construction in progress (1,297) (846)
+Payments for acquisition of subsidiaries, net of cash acquired 31 (2,170) (38)
+Payments for purchase of intangible assets (145) (133)"""
+
+
+def test_rows_without_a_total_are_added_up():
+    lines = {(line.item, line.end.year): line for line in statement_figures([("p1", CASH)])}
+    worn, spent = lines["depreciation_amortisation", 2025], lines["capital_spending", 2025]
+    assert (worn.amount, worn.sum, worn.currency, worn.scale) == (6335, "1,371 + 4,787 + 177", "RMB", "million")
+    assert (spent.amount, lines["interest_expense", 2025].amount) == (2650, 833)  # Not the subsidiaries that were bought
+
+
+def test_a_printed_total_is_not_added_to_its_parts():
+    page = CASH.replace("– Depreciation of property, plant and equipment 10", "Depreciation and amortisation 6,335 5,471\n– Depreciation of property, plant and equipment 10")
+    line = next(line for line in statement_figures([("p1", page)]) if line.item == "depreciation_amortisation" and line.end.year == 2025)
+    assert line.amount == 6335 and line.sum is None
+
+
+def test_an_added_up_figure_is_stored_with_its_rows(store):
+    ctx = own_site_context(store, **{"https://filecache.investorroom.com/mr5ir_mgmchina/109/2025AR.pdf": httpx.Response(200, content=pdf_file("MGM China Holdings Limited\nAnnual Report 2025", CASH.replace("’", "'").replace("– ", "")), headers={"content-type": "application/pdf"})})
+    bring_own_reports(ctx)
+    fill_statements(ctx)
+    [saved] = [item for item in ctx.store.facts(ctx.case_id) if item.item == "depreciation_amortisation" and item.period_end.year == 2025]
+    assert Decimal(saved.value) == 6335 and "1,371 + 4,787 + 177" in saved.text_value and "right-of-use" in saved.quote
+
+
 def test_a_half_year_keeps_its_own_dates():
     half = INCOME.replace("For the year ended December 31, 2025", "For the six months ended June 30, 2026").replace("2025 2024", "2026 2025").replace("the year", "the period")
     line = next(line for line in statement_figures([("p1", half)]) if line.item == "revenue" and line.end.year == 2026)

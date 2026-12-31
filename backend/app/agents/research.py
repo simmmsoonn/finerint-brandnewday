@@ -128,6 +128,12 @@ def fill_statements(ctx: "Context") -> int:
         for line in lines:
             if line.item not in homes or (line.item, line.end, bool(line.start)) in good or line.end > case.as_of_date or (case.as_of_date - line.end).days > 1200:
                 continue
+            if line.sum:  # The total isn't printed, so the tool would refuse it. The rows and the sum are kept with it
+                ctx.store.add_fact(ctx.case_id, question_id=homes[line.item], company=case.company.legal_name, scope="group", item=line.item, value=line.value, text_value=f"Code added up the rows of the statement: {line.sum}",
+                                   unit="currency", currency=line.currency, scale=line.scale, period_start=line.start, period_end=line.end, page_id=line.page_id, quote=line.row, saved_by="code")
+                added += 1
+                good.add((line.item, line.end, True))
+                continue
             answer = call_tool(ctx, "financial", "save_fact", {"question_id": homes[line.item], "item": line.item, "value": line.value, "currency": line.currency, "scale": line.scale, "period_start": str(line.start) if line.start else None, "period_end": str(line.end), "page_id": line.page_id, "quote": line.row})
             if "fact_id" in answer:
                 added += 1
