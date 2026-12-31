@@ -1,8 +1,8 @@
 # Backend: Goal-Based Due Diligence Agent
 
-A FastAPI server that plans, researches, calculates and writes a cited due diligence report for three goals: lender, listed equity and start-up. The [PRD](../PRD_Goal_Based_Due_Diligence_Agent.md) says what it does, the [technical specification](../TECH_SPEC.md) how the parts fit, and the [finance reference](../due_diligence_agent_finance_reference_1.md) holds every formula. The rules follow **Rule Version 6**. PRD 1.13 and the third draft of the technical specification describe this backend as it is built.
+A FastAPI server that plans, researches, calculates and writes a cited due diligence report for three goals: lender, listed equity and start-up. The [PRD](../PRD_Goal_Based_Due_Diligence_Agent.md) says what it does, the [technical specification](../TECH_SPEC.md) how the parts fit, and the [finance reference](../due_diligence_agent_finance_reference_1.md) holds every formula. The rules follow **Rule Version 12**, the final version for the submission. PRD 1.13 and the third draft of the technical specification describe this backend as it is built.
 
-> Every verdict is a **draft recommendation. Not advice. A person decides.** The warning levels are **draft levels, not yet reviewed**. Dixon and Hans approved the five fixes of version 6.
+> Every verdict is a **draft recommendation. Not advice. A person decides.** The warning levels are **draft levels, not yet reviewed**. Hans approved version 12 on 31 December 2026. It isn't signed off by a qualified person, and its last test round gave 25 of 30 against a target of 27. That round tested the rules file, not this app, so never present it as the app's accuracy.
 
 ## Start it
 
@@ -78,6 +78,71 @@ To check only the four models:
 & $HOME\.venvs\finerint\Scripts\python -m app.agents.smoke
 ```
 
+## Look inside a run (internal only)
+
+### Local evaluation logs
+
+Every run writes one file, one JSON object on each line, and each line is saved at once:
+
+`backend/logs/eval/20261231T102655Z_lender_case_aa6c43138775_run_a189c55f9e16.jsonl` (start in UTC, goal, case, run)
+
+| Event | What it holds |
+|---|---|
+| `run_start`, `run_resume` | The request, uploaded files (names and types only), models, limits and rule version. `run_resume` follows the approval |
+| `node_start`, `node_end` | A step of the graph, its counts before and after, the next step and why |
+| `agent_start`, `agent_step`, `agent_end` | An agent's role, notes, steps, tokens, and why it ended |
+| `thinking` | The model's reasoning, if the platform returns it |
+| `llm`, `llm_error` | Agent, model, step, seconds, tokens (input, output, total, reasoning, cached), a short view of the prompt, the reply and the tools it asked for. An error has its type, status code and message |
+| `tool`, `tool_error` | Tool, arguments, seconds, result, and the IDs of the evidence |
+| `run_pause`, `run_end` | Status, total time, tokens in total and for each agent, and tool calls. The parts before and after the approval are added up |
+
+Chat questions and scanned uploads use models too, so they get a file of their own (`_chat_`, `_upload_`).
+
+```powershell
+& $HOME\.venvs\finerint\Scripts\python -m app.observe list
+```
+
+```powershell
+& $HOME\.venvs\finerint\Scripts\python -m app.observe show
+```
+
+- **Nobody but the team sees them.** No route, page or progress event reads these files, and Git ignores the folder.
+- **They aren't encrypted,** unlike the database. They hold company names, the answers given at the start and short pieces of public pages. **Text from uploaded files, pictures and keys is never written.** Deleting a case deletes its logs.
+- **On a server that others use,** set `EVAL_LOG_ENABLED=false`, or keep the folder on an encrypted disk.
+- `EVAL_LOG_FULL=true` keeps whole prompts and results. Files then get large.
+
+### Langfuse
+
+Langfuse shows the same runs on a website: steps, agents, model calls and tool calls inside each other, with times, errors and tokens.
+
+1. Sign up at the region you want. **Japan is closest to Hong Kong:** <https://jp.cloud.langfuse.com>. Others are the EU (<https://cloud.langfuse.com>) and the US (<https://us.cloud.langfuse.com>). An account belongs to one region only.
+2. Make an organisation and a project, then open **Settings**, **API Keys**, and create a pair of keys. The secret key is shown once.
+3. Put them into `backend/.env`:
+
+   ```
+   LANGFUSE_ENABLED=true
+   LANGFUSE_PUBLIC_KEY=pk-lf-...
+   LANGFUSE_SECRET_KEY=sk-lf-...
+   LANGFUSE_BASE_URL=https://jp.cloud.langfuse.com
+   ```
+
+4. Install the package, then check the keys. This sends one small test trace:
+
+   ```powershell
+   & $HOME\.venvs\finerint\Scripts\python -m pip install -r requirements.txt
+   ```
+
+   ```powershell
+   & $HOME\.venvs\finerint\Scripts\python -m app.observe check
+   ```
+
+5. Restart the server and run a case. In Langfuse, **Tracing** has one trace for each run, and **Sessions** groups them by case.
+
+- **By default only names, times, tokens and error types leave this computer.** `LANGFUSE_SEND_CONTENT=true` also sends short pieces of prompts, answers and tool results. Text from uploaded files is never sent.
+- **Without keys, or with `LANGFUSE_ENABLED=false`,** the server says so once and runs work as before. A Langfuse failure never stops a run.
+- **Costs** stay empty until you add a price for each model under **Settings**, **Models**, because Langfuse doesn't know SCNet's prices.
+- The agents call the model platform directly, not through LangChain. So the traces are made in `app/observe`, at the two places that every model call and every tool call goes through, and not with Langfuse's LangGraph handler, which would show the steps without tokens.
+
 ## Where things are
 
 | Folder | What it holds |
@@ -88,6 +153,7 @@ To check only the four models:
 | `app/tools` | The 21 tools, and which agent gets which |
 | `app/agents` | The model client, the prompts, each agent's step and the LangGraph run order |
 | `app/api`, `app/export` | The routes, live progress, and PDF and Word export |
+| `app/observe` | Internal evaluation logs and Langfuse traces. Users never see them |
 
 ## How a run goes
 
@@ -142,27 +208,33 @@ Real models on real filings made mistakes that no offline test had shown. Code n
 - **A researcher that only reads** is told halfway to save what it has found. If a figure that the decision turns on is still missing after round 1, round 2 looks for it by name (`key_figures` in `settings.yaml`).
 - **A record with a different name**, such as a parent company, never replaces the company the user typed.
 
-## What rule version 6 changed
+## What rule version 12 changed
 
-| Fix | In the code |
+All 74 changes of the [finance team's list](../RULES_CODE_CHANGES.md) are built. The main ones:
+
+| Area | What the code does now |
 |---|---|
-| **63** Banks | K7 also reads the latest quarter. A loss there is a Warning, or High with a dividend cut of half or more. One-off gains are left out of K6 and K7, and the reported K6 is shown beside it |
-| **64** Rating reviews | A review for downgrade at BBB- or Baa3 is a High event. A rating agency's own page confirms its own action, and nothing else |
-| **65** L18 | Operating cash before interest. High only if both of the last two years are below zero |
-| **66** Loans repayable on demand | L1, L5, L17 and T3 use the agreed schedule. A second L17 shows what happens if the bank asks for everything, as a Low finding |
-| **67** Funds that never close | Not built, because funds aren't in version 1 |
+| **Second runs** | If a loan fails its core test or T3, it is tested again without money owed to its owners, as trade loans if the papers don't say, or with cash dividends from associates and joint ventures. The best result is then "Lend with conditions". Both sets of figures are shown |
+| **T3** | Tests every whole number of years that T1 and T2 allow, counts lease payments, and lets a bank line cost interest and end |
+| **Stress test** | A loss gets bigger, and the rate rise applies to all borrowings except leases |
+| **No debt, no profit** | A business without interest that loses cash is High, and counts as below 1.00x |
+| **EBITDA** | One-off gains come out, impairments go back in, and US rent is counted once |
+| **One loss counts once** | One loss that makes several families High counts as one High, within limits |
+| **Shares** | A value supports a Buy only if it beats the price by more than 5% after costs. Peers count at the lower value. A second look comes before a Sell for companies that are still building and for life insurers. A 12-month target price is shown, and never changes the decision |
+| **Banks** | Uninsured deposits count towards three Warnings. Mainland banks have a 5% legal minimum. Smaller banks use their own liquidity ratios |
+| **Events** | Fines, investigations, waivers and renewals have their own codes. Code applies the size test for fines and the test for ended waivers |
+| **Sector levels** | Decide only if a stored document shows the sector case |
+| **The report** | "Model result:" stands before the decision, with a disclosure note close to it. "With conditions" always names a condition with a figure and a date |
 
-The technical specification changed too: the verdict names (`no_lend_for_now`, `no_lend`, `invest`, `dont_invest`…), `missing_information`, `company_type`, four borrower types, two more share questions (EQ-7 and EQ-8), a finding's `family`, and the figure names. The Decision agent can now lower a finding on L1, but never one on a failed core test.
-
-`tests/test_v6_rules.py` checks these rules against the real cases in the team's [test log](../test_log.md). The inputs for WellChange and Masonglory come from their SEC filings.
-
-**Versions 7 to 10 aren't built.** The finance reference in this repository is already version 10, which Hans hasn't approved yet. This code still follows version 6. The [list of code changes](../RULES_CODE_CHANGES.md) shows what to build, and in what order. Two of the changes are prepared for:
-- **68, stress on a loss:** set `stress.losses_grow` to `true` in `settings.yaml`.
-- **69 and 72, changes to T3:** all of T3 is in `_check_cover` and the two short functions above it, in `app/rules/loans.py`.
+- **`tests/test_v12_rules.py`** checks every example of the finance team's list, and each change by its number. `tests/test_v6_rules.py` keeps the real cases of the [test log](../test_log.md).
+- **Loosening rules need proof.** If a figure that they rest on isn't found, such as the money paid into joint ventures, the stricter first result stands.
+- **Choices of ours,** where the rules left something open: L13 and L16 also use EBITDA after rent under US rules. If the accounts don't say whether a one-off gain sits inside operating profit, it is taken out. If they don't say whether an owner's loan is inside the debt, it is added.
+- **Known limits of version 12** aren't fixed in code, as the finance team asked: a fee from one related company counts as normal profit, and profit stuck in stock and unpaid bills passes the lending ratios.
 
 **Where our numbers differ from the test log,** with the same decision each time:
-- **L5 for WellChange** is 0.09x, not 0.20x. We count the lease payments due in 12 months, as A13.1 does for GDS.
-- **T3 for WellChange** is 8.9x, not 4.6x. It meets the refinancing exception, so A3.10 leaves out repayments to other lenders.
+- **L5 for WellChange** is 0.09x, not 0.20x. We count the lease payments due in 12 months.
+- **T3 for WellChange** is higher than in the log. It meets the refinancing exception, so A3.10 leaves out repayments to other lenders.
+- **L5 and L17 for GDS** are 3.92x and 2.13x, not the 3.81x and 2.10x that A13.1 still shows. GDS reports under US rules, where rent is already taken off EBITDA, so A3.3 leaves its operating leases out of the debt due. No level changes. Dixon and Hans should correct A13.1.
 - **T3 for Masonglory** is 0.84x on the log's figures. With its total equity added, it meets the strong borrower exception, and T3 becomes 19x. The finance reviewers may want to look at this one.
 
 ## Known limits
@@ -191,5 +263,5 @@ The technical specification changed too: the verdict names (`no_lend_for_now`, `
 - **L18 without interest paid:** if adding it back could turn the figure positive, L18 stays a Warning.
 - **Without a loan request,** the plan leaves out LEN-1, LEN-6 and LEN-7 (A2.3), and the headline says "covers the borrower only, not a specific loan".
 - **"One Tier A source with nothing against it"** (PRD section 8) is read strictly. If a weaker source contradicts it, the question is "single source" even when the conflict is explained, so confidence is Medium at best.
-- **Rules that wait for a reviewer,** such as the latest quarter in K7 (fix 63), say so beside the ratio (`awaiting_confirmation` in `settings.yaml`).
-- **Not in version 1:** comparing runs (R13), custom templates (R15), Traditional Chinese reports, later goals and rule versions 7 to 10.
+- **Rules that wait for a reviewer** can say so beside the ratio (`awaiting_confirmation` in `settings.yaml`). None does at the moment.
+- **Not in version 1:** comparing runs (R13), custom templates (R15), Traditional Chinese reports and later goals.

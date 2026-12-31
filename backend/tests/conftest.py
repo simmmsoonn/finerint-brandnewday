@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import tempfile
 from datetime import date
 
 import pytest
@@ -15,6 +16,10 @@ from app.settings import Secrets, checklist
 
 from . import google_double
 
+# Before anything runs, also fixtures that several tests share: no test writes into the real log folder or sends anything to Langfuse, whatever backend/.env says.
+os.environ["EVAL_LOG_DIR"] = tempfile.mkdtemp(prefix="finerint-eval-logs-")
+os.environ["LANGFUSE_ENABLED"] = "false"
+
 GDS = "GDS Holdings Limited"
 
 
@@ -28,7 +33,7 @@ def pytest_collection_modifyitems(config, items):
 
 @pytest.fixture(autouse=True)
 def quiet_observation(tmp_path, monkeypatch):
-    """No test ever writes into the real log folder or sends anything to Langfuse, whatever backend/.env says."""
+    """Each test has a log folder of its own."""
     monkeypatch.setenv("EVAL_LOG_DIR", str(tmp_path / "eval-logs"))
     monkeypatch.setenv("LANGFUSE_ENABLED", "false")
     langfuse_sink.shutdown()

@@ -1,6 +1,6 @@
 # Technical Specification
 
-**Third draft, 30 December 2026 · Matches the backend as built, [PRD](PRD_Goal_Based_Due_Diligence_Agent.md) version 1.13 and finance rule version 6**
+**Third draft, 30 December 2026 · Matches the backend as built, [PRD](PRD_Goal_Based_Due_Diligence_Agent.md) version 1.13 and finance rule version 12**
 
 The PRD says **what** to build. The [finance reference](due_diligence_agent_finance_reference_1.md) holds the **formulas and rules**. This file says **how the parts fit together**. The [build plan](BUILD_PLAN.md) says **in what order**.
 
@@ -32,6 +32,7 @@ The PRD says **what** to build. The [finance reference](due_diligence_agent_fina
 | **Models** | One OpenAI-compatible client in `agents/models.py` |
 | **Export** | `reportlab` (PDF), `python-docx` (Word) |
 | **Login** | Google, or an email address and a password. `google-auth` checks Google's signed token, `argon2-cffi` hashes passwords. `cryptography` locks the owner keys |
+| **Evaluation** | Local JSONL logs, and Langfuse if its keys are set ([backend README](backend/README.md)). Internal only |
 | **Backend tests** | `pytest` |
 | **Frontend** | Next.js 16, React 19, TypeScript, TanStack Query. See the [frontend README](frontend/README.md) |
 | **Shared types** | `openapi-typescript` generates `frontend/src/api/schema.d.ts` from <http://localhost:8000/openapi.json> |
@@ -282,7 +283,7 @@ All addresses start with `/api`. Every request except `GET /health`, `/auth/goog
 
 Each event has a number. After a lost connection, send the last one as `Last-Event-ID`, and the stream goes on from there.
 
-**What to show as the verdict:** `verdict.headline` from the report. It is the label, plus "covers the borrower only, not a specific loan" if nobody asked for a loan. Show `verdict.notice` and `verdict.review_status` beside it. `verdict.label` is the short form. If `verdict.settled_because` has text, show it too: it says that the decision runs disagreed, and what was used.
+**What to show as the verdict:** `verdict.headline` from the report. It is "Model result: " and the label, plus "(covers the borrower only, not a specific loan)" if nobody asked for a loan. Show `verdict.disclosure`, `verdict.notice` and `verdict.review_status` close to it. `verdict.label` is the short form. If `verdict.settled_because` has text, show it too: it says that the decision runs disagreed, and what was used.
 
 ### What each screen calls
 
@@ -378,7 +379,7 @@ These become the files in `backend/config/checklists`. Each goal uses the shared
 | ID | Question | Researcher | Critical | Rules |
 |---|---|---|---|---|
 | `LEN-1` | What is the loan for, and what cash will repay it? | Goal | Yes | A3.1, A3.7, T4 |
-| `LEN-2` | Can cash flow cover interest and principal, in normal and stressed cases? | Financial | Yes | L1, L2, L11, L13, L16, L18, T1 to T3, A3.5 |
+| `LEN-2` | Can cash flow cover interest and principal, in normal and stressed cases? | Financial | Yes | L1, L2, L11, L13, L16, L18, L19, T1 to T3, A3.5 |
 | `LEN-3` | What does the company owe, to whom, and when is it due? | Financial | Yes | L3, L4, L5, L8, L9, L14, L15 |
 | `LEN-4` | How strong are cash and working capital? | Financial | No | L5, L6, L7, L12, L17 |
 | `LEN-5` | Are there covenant breaches, waivers, going-concern doubts or auditor problems? | Legal | Yes | A3.6, A11 |
@@ -405,7 +406,7 @@ If there is no loan request, the plan leaves out `LEN-1`, `LEN-6` and `LEN-7` (A
 | ID | Question | Researcher | Critical | Rules |
 |---|---|---|---|---|
 | `STA-1` | Are the founders' experience and key claims proven? | Legal | Yes | A5.4 |
-| `STA-2` | How much revenue is signed, and how much is pilots or forecasts? | Goal | Yes | S5, S7, S8, A5.4 |
+| `STA-2` | How much revenue is signed, and how much is pilots or forecasts? | Goal | Yes | S5, S7, S8, S9, A5.4 |
 | `STA-3` | Do the unit economics work, and how long will the cash last? | Financial | Yes | S1 to S4, S6, M1 to M4 |
 | `STA-4` | How large is the real market, and who else serves it? | Business | No | A5.4 |
 | `STA-5` | Does the company own its technology and intellectual property? | Legal | Yes | A5.4 |
@@ -413,7 +414,7 @@ If there is no loan request, the plan leaves out `LEN-1`, `LEN-6` and `LEN-7` (A
 
 ## 6. Figures the calculator needs
 
-Agents save figures under exactly these names. **The full list, with a description of each, is `backend/config/figures.yaml`.** It has more names than the summary below. A ratio with a missing required figure returns `not_found`.
+Agents save figures under exactly these names. **The full list, with a description of each, is `backend/config/figures.yaml`.** It has more names than the summary below. `rare: true` marks figures that only some companies have, such as `owner_loans` or `trade_loans`: nobody is reminded when they are missing. A ratio with a missing required figure returns `not_found`.
 
 **Shared figures:** `revenue`, `cost_of_sales`, `operating_profit`, `ebit`, `depreciation_amortisation`, `adjusted_ebitda`, `interest_expense`, `net_profit`, `pre_tax_profit`, `operating_cash_flow`, `capital_spending`, `cash_unrestricted`, `cash_restricted`, `short_term_debt`, `long_term_debt`, `lease_liabilities`, `total_equity`, `total_assets`, `total_liabilities`, `current_assets`, `current_liabilities`, `inventory`, `receivables`, `payables`, `largest_customer_revenue`, `interest_income`, `interest_capitalised`, `interest_paid`, `interest_received`, `perpetual_securities`, `guarantees_given`, `loans_to_outside_parties`, `unhedged_foreign_debt`
 
@@ -439,13 +440,13 @@ Agents save figures under exactly these names. **The full list, with a descripti
 
 **Special cases**
 
-- **Leases missing:** calculate without them and add a note. If they are reported, include them. Under US accounting rules, add operating leases too (A2.1). The A13.1 figures include them.
+- **Leases missing:** calculate without them and add a note. If they are reported, include them. Under US accounting rules, operating leases count in L3 and L4, with the rent added back to EBITDA. Rent is already taken off EBITDA there, so they don't count as debt due in L1, L5, L17 and T3 (A3.3).
 - **Count leases once:** `lease_liabilities` holds only leases that aren't already inside reported debt. For GDS that is the 1,313.6 of operating leases.
 - **Restricted cash not separated:** use total cash and add a note.
 - **Undrawn credit lines:** calculate L5 and L17 with and without them. If the report doesn't say they are committed, ask for proof (A2.1 rule 14).
 - **`principal_due_12m` missing:** use total short-term debt and label the ratio an **estimate** (note on L1).
 - **`maintenance_capex` missing:** use depreciation, but never more than total capital spending, and label the ratio an **estimate** (A2.1 rule 13).
-- **`cash_tax` missing:** use `income_tax_expense` and label the ratio an **estimate**.
+- **`cash_tax` missing:** use `current_tax_charge`, then `income_tax_expense`, and label the ratio an **estimate**.
 - **`capex_next_12m` missing:** use last year's `capital_spending` and label the ratio an **estimate** (note on L17).
 - **Loans the bank can call back at any time:** use the agreed schedule for L1, L5, L17 and T3, and show L17 again with the full amount (A3.3).
 - **Prior-year figures** use the same name with an earlier period.
@@ -460,28 +461,28 @@ Formulas and levels are in the finance reference. This section settles what it l
 
 ### 7.1 Which EBITDA sets the level
 
-Show both. **Adjusted EBITDA sets the level** only if the company published a full list of adjustments. Otherwise use unadjusted EBITDA. The code always uses the general level first. The Decision agent can then lower it if evidence shows that a sector level in A3.4 applies.
+Show both. **Adjusted EBITDA sets the level** only if the company published a full list of adjustments. Otherwise use unadjusted EBITDA without one-off gains and with impairments added back (A2.1). **The sector level in A3.4 decides if a stored document shows that the sector case applies** (`sector_evidence`). The general level is then shown beside it. The sector that a user typed isn't proof.
 
 ### 7.2 Stress test
 
 | Case | EBITDA | Interest |
 |---|---|---|
-| **Base** | Last 12 months. After a confirmed shutdown, zero, labelled an estimate (A3.2) | Last 12 months |
-| **Downside** | Down 20% | Plus 1 point on floating-rate debt |
-| **Severe** | Down 35%, then less the largest customer's share of gross profit | Plus 2 points on floating-rate debt |
+| **Base** | Last 12 months. After a confirmed shutdown, current trading, or zero if there is no figure (A3.2) | Last 12 months |
+| **Downside** | Down 20%. A loss gets 20% bigger | Plus 1 point on all borrowings except leases |
+| **Severe** | Down 35%, then less the largest customer's share of gross profit | Plus 2 points on all borrowings except leases |
 
 - Tax, maintenance spending and principal due stay the same in every case.
 - Calculate L1, L16 and L17 in all three cases. Only L16 and L17 can change the verdict (A3.5).
-- If floating-rate debt is unknown, apply the increase to all debt and add a note.
 - If the largest customer is unknown, leave out that part of the severe case and add a note.
 
 ### 7.3 Families
 
 Use the family table in A2.2. **Each family gives one finding,** at the level of its worst ratio.
 
-- **Warnings in three or more families count as one High.** Warnings with an asterisk don't count, except K4 and K8.
+- **Warnings in three or more families count as one High.** Warnings with an asterisk don't count, except K4, K8 and K9.
 - **High in two or more families** gives the worst verdict for equity, start-ups, banks and insurers. It doesn't apply to loans to ordinary borrowers.
-- **An asterisk level is capped at Warning,** except the five exceptions in A2.2.
+- **An asterisk level is capped at Warning,** except the six exceptions in A2.2.
+- **One loss counts once** (A2.2). Each ratio keeps its own level, but families that are High only because of the same loss count as one. `one_loss` in the saved inputs names them.
 - **Rules and governance** is one family for every High finding that comes from a rule, not a ratio. One fact counts only once.
 - **A low L1 is a Warning, not High,** if the refinancing or strong borrower exception applies. The strong borrower exception also covers L17 in the Downside case (7.6).
 
@@ -491,7 +492,7 @@ Use the family table in A2.2. **Each family gives one finding,** at the level of
 |---|---|
 | Event listed as Critical in A3.6 or A11, confirmed by a Tier A or B source | Critical |
 | The same event reported only by Tier C sources | "Possible" critical event: `no_lend_for_now`, `hold` or `dont_invest_for_now`. Tier D reports are ignored (A2.5) |
-| CET1 ratio below 4.5%, or insurer solvency below 100% (A4.9) | Critical |
+| CET1 ratio below its legal minimum (4.5% in Hong Kong, 5% for a mainland bank, elsewhere the regulator's own), or insurer solvency below 100% (A4.9) | Critical |
 | High event in A2.5 or A11, confirmed by a Tier A or B source | High, in its A2.2 family |
 | High event not confirmed | `no_lend_for_now`, `hold` or `dont_invest_for_now`. It doesn't count towards two High families |
 | Medium event in A2.5 or A11 | Medium. Listed as a risk, with no effect by itself |
@@ -521,21 +522,24 @@ Follow A2.3, and count open A2.3 numbers (section 5). A question is **answered**
 
 **"The downside case fails"** means L16 or L17 below 1.00x in the Downside case for a lender (A3.5), and a yearly return below 0% in the bear case for equity (A2.4). L1 alone never triggers it. For a borrower that meets the strong borrower exception (A2.2), only L16 counts.
 
-**The lender core test** fails if L16 **and** L17 are both below 1.00x in the base case, if T3 fails on every allowed schedule, or if the loan type isn't offered (A3.10). The code tries the requested period, then the longest one allowed.
+**The lender core test** fails if L16 **and** L17 are both below 1.00x in the base case, if T3 fails on every allowed schedule, or if the loan type isn't offered (A3.10). The code tries the requested period, then every whole number of years that T1 and T2 allow, the longest first.
 
-**For banks and insurers,** the lender core test fails if K1, K2, K3 or N1 is below its legal minimum. L16, L17 and T1 to T4 don't apply. If K7 is High, the best verdict is `lend_with_conditions` (A2.4).
+**Second runs.** If the core test or T3 fails, code tries again without money owed to owners (A3.3), with short-term loans as trade loans (A3.10), and with cash dividends from associates (A3.2). If one passes, the best verdict is `lend_with_conditions`, and `second_run` says why. Two more runs, with the full tax charge and without income that may not last, can only add a condition.
 
-> **Newer rule versions change some of these rules,** among them T3 and the stress test for loss-making companies. **The backend still follows version 6.** The [list of code changes](RULES_CODE_CHANGES.md), now for version 12, shows what the code must do differently. Keep T3 easy to edit: it is still the least proven rule.
+**For banks and insurers,** the lender core test fails if K1, K2, K3 or N1 is below its legal minimum. A smaller bank uses LMR and CFR in place of K2 and K3. L16, L17 and T1 to T4 don't apply. If K7 is High, the best verdict is `lend_with_conditions` (A2.4).
+
+**"With conditions" always names one that can be checked.** If no rule names one, code writes one with a figure and a date, and labels it our own choice (A2.7).
 
 ### 7.7 Expected return for listed equity
 
 1. **Default:** code runs the DCF recipe in A4.7, with bear, base and bull cases weighted 25%, 50% and 25%. The rate is never below 8%.
 2. **The web app doesn't ask for a share price or target prices.** The request still accepts them. **If target prices and probabilities are sent,** code uses them instead and says so in the report. The probabilities must add up to 100%.
 3. **Compare the yearly return, after 0.217% trading costs, with the required return:** the cost of equity, but never below 8%.
-4. **Buy needs a second method** that agrees, such as peer multiples from at least four companies (A4.4). With one method, or methods that disagree, the best verdict is `hold`. A higher row in A2.4 still gives `sell`: a yearly return below 0%, a confirmed Critical event, or High findings in two families.
-5. **Banks and insurers** use fair price-to-book (A4.9).
-
-6. **Currency.** A Hong Kong share is often priced in HKD while the company reports in RMB or USD. Code converts every amount from the accounts into the price's currency, with the closing rate nearest to the date of the price (`fx_rate_closing`). HKD and USD use the peg. RMB can also be worked out from the USD rate and the peg. It never assumes 1 to 1.
+4. **Buy needs a second method** that agrees, such as peer multiples from at least four companies (A4.4). A method counts as above the price only if its value beats it by more than 5% after trading costs. With one method, or methods that don't all do that, the best verdict is `hold`. If P/E and EV/EBITDA both work, the lower value counts. A higher row in A2.4 still gives `sell`: a yearly return below 0%, a confirmed Critical event, or High findings in two families.
+5. **Banks and insurers** use fair price-to-book (A4.9), without one-off gains and with a cost of equity of at least 8%.
+6. **A second look** can turn a `sell` for a return below 0% into a `hold`, never into a `buy`: for a company that is still building (A4.7), for a life insurer (A4.9), and if one year was closed by the authorities. `valuation.second_look` says why.
+7. **A 12-month target price** is in `valuation.target`: one price, a range, or the reason why there is none. It never changes the verdict.
+8. **Currency.** A Hong Kong share is often priced in HKD while the company reports in RMB or USD. Code converts every amount from the accounts into the price's currency, with the closing rate nearest to the date of the price (`fx_rate_closing`). HKD and USD use the peg. RMB can also be worked out from the USD rate and the peg. It never assumes 1 to 1.
 
 If the share price, its currency, the exchange rate or the figures for both methods are missing, the verdict is `hold`, with `missing_information` set to true. If a share price is sent with a case, send `share_price_currency` too.
 
@@ -590,13 +594,14 @@ sector_levels:
     L4: {healthy: 4.0, high: 7.0}
     L13: {healthy: 2.75, high: 1.75}
 stress:
+  losses_grow: true
   downside: {ebitda_change: -0.20, rate_points: 0.01}
   severe: {ebitda_change: -0.35, rate_points: 0.02, lose_largest_customer: true}
 equity: {minimum_rate: 0.08, sell_below: 0.0, trading_cost: 0.00217, years_to_value: 3}
 sme: {manufacturing_staff_below: 100, other_staff_below: 50, group_sales_max_hkd: 500000000}
 market: {base_rate: 0.045, checked_on: 2026-12-30}
-cost_of_equity_estimate: {valid_days: 100, beta: 1}  # And a rate and a premium for RMB and HKD. Refresh monthly
-awaiting_confirmation: {K7: "Fix 63. Hans still has to confirm it"}  # Shown beside the ratio
+cost_of_equity_estimate: {valid_days: 100, beta: 1}  # And a rate and a premium for RMB, HKD and USD. Refresh monthly
+awaiting_confirmation: {}  # Rules that a reviewer still has to confirm are named beside the ratio
 search_depth: advanced  # basic halves the search credits
 labels:
   review_status: "Draft levels, not yet reviewed"
@@ -627,6 +632,7 @@ blocked_sites: [hkex.com.hk, hkexnews.hk, hkexgroup.com]
 - **Web pages:** HTTP and HTTPS only. Block internal addresses, also after a redirect.
 - **SEC EDGAR:** at most 10 requests a second, and always send the team's contact email.
 - **Keys:** read from `backend/.env`. Never logged, returned by a request or sent to a model.
+- **Evaluation logs** (`backend/logs/eval`) are internal and not encrypted. They never hold keys, pictures or the text of uploaded files, no request returns them, and Git ignores them. By default Langfuse gets names, times, tokens and error types, and no text.
 
 ## 11. Choices made to fill gaps
 

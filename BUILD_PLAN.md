@@ -1,6 +1,6 @@
 # Build Plan
 
-**Deadline: 3 January 2027 · Two people · Follows [PRD](PRD_Goal_Based_Due_Diligence_Agent.md) version 1.13. The backend follows finance rule version 6**
+**Deadline: 3 January 2027 · Two people · Follows [PRD](PRD_Goal_Based_Due_Diligence_Agent.md) version 1.13. The backend follows finance rule version 12**
 
 > **Where we are, 31 December 2026.** The backend and the web app are built for all three goals, on the branch `feat/frontend`. Real runs for GDS (loan and shares) and Prenetics (start-up) finished from start to end. A tick means that the part is built and its automatic tests pass.
 
@@ -10,7 +10,7 @@
 2. **Run** `./run_app.sh` in the main folder, and open <http://localhost:5173>.
 3. **To change a screen,** read the [frontend README](frontend/README.md).
 
-**Still open:** Google sign-in needs `GOOGLE_CLIENT_ID`, and "Forgot password?" needs the `SMTP` lines. Both go in `backend/.env`. The rules still follow version 6. The [list for version 9](RULES_V9_CODE_CHANGES.md) isn't built.
+**Still open:** Google sign-in needs `GOOGLE_CLIENT_ID`, and "Forgot password?" needs the `SMTP` lines. Both go in `backend/.env`. Langfuse needs its two keys there too, and works without them. The rules follow version 12, the final one: all 74 points of the [list of code changes](RULES_CODE_CHANGES.md) are built.
 
 **The user's path:** sign in with Google or a password → `POST /cases` → upload files → `POST /runs` → approve at `awaiting_approval` → watch `/progress` → at `finished`, read `/report` → `/export`.
 

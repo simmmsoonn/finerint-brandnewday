@@ -11,6 +11,7 @@
 |Section|Change|
 |---|---|
 |**3, 4, 5, 7, 8, 9, 10, 11, 12, 14, 16**|Version 1.13: matched to the backend as built. **The user approves the company and the plan, and nothing after that.** Also the models in use, limits, loan questions left out without a loan request, and what isn't built|
+|**5, 7, 8, 9**|31 December 2026: the backend follows finance rule version 12, the final one for the submission. "Model result:" and a disclosure note stand with every decision, and shares show a 12-month target price|
 |**5, 6, 7, 8, 9, 13, 16, B1, B3**|Version 1.11: matched to finance rule version 6. New ratio IDs, verdict names, GDS figures and SME definition|
 |**1, 3, 4, 10**|Version 1.4: Hong Kong companies only, with a scope check before research starts|
 |**5**|Each checklist row now points to its ratios and rules in the finance reference|
@@ -567,7 +568,7 @@ for them by name. A11 has the full list, with deadlines, public float and transa
 |**Listed-equity investor**|Buy; Hold (also when information is missing); Sell|“Ask investor relations to reconcile the 18% profit rise with the fall in operating cash. Review at interim results.”|
 |**Start-up investor**|Invest; Invest with conditions; Don't invest for now (information is missing); Don't invest|“Get the signed IP assignment from the founder’s former university before the term sheet.”|
 
-**Without a loan request,** a lender headline reads, for example, "Lend: covers the borrower only, not a specific loan".
+**Without a loan request,** a lender headline reads, for example, "Model result: Lend (covers the borrower only, not a specific loan)".
 
 Every verdict is labelled **"Draft recommendation. Not advice. A person decides."** "Sell" means sell if the shares are held, and don't buy if they are not. "Hold" means don't add or open a position yet. The names match A2.7.
 

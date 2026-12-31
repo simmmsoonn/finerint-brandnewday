@@ -2,6 +2,8 @@
 
 **For Yohanes · 31 December 2026 · Compared with the backend on `main` at commit `13597cc`**
 
+> **Built on 31 December 2026: all 74 changes.** `rule_version` is 12, and `backend/tests/test_v12_rules.py` checks every example in section 10. The [backend README](backend/README.md) lists our choices where the rules left something open. One point is still for Dixon and Hans: GDS in A13.1 should expect L5 of 3.92x and L17 of 2.13x.
+
 This list says what the backend must change to go from rule version 6 to version 12. **Hans chose version 12 as the final version for the submission on 3 January 2027.** No new rules will be added before then. Numbers in brackets are the change numbers in C1 of the [finance reference](due_diligence_agent_finance_reference_1.md). If this list and the rules disagree, the rules are right.
 
 **This list comes from reading the code. Nothing was run, and no code was changed.** Sections 1 to 8 were written at commit `75b1829`. Since then, the decision logic in `backend/app/rules` hasn't changed: only `equity.py` did, and it only saves more figures for the report.
