@@ -69,3 +69,7 @@
 - No rule changes until the round ends, and no company is replaced after this point. HKEX sites and mirror copies aren't opened.
 
 **Limits known in advance:** the later history of Republic First, Carvana, CoreWeave, StubHub, Boeing and some shares is partly known. Search summaries showed a few headline figures while documents were collected, among them the yearly charges of the gold ETFs. Sunny Optical's report is dated 30 April 2025, so its test date is one month later. This is the third round in a row after a failed one, so a pass is weaker proof than a pass at the first try.
+
+## First check locked
+
+31 December 2026, 16:55 Hong Kong time, before the second check started. SHA-256 of all 30 first answers: `2d9d0eae03b002fe650a189194ab0930d73867fdbb472336dec89807d64d0417`.
