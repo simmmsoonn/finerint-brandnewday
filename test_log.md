@@ -1857,6 +1857,8 @@ The [plan](test_records/round_9/plan.md) was pushed to GitHub before any ratio w
 
 **Not fully blind.** Several searches in both checks showed news from after the test dates. The checkers say they didn't use it. In the second check, the four checkers wrote to one shared folder and saw each other's file names, but not the first check, which was locked elsewhere.
 
+**One document was cut off.** The annual report behind case 25 (BlackRock World Mining) was only partly downloaded: the text stops after page 1,370 of 2,390. Both checks had read the audit opinion on page 1,368, so the result stands. The download script now rejects half files.
+
 **Locks.** First check SHA-256 `49945b13...`, pushed before the second started. Second check SHA-256 `09392d6bbc43d78f2e3713045970e955e24715752e7070b3a72cc50d01c6a0c7`.
 
 No rule was changed during the round.

@@ -11,7 +11,10 @@ def one(a):
     if "sec.gov" in u and "@" not in who: return n+" STOPPED: set SEC_CONTACT first"
     ua="FinanceResearch "+who if "sec.gov" in u else "Mozilla/5.0"
     if not os.path.exists(f):
-        c=subprocess.run(["curl","-sL",*(["--compressed"] if "sec.gov" in u else []),"-m","180","-A",ua,"-o",f,"-w","%{http_code}",u],capture_output=True,text=True).stdout
+        q=subprocess.run(["curl","-sL",*(["--compressed"] if "sec.gov" in u else []),"-m","180","-A",ua,"-o",f,"-w","%{http_code}",u],capture_output=True,text=True); c=q.stdout
+        if q.returncode:  # a download that ran out of time leaves half a file
+            if os.path.exists(f): os.remove(f)
+            return f"{n} {c} FAILED, curl error {q.returncode}. Run it again"
     else: c="cached"
     if not os.path.exists(f): return f"{n} {c} FAILED, empty answer"
     if c not in("200","cached"): os.remove(f); return f"{n} {c} FAILED, nothing saved"
