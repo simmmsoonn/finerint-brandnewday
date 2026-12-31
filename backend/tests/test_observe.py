@@ -2,6 +2,7 @@
 import json
 import logging
 import threading
+import time
 import uuid
 from datetime import date
 from types import SimpleNamespace
@@ -247,7 +248,7 @@ def langfuse(monkeypatch):
     kept = InMemorySpanExporter()
     made = sdk.Langfuse(public_key=f"pk-lf-{uuid.uuid4()}", secret_key="sk-lf-test", base_url="http://localhost:9", tracer_provider=TracerProvider(), span_exporter=kept)
     monkeypatch.setattr(langfuse_sink, "client", lambda settings=None: made)
-    monkeypatch.setattr(langfuse_sink, "flush", lambda seconds=15: made.flush())
+    monkeypatch.setattr(langfuse_sink, "send_soon", made.flush)
     yield kept
     made.shutdown()
 
@@ -358,3 +359,28 @@ def test_a_long_case_id_is_no_problem():
     run = LangfuseRun(fake, run_id="r", case_id="é" * 300, user_id="", goal="lender", kind="run", metadata={})
     assert len(run._about["session_id"]) == 200 and run._about["session_id"].isascii() and run._about["user_id"] == "local"
     assert Context and OwnerStore
+
+
+def test_nobody_waits_for_langfuse(monkeypatch):
+    """The end of a run and every chat answer used to wait up to 15 seconds for it."""
+    sent, slow = threading.Event(), threading.Event()
+    monkeypatch.setattr(langfuse_sink, "_client", SimpleNamespace(flush=lambda: (slow.wait(5), sent.set()), shutdown=lambda: None))
+    began = time.monotonic()
+    langfuse_sink.send_soon()
+    assert time.monotonic() - began < 0.5 and not sent.is_set()
+    slow.set()
+    assert sent.wait(5)
+
+
+def test_a_file_uploaded_during_a_run_is_hidden_too(store):
+    case = store.add_case(make_case())
+    ctx = make_context(store, case)
+    ctx.trace = open_trace(ctx)
+    words = "The applicant Chan Siu Ming owes 4,812,773 dollars to three private lenders"
+    document = store.add_document(case.id, title="Application", kind="upload", document_type="loan_application", tier="D", content=b"x", published_on=date(2026, 5, 1), pages=[{"text": words}])
+    [page] = store.pages(case.id, document.id)
+    assert words in call_tool(ctx, "financial", "read_page", {"page_id": page.id})["text"]
+    ctx.trace.note("financial", f"I read this: {words}", None)
+    ctx.trace.run_end("completed")
+    written = ctx.trace.path.read_text(encoding="utf-8")
+    assert "Chan Siu Ming" not in written and "4,812,773" not in written and written.count(UPLOADED) >= 2

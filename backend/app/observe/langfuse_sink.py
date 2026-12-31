@@ -74,8 +74,15 @@ def _within(seconds: float, work: Any) -> None:
 
 
 def flush(seconds: float = 15) -> None:
+    """Sends what is waiting, and waits for it."""
     if _client is not None:
         _within(seconds, _quiet(_client.flush))
+
+
+def send_soon() -> None:
+    """The same without waiting. A person's answer, or the end of a run, must never wait for Langfuse. shutdown() sends what is left."""
+    if _client is not None:
+        threading.Thread(target=_quiet(_client.flush), name="langfuse", daemon=True).start()
 
 
 def shutdown(seconds: float = 15) -> None:

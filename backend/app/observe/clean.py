@@ -17,12 +17,18 @@ class Cleaner:
     """private: the pages of uploaded files, as page ID -> text. secrets: values that must never appear anywhere."""
 
     def __init__(self, private: dict[str, str] | None = None, secrets: Iterable[str] = ()):
-        self._pages = set(private or {})
+        self._pages: set[str] = set()
         self._secrets = sorted({secret for secret in secrets if secret and len(secret) >= 6}, key=len, reverse=True)
-        self._known: set[int] = set()
-        for text in (private or {}).values():
+        self._known: frozenset[int] = frozenset()
+        self.add(private or {})
+
+    def add(self, private: dict[str, str]) -> None:
+        """Replaces the two sets at once, so an agent that is writing a line in another thread never sees one half-filled."""
+        known = set(self._known)
+        for text in private.values():
             plain = "".join(text.split()).casefold()
-            self._known.update(hash(plain[at: at + _WINDOW]) for at in range(0, len(plain) - _WINDOW + 1, _STEP))
+            known.update(hash(plain[at: at + _WINDOW]) for at in range(0, len(plain) - _WINDOW + 1, _STEP))
+        self._known, self._pages = frozenset(known), self._pages | set(private)
 
     @property
     def has_private(self) -> bool:

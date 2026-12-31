@@ -92,6 +92,7 @@ def call_tool(ctx: "Context", agent: str, name: str, raw: str | dict[str, Any]) 
     started, error, wrong = time.monotonic(), None, None
     result: dict[str, Any]
     given: Any = raw
+    ctx.hide_new_uploads()
     record = ctx.trace.tool_start(agent, name, raw)
     try:
         if name not in AGENT_TOOLS[agent]:

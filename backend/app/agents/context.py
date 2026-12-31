@@ -110,6 +110,7 @@ class Context:
         self.deadline = time.monotonic() + config()["limits"]["run_minutes"] * 60
         self._searches: dict[tuple[int, str], int] = defaultdict(int)
         self._lock = threading.Lock()
+        self._hidden: set[str] = set()  # Pages of uploads that the internal log already leaves out
         self._index: CaseIndex | None = None
 
     @property
@@ -137,6 +138,16 @@ class Context:
         """Pages of files the user uploaded. Their words and figures never go into a web search."""
         uploads = {document.id for document in self.store.documents(self.case_id) if document.kind == "upload"}
         return {page_id for page_id, document_id, _ in self.store.page_places(self.case_id) if document_id in uploads} if uploads else set()
+
+    def hide_new_uploads(self) -> None:
+        """A file can be uploaded while a run goes on. Its words must be known to the internal log before an agent reads them."""
+        if self.trace is QUIET:
+            return
+        with self._lock:
+            new = self.private_pages() - self._hidden
+            if new:
+                self.trace.hide({page.id: page.text for page in self.store.pages(self.case_id) if page.id in new})
+                self._hidden |= new
 
     def check_stop(self) -> None:
         if self.stop.is_set():

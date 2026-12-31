@@ -77,6 +77,10 @@ class Trace:
         self._earlier = 0.0  # Seconds of the parts before a pause
         self.path = file.path if file else None
 
+    def hide(self, pages: dict[str, str]) -> None:
+        """Pages of a file that was uploaded after the run began."""
+        self.clean.add(pages)
+
     # ---------------------------------------------------------------- lines
     def _write(self, event: str, **fields: Any) -> None:
         if self._file is None:
@@ -139,7 +143,7 @@ class Trace:
         if self._file:
             self._file.close()
         if self._langfuse:
-            langfuse_sink.flush()
+            langfuse_sink.send_soon()
 
     # ---------------------------------------------------------------- graph steps and agents
     @contextmanager
