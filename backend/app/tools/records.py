@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import Field, field_validator
 
-from ..data.quotes import find_quote, in_percentage_row, is_percentage, number_in_quote
+from ..data.quotes import find_quote, in_percentage_row, is_percentage, number_in_quote, with_points
 from ..data.store import NotFound, new_id
 from ..rules.compare import compare, compare_words
 from ..rules.engine import about_a_loan
@@ -34,7 +34,7 @@ def clean_number(value: Any) -> Any:
         return str(value)
     if not isinstance(value, str):
         return value
-    text = value.strip().replace(",", "").replace("\u2212", "-").replace(" ", "")
+    text = with_points(value.strip()).replace(",", "").replace("\u2212", "-").replace(" ", "")
     if match := re.fullmatch(r"\((\d+(?:\.\d+)?)\)", text):
         return f"-{match.group(1)}"
     return text.rstrip("%x") or None

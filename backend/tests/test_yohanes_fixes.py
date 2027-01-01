@@ -677,3 +677,12 @@ def test_a_sentence_that_goes_on_from_a_row_stays_beside_it():
     made.goes_on, made.said = {}, lambda *keys: [row, next_one, alone]
     rows, rest = made._agent_rows({"key": "financial_check", "table": "checks"})
     assert rows == [row] and rest == [alone] and made.words(row).endswith("So the profit was backed by cash.")
+
+
+def test_a_decimal_comma_is_a_decimal_point():
+    from app.data.quotes import number_in_quote, with_points
+    from app.tools.records import clean_number
+    row = "| Tencent Holdings Ltd | SEHK:700 | 0,75 |"
+    assert number_in_quote("0.75", row) and not number_in_quote("075", row) and not number_in_quote("75", row)
+    assert clean_number("0,75") == "0.75" and clean_number("15,1") == "15.1" and clean_number("369,281") == "369281" and clean_number("1,234,567.8") == "1234567.8"
+    assert with_points("751,766 660,257") == "751,766 660,257" and number_in_quote("751766", "Revenues 751,766 660,257") and with_points("13,1 x") == "13.1 x"
