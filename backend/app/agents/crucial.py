@@ -268,7 +268,7 @@ def look_early(ctx: "Context") -> None:
 
 
 def fetch_price(ctx: "Context") -> None:
-    """The closing price from the data service, if the person gave none. They see it on the plan page with its date and source, and can change it."""
+    """The share price from Yahoo Finance or the backup, if the person gave none. They see it on the plan page with its date and source, and can change it."""
     case = ctx.case
     if case.goal != "equity" or case.intake.share_price or not case.company.stock_code or not ctx.services.market.ready():
         return
@@ -279,7 +279,7 @@ def fetch_price(ctx: "Context") -> None:
         return
     intake = case.intake.model_copy(update={"share_price": quote.price, "share_price_currency": quote.currency, "share_price_date": quote.day, "share_price_source": quote.source})
     ctx.store.update_case(ctx.case_id, intake=intake)
-    ctx.say("intake", f"Found the closing price of {quote.day}: {quote.currency} {quote.price}")
+    ctx.say("intake", f"Found the share price of {quote.day}: {quote.currency} {quote.price}")
 
 
 def company_key(case: Case) -> str:

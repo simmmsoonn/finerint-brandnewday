@@ -452,7 +452,7 @@ class Builder:
         intake = self.case.intake
         if intake.share_price:
             origin = price_origin(intake.share_price_source)
-            source = f"{origin[:1].upper()}{origin[1:]}{'' if intake.share_price_source == AUTOMATIC else '. Not checked by our AI agent'}"
+            source = f"{origin[:1].upper()}{origin[1:]}{'' if intake.share_price_source in AUTOMATIC else '. Not checked by our AI agent'}"
             return f"{intake.share_price_currency or ''} {intake.share_price}".strip(), intake.share_price_currency, e(source), intake.share_price_date
         fact = next((fact for fact in sorted(self.data.facts, key=lambda fact: -(fact.period_end.toordinal() if fact.period_end else 0)) if fact.item == "share_price" and fact.value and fact.tier != "D"), None)
         return (f"{fact.currency or ''} {fact.value}".strip(), fact.currency, self.cite.facts([fact.id]).strip(), fact.period_end) if fact else ("", None, "", None)

@@ -7,7 +7,7 @@ import type { Case, Need, Plan, ShareCount, SourceDocument } from "@/api/types";
 import { ErrorNote } from "@/components/Page";
 import { PriceFields, WholeCompany } from "@/components/PriceFields";
 import { FILE_ENDINGS } from "@/lib/files";
-import { cleanPrice, listingCurrency, NO_PRICE, PRICE_CURRENCIES, priceProblem, type Price } from "@/lib/price";
+import { foundAt, cleanPrice, listingCurrency, NO_PRICE, PRICE_CURRENCIES, priceProblem, type Price } from "@/lib/price";
 import { day } from "@/lib/report";
 import { documentType, plural, today } from "@/lib/words";
 import { digitsOf, withCommas } from "./new-case/form";
@@ -144,6 +144,7 @@ export function PricePanel({ current, plan }: { current: Case; plan: Plan }) {
   const { intake } = current;
   if (current.goal !== "equity" || !intake?.share_price) return null;
   const currency = intake.share_price_currency ?? "";
+  const found = foundAt(intake.share_price_source);
   return (
     <section className="panel stack" aria-labelledby="price-title">
       <div className="row">
@@ -159,7 +160,7 @@ export function PricePanel({ current, plan }: { current: Case; plan: Plan }) {
           {currency} {intake.share_price}
         </b>
         {intake.share_price_date && ` at ${day(intake.share_price_date)}`}
-        {intake.share_price_source && `, from ${intake.share_price_source}`}. Entered by you.
+        {found ? `, found automatically on ${found}.` : `${intake.share_price_source ? `, from ${intake.share_price_source}` : ""}. Entered by you.`}
       </p>
       {plan.price_warning && <p className="note">{plan.price_warning}.</p>}
       <WholeCompany amount={intake.share_price} currency={currency} shares={plan.share_count} />

@@ -2,15 +2,16 @@
 import { useEffect, useId, useRef } from "react";
 import { useSharePrice } from "@/api/hooks";
 import type { ShareCount } from "@/api/types";
-import { AUTOMATIC, cleanPrice, filledPrice, looksOld, NO_PRICE, PRICE_CURRENCIES, priceProblem, wholeValue, yahooLink, type Price } from "@/lib/price";
+import { cleanPrice, filledPrice, foundAt, looksOld, NO_PRICE, PRICE_CURRENCIES, priceProblem, wholeValue, yahooLink, type Price } from "@/lib/price";
 import { day } from "@/lib/report";
 import "@/styles/price.css";
 
-/** Boxes for the share price. A data service fills them if it can. Otherwise there is the link to look it up, and the reason why the app doesn't read price websites itself. */
+/** Boxes for the share price. The server fills them if it can. Otherwise there is the link to look it up. */
 export function PriceFields({ price, setPrice, code, asOf, checked, past, shares }: { price: Price; setPrice: (price: Price) => void; code: string | null | undefined; asOf: string; checked: boolean; past: boolean; shares?: ShareCount | null }) {
   const id = useId();
   const link = yahooLink(code);
-  const own = price.source === AUTOMATIC;
+  const place = foundAt(price.source);
+  const own = place !== undefined;
   const typed = useRef(false);
   const last = useRef(link);
   useEffect(() => {
@@ -68,28 +69,30 @@ export function PriceFields({ price, setPrice, code, asOf, checked, past, shares
       {looksOld(price, asOf) && <p className="note">This price looks old. Check if there is a newer one.</p>}
       {own ? (
         <p className="whyprice" role="status">
-          <b>Found automatically.</b> This is the closing price of {day(price.day)}, from the market data service Marketstack. You can change it.{" "}
+          <b>Found automatically.</b> This is the {past ? "closing" : "latest"} price at {day(price.day)}, from {place}. You can change it.{" "}
           {link && (
             <a href={link} target="_blank" rel="noopener noreferrer">
-              Compare it on Yahoo Finance
+              Check it on Yahoo Finance
             </a>
           )}
         </p>
       ) : found.isLoading ? (
         <p className="whyprice" role="status">
-          Looking for the closing price…
+          Looking up the price…
         </p>
       ) : (
-      <p className="whyprice">
-        <b>Why do I need to enter this?</b> Our AI agent can&apos;t collect live share prices, because many price websites don&apos;t allow it. Please open the link, check the {past ? "closing price on or before that date" : "latest price"}, and enter it here with its date.{" "}
-        {link ? (
-          <a href={link} target="_blank" rel="noopener noreferrer">
-            Open this stock on Yahoo Finance
-          </a>
-        ) : (
-          <span>Add the stock code first, and the link appears here.</span>
-        )}
-      </p>
+        <p className="whyprice">
+          {link ? (
+            <>
+              <b>We couldn&apos;t find the price this time.</b> Please open the link, check the {past ? "closing price on or before that date" : "latest price"}, and enter it here with its date.{" "}
+              <a href={link} target="_blank" rel="noopener noreferrer">
+                Open this stock on Yahoo Finance
+              </a>
+            </>
+          ) : (
+            "We look up the price by ourselves once you choose the company. You can also type your own."
+          )}
+        </p>
       )}
     </div>
   );

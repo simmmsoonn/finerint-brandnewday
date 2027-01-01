@@ -99,11 +99,12 @@ report_facts:
 # Tavily: "advanced" costs 2 credits a search and gives longer extracts, "basic" costs 1. A full run makes 20 to 30 searches.
 search_depth: advanced
 
-# Price sites whose terms forbid automated collection (checked on 1 January 2027). The app never opens them. A person can, through the link beside the price box.
+# Price sites whose terms forbid automated collection (checked on 1 January 2027). Agents never open them. The price box alone asks Yahoo for a price: see market_data.
 no_automated_reading: [finance.yahoo.com, stockanalysis.com]
-# Closing prices of Hong Kong shares, from a service that allows it. The key is MARKETSTACK_API_KEY in backend/.env. Without it the person types the price.
-# Checked on 1 January 2027: the free plan has the Hong Kong exchange, with codes such as 0700.HK, closing prices, 100 requests a month, for non-commercial use.
-market_data: {url: "https://api.marketstack.com/v2/eod", suffix: HK, look_back_days: 14, timeout_seconds: 12, keep_seconds: 21600, keep_failures_seconds: 600}
+# The share price. Yahoo Finance is asked first. The project owner decided this on 1 January 2027, although Yahoo's terms forbid it. It needs no key, and can stop at any time.
+# The backup is Marketstack, with MARKETSTACK_API_KEY in backend/.env. Its free plan has codes such as 0700.HK and 100 requests a month, for non-commercial use. Without both, the person types the price.
+# keep_new_seconds: how long a price of today, or a failure, is kept. rest_seconds: how long a service isn't asked after "too many requests".
+market_data: {yahoo_url: "https://query1.finance.yahoo.com/v8/finance/chart/", url: "https://api.marketstack.com/v2/eod", suffix: HK, user_agent: "FinePrint/1.0", look_back_days: 14, timeout_seconds: 10, keep_seconds: 21600, keep_new_seconds: 120, rest_seconds: 1800}
 # Hong Kong public holidays, when shares aren't traded. Source: www.1823.gov.hk/common/ical/en.json, read on 1 January 2027. Add 2028 when it is published.
 hk_holidays: [2025-01-01, 2025-01-29, 2025-01-30, 2025-01-31, 2025-04-04, 2025-04-18, 2025-04-19, 2025-04-21, 2025-05-01, 2025-05-05, 2025-05-31, 2025-07-01, 2025-10-01, 2025-10-07, 2025-10-29, 2025-12-25, 2025-12-26, 2026-01-01, 2026-02-17, 2026-02-18, 2026-02-19, 2026-04-03, 2026-04-04, 2026-04-06, 2026-04-07, 2026-05-01, 2026-05-25, 2026-06-19, 2026-07-01, 2026-09-26, 2026-10-01, 2026-10-19, 2026-12-25, 2026-12-26, 2027-01-01, 2027-02-06, 2027-02-08, 2027-02-09, 2027-03-26, 2027-03-27, 2027-03-29, 2027-04-05, 2027-05-01, 2027-05-13, 2027-06-09, 2027-07-01, 2027-09-16, 2027-10-01, 2027-10-08, 2027-12-25, 2027-12-27]
 # Exchange rates of the Hong Kong Monetary Authority, an open data service of the government. Currency code -> its column.

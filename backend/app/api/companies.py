@@ -70,7 +70,7 @@ class Lookups:
 
 
 class SharePriceView(BaseModel):
-    """The last closing price on or before a date, for the price boxes. The person can always change it."""
+    """The last price on or before a date, for the price boxes. The person can always change it."""
     available: bool  # False: show empty boxes, and `reason`
     price: str | None = None
     currency: str | None = None
@@ -81,7 +81,7 @@ class SharePriceView(BaseModel):
 
 @router.get("/price")
 def share_price(owner: CurrentOwner, request: Request, stock_code: Annotated[str, Query(max_length=20)], as_of: Annotated[date | None, Query()] = None) -> SharePriceView:
-    """From a market data service that allows it. Never an error: without a key or an answer, the person types the price."""
+    """From Yahoo Finance, or the backup service. Never an error: without an answer, the person types the price."""
     code, day = hkex_code(stock_code), min(as_of or date.today(), date.today())
     if not code:
         return SharePriceView(available=False, reason="Add the Hong Kong stock code first")

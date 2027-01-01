@@ -5,13 +5,14 @@ from datetime import date, timedelta
 
 from ..settings import config
 
-AUTOMATIC = "Marketstack closing price"  # The source of a price that code fetched. Any other source was written by a person
+YAHOO, MARKETSTACK = "Yahoo Finance, found automatically", "Marketstack closing price"
+AUTOMATIC = {YAHOO: "Yahoo Finance", MARKETSTACK: "the market data service Marketstack"}  # The sources of a price that code fetched. Any other source was written by a person
 
 
 def price_origin(source: str | None) -> str:
-    """Who gave the price, in words: fetched by code from the data service, or entered by the user."""
-    if source == AUTOMATIC:
-        return "fetched automatically from the market data service Marketstack"
+    """Who gave the price, in words: fetched by code, or entered by the user."""
+    if source in AUTOMATIC:
+        return f"fetched automatically from {AUTOMATIC[source]}"
     return f"entered by the user{f' from {source}' if source else ''}"
 
 

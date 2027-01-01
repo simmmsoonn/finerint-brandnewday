@@ -296,9 +296,10 @@ Content and design are separate, as `OUTPUT_FORMAT_FIXES.md` asks.
 
 ## The share price
 
-With `MARKETSTACK_API_KEY` in `backend/.env`, the app fills in the last closing price by itself, with its date and source. The person can always change it. Without a key they type it, as before.
+The app fills in the share price by itself, with its date and source. The person can always change it.
 
-1. Make a free account at https://marketstack.com/signup/free. The free plan covers the Hong Kong exchange, closing prices only, 100 requests a month, for non-commercial use (checked on 1 January 2027).
-2. Copy the access key into `backend/.env` and restart the backend.
+1. **Yahoo Finance first**, at one address and without a key. While shares are being traded it is the price so far, otherwise the last closing price. For an older date it is the closing price on or before that date.
+2. **Marketstack is the backup**, if Yahoo doesn't answer or changed its old prices after a share split. Put `MARKETSTACK_API_KEY` in `backend/.env`: https://marketstack.com/signup/free, 100 requests a month, for non-commercial use.
+3. **If both fail,** the person types the price.
 
-The app never reads prices from Yahoo Finance or StockAnalysis: their terms forbid automated collection.
+Yahoo's terms forbid automated collection, and nobody promises that this address keeps working. The project owner decided to use it on 1 January 2027. To stop, empty `yahoo_url` in `config/settings.yaml`. Agents still can't open Yahoo Finance or StockAnalysis.

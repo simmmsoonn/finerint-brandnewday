@@ -13,6 +13,7 @@ from app.main import create_app
 from app.observe import langfuse_sink
 from app.schemas import Case, Company, Intake, Question
 from app.settings import Secrets, checklist
+from app.tools.market import MarketData
 
 from . import google_double
 
@@ -36,6 +37,7 @@ def quiet_observation(tmp_path, monkeypatch):
     """Each test has a log folder of its own."""
     monkeypatch.setenv("EVAL_LOG_DIR", str(tmp_path / "eval-logs"))
     monkeypatch.setenv("LANGFUSE_ENABLED", "false")
+    monkeypatch.setattr(MarketData, "yahoo", False)  # Nor asks a real price service
     langfuse_sink.shutdown()
     yield
     langfuse_sink.shutdown()

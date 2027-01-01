@@ -196,7 +196,7 @@ def edit_plan(case_id: str, body: PlanEdit, owner: CurrentOwner) -> Plan:
         case = owner.store.update_case(case_id, assumptions=list(dict.fromkeys([NOTHING[body.nothing], *case.assumptions])))
     if body.company and (body.company.legal_name, body.company.stock_code) != (case.company.legal_name, case.company.stock_code):
         drop_early(owner.store, case)  # Reports that were fetched for the other company
-        if case.intake.share_price_source == AUTOMATIC and not body.price:  # And its price
+        if case.intake.share_price_source in AUTOMATIC and not body.price:  # And its price
             case = owner.store.update_case(case_id, intake=case.intake.model_copy(update={"share_price": None, "share_price_currency": None, "share_price_date": None, "share_price_source": None}))
     if body.company:
         case = owner.store.update_case(case_id, company=body.company.model_copy(update={"confirmed_by_user": True}))
