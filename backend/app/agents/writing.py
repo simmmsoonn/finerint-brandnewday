@@ -17,7 +17,7 @@ from ..schemas import Conflict, Fact, Ratio, Section, Sentence
 from ..settings import config
 from ..tools.records import describe_fact, page_sources, wrong_act
 from .checking import outdone
-from .common import as_json, case_facts, prompt, recent
+from .common import _NAMES, as_json, case_facts, prompt, recent
 from .deciding import final_decision
 from .models import ModelFailed, run_agent
 
@@ -173,8 +173,6 @@ def _sources(ctx: "Context") -> Section:
 
 # ------------------------------------------------------------------ citation checks
 _NUMBER = re.compile(r"(?<![\w.])\(?-?(?:RMB|HK\$|US\$|HKD|USD|\$)?\s?(\d[\d,]*(?:\.\d+)?)\)?\s*(%|x\b|billion|million|thousand|bn\b|mn\b|m\b|k\b)?", re.I)
-# Names that hold digits but aren't figures: forms, standards, ratio IDs, quarters, rule numbers, question IDs and dates.
-_NAMES = re.compile(r"\b(?:20-F|40-F|10-K|10-Q|6-K|8-K|F-\d|S-\d|(?:HK)?[IF]?FRS \d+|HKAS \d+|[LTESMKN]\d{1,2}|[QH][1-4]|[1-4][QH]\d{2,4}|FY\d{2,4}|(?:COM|LEN|EQ|STA|USER)-\d+|Rules? \d+[\d.]*[A-Z]?|Series [A-Z]\d?|Form \S+|[Pp]ages? \d+(?:(?:-| to | and )\d+)?|\d{4}-\d{2}-\d{2}|\d{4,5}\.HK)(?![\w,.]*\d)")
 _WORDS = {"billion": "billion", "bn": "billion", "million": "million", "mn": "million", "m": "million", "thousand": "thousand", "k": "thousand"}
 
 

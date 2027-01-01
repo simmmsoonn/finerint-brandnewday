@@ -230,7 +230,9 @@ def _calculate(evidence: Evidence, prefer: tuple[str, ...] = ()) -> Results:
                 found += equity_ratios(year, intake)
             return found, base
         ratios, base = work_out(history)
-        yearly = [ratios] + [work_out(History(earlier, history.earlier[index + 1:], history.words))[0] for index, earlier in enumerate(history.earlier)]
+        # "In one year" compares two full years, not the last 12 months with a year that ended 18 months before
+        last_year = work_out(History(history.full_year, history.earlier, history.words))[0] if history.full_year and history.current.balance_date else ratios
+        yearly = [last_year] + [work_out(History(earlier, history.earlier[index + 1:], history.words))[0] for index, earlier in enumerate(history.earlier)]
     if case.goal == "startup":
         ratios = startup_ratios(history, intake)
         _startup_tests(evidence, inputs, ratios)
@@ -252,7 +254,7 @@ def _calculate(evidence: Evidence, prefer: tuple[str, ...] = ()) -> Results:
     around = _event_context(case, history, base, official)
     events = from_events(evidence.facts, evidence.documents, case.goal, hidden_debt_high=any(ratio.code == "L15" and ratio.level == "high" for ratio in ratios), around=around)
     assumptions += [note for note in history.notes if note not in assumptions]
-    findings = from_ratios(ratios, goal=case.goal, l1_exception=exception, legal_cet1=legal) + on_demand_risk(ratios) + listed_risks(ratios) + _other_risks(history, base, ratios, kind) + trend_findings(yearly) + events + from_claims(evidence.claims)
+    findings = from_ratios(ratios, goal=case.goal, l1_exception=exception, legal_cet1=legal) + on_demand_risk(ratios) + listed_risks(ratios) + _other_risks(history, base, ratios, kind) + trend_findings(yearly, ratios) + events + from_claims(evidence.claims)
     for ratio in ratios:
         if ratio.code == "K1" and ratio.value is not None and ratio.variant == "main" and D(ratio.value) < legal:
             findings.append(make_finding("ratio", ratio.id, "K1", "capital", "critical", f"CET1 ratio of {ratio.display} is below the {(legal * 100).normalize():f}% legal minimum", can_lower=False))

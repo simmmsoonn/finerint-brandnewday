@@ -12,6 +12,7 @@ from ..settings import config
 from ..tools.records import describe_fact, page_sources
 from .checking import outdone
 from .common import as_json, case_facts, prompt, recent
+from .explain import in_words, truthful
 from .models import ModelFailed, run_agent
 
 if TYPE_CHECKING:
@@ -41,12 +42,12 @@ def run_calculation(ctx: "Context") -> Results:
 def _brief(ctx: "Context", inputs: VerdictInputs, allowed: Allowed, findings: list[Finding]) -> dict[str, Any]:
     ratios, sources = ctx.store.ratios(ctx.case_id), page_sources(ctx)
     facts = ctx.store.facts(ctx.case_id)
-    weaker = outdone(facts, sources)
+    weaker, by_id = outdone(facts, sources), {fact.id: fact for fact in facts}
     facts = [fact for fact in recent(facts, ctx.case.as_of_date) if fact.id not in weaker]
     shown = [ratio for ratio in ratios if ratio.result != "not_found"]
     return {**case_facts(ctx), "allowed_verdicts_most_positive_first": RANKED[inputs.goal], "best_verdict_allowed": allowed.verdict, "missing_information": allowed.missing_information, "rule_used": allowed.row, "rule_reasons": allowed.reasons, "conditions": allowed.conditions,
             "confidence": f"{inputs.confidence}: {inputs.confidence_reason}", "findings": [finding.model_dump(include={"id", "code", "family", "severity", "confirmed", "can_lower", "summary"}) for finding in findings],
-            "ratios": [{name: value for name, value in {"code": ratio.code, "case": ratio.case_name, "variant": ratio.variant, "value": ratio.display, "level": ratio.level, "as_at": ratio.period, "sector_level": ratio.sector_level, "estimate": ratio.estimate or None, "notes": ratio.notes or None}.items() if value is not None} for ratio in shown],
+            "ratios": [{name: value for name, value in {"code": ratio.code, "case": ratio.case_name, "variant": ratio.variant, "value": ratio.display, "level": ratio.level, "as_at": ratio.period, "made_from": (in_words(ratio, by_id) or None) if ratio.case_name == "base" and ratio.variant == "main" and ratio.level in ("warning", "high") else None, "sector_level": ratio.sector_level, "estimate": ratio.estimate or None, "notes": ratio.notes or None}.items() if value is not None} for ratio in shown],
             "not_found": sorted({ratio.code for ratio in ratios if ratio.result == "not_found" and ratio.case_name == "base"}),
             "open_conflicts": [conflict.model_dump(include={"id", "question_id", "type", "likely_explanation", "settling_action", "severity"}) for conflict in ctx.store.conflicts(ctx.case_id) if conflict.state == "open"],
             "gaps": [{"question_id": gap.question_id, "item": gap.item, "reason": gap.reason} for gap in ctx.store.gaps(ctx.case_id)][:40],
@@ -97,6 +98,7 @@ def run_decision(ctx: "Context", inputs: VerdictInputs) -> str:
     ctx.store.save_results(ctx.case_id, ctx.store.ratios(ctx.case_id), after)
     final = base.model_copy(update={"id": new_id("dec"), "run_number": count + 1, "judgements": judgements, "verdict": verdict, "best_verdict_allowed": final_allowed.verdict, "rule_used": final_allowed.row, "final_draft_verdict": verdict,
                                     "missing_information": missing_information(inputs.goal, verdict, final_allowed), "confidence": inputs.confidence, "confidence_reason": inputs.confidence_reason, "decided_by": "agent" if sound else "rules", "settled_because": settled, "problems": []})
+    final = truthful(final, after, ctx.store.ratios(ctx.case_id), ctx.store.facts(ctx.case_id), ctx.case.as_of_date)
     ctx.store.add_decision(ctx.case_id, final)
     if settled:
         ctx.say("decision", settled)

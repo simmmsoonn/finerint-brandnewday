@@ -75,14 +75,18 @@ def listed_risks(ratios: list[Ratio]) -> list[Finding]:
     return found
 
 
-def trend_findings(yearly: list[list[Ratio]]) -> list[Finding]:
-    """A Warning* if a ratio got worse by 25% in one year, or worse in each of the last three years. yearly is newest first."""
+def trend_findings(yearly: list[list[Ratio]], shown: list[Ratio] | None = None) -> list[Finding]:
+    """A Warning* if a ratio got worse by 25% in one year, or worse in each of the last three years. yearly is newest first.
+
+    shown: the ratios of the report, if they cover the last 12 months and not a full year. The finding then belongs to those."""
     rule, levels = config()["aggregation"]["trend"], config()["levels"]
     series: list[dict[tuple[str, str | None], Ratio]] = [
         {(ratio.code, ratio.basis): ratio for ratio in ratios if ratio.case_name == "base" and ratio.sets_level and ratio.variant == "main" and ratio.value is not None and ratio.code in levels} for ratios in yearly]
+    in_report = {(ratio.code, ratio.basis): ratio for ratio in shown or [] if ratio.case_name == "base" and ratio.sets_level and ratio.variant == "main"}
     findings = []
     for key, now in (series[0] if series else {}).items():
-        if now.level == "high" or now.family is None:
+        own = in_report.get(key, now)
+        if "high" in (now.level, own.level) or now.family is None:
             continue
         values = [Decimal(now.value)]
         for year in series[1:]:
@@ -101,7 +105,9 @@ def trend_findings(yearly: list[list[Ratio]]) -> list[Finding]:
             text = f"{now.code} {now.name} got worse in each of the last {years} years, to {now.display}"
         else:
             continue
-        findings.append(make_finding("trend", now.id, f"{now.code}-trend", now.family, "medium", text, counts=False))
+        if own is not now and now.period:
+            text += f" ({re.sub(r'(20[0-9]{2})-([0-9]{2})-([0-9]{2})', lambda day: f'{date.fromisoformat(day[0]):%d %B %Y}'.lstrip('0'), now.period)})"
+        findings.append(make_finding("trend", own.id, f"{now.code}-trend", now.family, "medium", text, counts=False))
     return findings
 
 

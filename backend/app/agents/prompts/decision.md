@@ -13,6 +13,8 @@ Call `submit_decision` once, with:
 - `reasons_against`: the three strongest reasons for not doing it, with their figures.
 - `would_change_verdict`: the specific evidence that would change it.
 
+When you explain a ratio, use only the amounts in its `made_from`. The facts also hold amounts of other dates, and those give another result. Give every amount its date.
+
 A person reads these reasons, so name a ratio in words. Never write codes such as L16 or LEN-3 in them.
 
 ## Limits that code enforces

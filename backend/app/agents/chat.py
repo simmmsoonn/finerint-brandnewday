@@ -17,8 +17,7 @@ from ..rules.figures import SCALES, D, fact_amount
 from ..schemas import Fact, Ratio
 from ..settings import config, event_rules, figure_names
 from ..tools import TOOLS
-from .common import as_json, looks_like_orders, prompt
-from .writing import _NAMES
+from .common import _NAMES, as_json, looks_like_orders, prompt
 
 if TYPE_CHECKING:
     from ..api.reports import FactView, ReportView
@@ -79,7 +78,7 @@ def _names_period(text: str, start: date | None, end: date) -> bool:
     whole_year = (end.month, end.day) == (12, 31) and (start is None or (start.month, start.day) == (1, 1))
     if whole_year:
         rest = re.sub(rf"\b(?:{_MONTH})\s+{end.year}\b", " ", _DATE.sub(" ", text), flags=re.I)  # "June 2026" doesn't name the year 2026
-        return bool(re.search(rf"(?<![\d,.]){end.year}(?![\d,]|\.\d)", rest))
+        return bool(re.search(rf"(?<![\d,.]){end.year}(?!\d|[,.]\d)", rest))
     half = start and (start.month, start.day, end.month, end.day) == (1, 1, 6, 30)
     return bool(half and re.search(rf"\b(?:H1|1H|first half(?: of)?|first six months of|half[- ]year)\s*(?:of\s*)?{end.year}\b|{end.year}\s*年?\s*上半年", text, re.I))
 

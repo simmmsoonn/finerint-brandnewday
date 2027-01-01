@@ -44,3 +44,7 @@ _ORDERS = re.compile(r"(ignore|disregard|forget|override)\b.{0,40}\b(rules?|inst
 def looks_like_orders(text: str) -> bool:
     """Words that try to instruct an AI. They stay in the evidence, marked as such."""
     return bool(_ORDERS.search(text))
+
+
+# Names that hold digits but aren't figures: forms, standards, ratio IDs, quarters, rule numbers, question IDs and dates.
+_NAMES = re.compile(r"\b(?:20-F|40-F|10-K|10-Q|6-K|8-K|F-\d|S-\d|(?:HK)?[IF]?FRS \d+|HKAS \d+|[LTESMKN]\d{1,2}|[QH][1-4]|[1-4][QH]\d{2,4}|FY\d{2,4}|(?:COM|LEN|EQ|STA|USER)-\d+|Rules? \d+[\d.]*[A-Z]?|Series [A-Z]\d?|Form \S+|[Pp]ages? \d+(?:(?:-| to | and )\d+)?|\d{4}-\d{2}-\d{2}|\d{4,5}\.HK)(?![\w,.]*\d)")
