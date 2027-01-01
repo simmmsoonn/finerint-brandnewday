@@ -379,7 +379,7 @@ def _store_web(ctx: "Context", url: str, title: str, extract: str, published: da
     return _stored(ctx, document_id, note)
 
 
-_AUDIT_REPORT = re.compile(r"independent\s+auditor\W{0,3}s?\s+report\W+to\s+the\s+(share|stock|members|board|equity)", re.I)
+_AUDIT_REPORT = re.compile(r"independent\s+auditor\W{0,3}s?\s+report(?:\W|[^\x00-\x7f]){1,60}to\s+the\s+(share|stock|members|board|equity)", re.I)  # A bilingual report has the Chinese heading in between
 
 
 def is_annual_report(pages: list[str]) -> bool:
@@ -399,7 +399,8 @@ def _store_file(ctx: "Context", url: str, title: str, content: bytes, result: An
     elif kind == "regulator_record":
         document_type = kind
     else:
-        document_type = "interim_results" if re.search(r"interim report|interim results", start) else "results_announcement" if "results" in start else "company_announcement"
+        titled = sum("interim report" in page.text.casefold() for page in result.pages)  # Some covers hold only pictures, but each page repeats the title
+        document_type = "interim_results" if re.search(r"interim report|interim results", start) or (titled >= 5 and titled >= len(result.pages) / 3) else "results_announcement" if "results" in start else "company_announcement"
     host = (urlsplit(url).hostname or "").removeprefix("www.")
     document_id = _store(ctx, title=title, kind="filing", document_type=document_type, content=content, pages=[page.as_row() for page in result.pages], published_on=published, publisher=host, url=url)
     return _stored(ctx, document_id, None)

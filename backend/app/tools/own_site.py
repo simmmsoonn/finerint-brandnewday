@@ -196,6 +196,8 @@ def label_of(words: str, address: str, as_of: date) -> tuple[str, int] | None:
 def _published_by(label: tuple[str, int], as_of: date) -> bool:
     """Whether a report of that year can already be out at the cut-off date. Files on a company's site often carry no date."""
     kind, year = label
+    if kind in ("annual", "results") and (year, 1) >= (as_of.year, as_of.month - 1):
+        return False  # That year has hardly ended, or not at all. A live site already linked to the next annual report, and the link was dead
     if (date.today() - as_of).days <= 45:
         return True
     return year < as_of.year if kind in ("annual", "results") else year < as_of.year or as_of.month >= 10
@@ -346,10 +348,11 @@ def find_reports(ctx: "Context") -> Found:
 
     def take(address: str, words: str, tab: int | None = None, told: tuple[str, int] | None = None, rank: int = 0) -> None:
         label = label_of(words, address, as_of) or (told if told and not _NOT_ONE.search(unquote(address.rsplit("/", 1)[-1])) else None)
+        named = label  # The year in the file's own name is the one in which the financial year ends
         if label and tab and label[1] - 1 == tab:  # ar2026.pdf behind 2025/26. As 2026 it would look newer than the interim report of September 2026
             label = (label[0], tab)
         if label and not blocked_site(address) and as_of.year - label[1] <= 2:
-            if not _published_by(label, as_of):
+            if not _published_by(label, as_of) or (label[0] in ("annual", "results") and not _published_by(named, as_of)):
                 found.early.add(label)  # Such as the 2025 annual report for a case fixed at December 2025, unless its year ends in June
             found.add(label, rank + version_rank(words, address, company.stock_code), address, words)
             if not on_site(urlsplit(address).hostname or "", [home]):
@@ -499,6 +502,7 @@ def _open(ctx: "Context", address: str) -> list[str]:
 
 def import_own_reports(ctx: "Context") -> tuple[list[Any], list[dict[str, Any]]]:
     """Stores the newest reports, whole, with their real rank as a source. Returns the stored documents, and each report that couldn't be read, with the reason."""
+    from ..agents.crucial import expected_years
     from ..rules.engine import tested_company
     from . import call_tool
     from .research import is_annual_report
@@ -567,10 +571,13 @@ def import_own_reports(ctx: "Context") -> tuple[list[Any], list[dict[str, Any]]]
     end, year = None, 0
     for kind, newest in [label for label in chosen if label[0] in ("annual", "results")]:
         early = [(kind, later) for later in sorted({label[1] for label in found.early if label[0] == kind and label[1] > newest}, reverse=True)]
-        for label in [*early, (kind, newest)]:
+        older = [(kind, before) for before in sorted({label[1] for label in found.files if label[0] == kind and label[1] < newest}, reverse=True)]
+        for label in [*early, (kind, newest), *older]:  # An older report is better than none, and the note about the newer one stays
             count = len(unread)
             if got := bring(*label):
                 end, year = max(filter(None, (end, got[0])), default=None), max(year, got[1])
+                if label in older and newest > expected_years(as_of)[0]:
+                    unread[:] = [entry for entry in unread if (entry["kind"], entry["year"]) != (kind, newest) or "doesn't work" not in entry["reason"]]  # A dead link to a report that needn't be out yet
                 break
             if label in early:
                 del unread[count:]  # It wasn't out yet. The older one is the right one

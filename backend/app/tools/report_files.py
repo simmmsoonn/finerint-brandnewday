@@ -56,13 +56,18 @@ def period_end(pages: list[str], *, whole_year: bool) -> date | None:
     return max(counted, key=lambda day: (counted[day], day)) if counted else None
 
 
+# "To the shareholders of the Company" in a list of resolutions names nobody. It made a live run refuse the company's own annual report
+_NO_NAME = re.compile(r"(?:(?:the|our|this|its|such|each|that|any)\s+)?(?:parent\s+|holding\s+|listed\s+)?(?:company|group|bank|corporation|issuer|board|本?公司|本?集[團团]|本?[銀银]行)$", re.I)
+
+
 def made_for(pages: list[str]) -> str | None:
     """The company that the auditor writes to, in the auditor's own words. None if there is no such line."""
     for page in pages:
         if re.search(r"independent\s+(?:registered\s+\w+\s+\w+\s+\w+\s+\w+|auditor)|核[数數][师師]|[审審][计計][报報]告", page, re.I):
             text = re.sub(r"\s+", " ", page)
-            if match := _TO.search(text) or _TO_CHINESE.search(text):
-                return match[1].strip(" ,")
+            for match in (*_TO.finditer(text), *_TO_CHINESE.finditer(text)):
+                if not _NO_NAME.match(match[1].strip(" ,")):
+                    return match[1].strip(" ,")
     return None
 
 

@@ -279,3 +279,34 @@ def test_helpers():
     assert in_chinese(["好港控股有限公司年度報告" * 5]) and not in_chinese([NAME]) and not made_for_mainland(["China Accounting Standards and IFRS"])
     assert ("https://x.com/f/a.pdf", "Annual Report 2025") in links_of(b'<script>{"name":"Annual Report 2025","url":"/f/a.pdf"}</script>', "https://x.com/")
     assert own_reports and ServiceError
+
+
+def test_a_link_to_a_report_of_a_year_that_hasnt_ended_never_wins():
+    """A live site already linked to the next annual report. The link was dead, and the real one was never opened."""
+    from datetime import date
+
+    from app.tools.own_site import _published_by
+
+    today = date.today()
+    assert not _published_by(("annual", today.year + 1), today) and not _published_by(("results", today.year + 1), today)
+    assert _published_by(("annual", today.year - 1), today) and _published_by(("interim", today.year), today)
+    assert not _published_by(("annual", 2027), date(2027, 1, 2)) and not _published_by(("annual", 2026), date(2026, 2, 1))
+
+
+def test_a_bilingual_annual_report_is_known_by_its_auditors_report():
+    from app.tools.research import is_annual_report
+
+    pages = ["GLOBAL DISTRIBUTION NETWORK", "ANNUAL REPORT 2026", *["Text"] * 20, "INDEPENDENT AUDITOR’S REPORT\n獨立核數師報告\nTo the Shareholders of Example Holdings Limited"]
+    assert is_annual_report(pages)
+    assert not is_annual_report([*pages[:-1], "The Independent Auditor’s Report is on page 114. To the Shareholders, we say thank you"])
+
+
+def test_the_company_is_nobodys_name():
+    """A live run refused a company's own annual report, because a list of resolutions said "to the shareholders of the Company"."""
+    from app.tools.report_files import another_company, made_for
+
+    earlier = "The independent auditor was appointed again. A letter was sent to the shareholders of the Company."
+    own = "INDEPENDENT AUDITOR'S REPORT To the Shareholders of Example Holdings Limited (incorporated in Hong Kong with limited liability)"
+    assert made_for([earlier]) is None and another_company([earlier], "Example Holdings Limited") is None
+    assert another_company([earlier, own], "Example Holdings Limited") is None
+    assert another_company([earlier, own], "Other Foods Limited")
