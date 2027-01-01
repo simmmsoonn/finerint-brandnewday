@@ -17,11 +17,13 @@ from ..schemas import Conflict, Fact, Ratio, Section, Sentence
 from ..settings import config, report_formats
 from ..tools.records import describe_fact, page_sources, wrong_act
 from .checking import outdone
+from .completing import BY_CODE, add_risks, contradictions, is_weak, rebuilt
 from .common import _NAMES, added_since, as_json, case_facts, new_first, prompt, recent
 from .crucial import WITHOUT, priced_shares
 from .deciding import final_decision
 from .formats import format_of, main_section, newest_section, takes_ratio, written_sections
 from .models import ModelFailed, run_agent
+from .said import wrong_detail, wrong_level, wrong_period
 from .selecting import changes_of, context_documents, explained_twice, fallback, for_section, key_lines, must_appear, price_lines, rank_facts, wrong_direction
 
 if TYPE_CHECKING:
@@ -78,13 +80,12 @@ def run_writing(ctx: "Context", inputs: VerdictInputs, rewrite: bool = False) ->
     ctx.say("writer", "Writing the report from stored facts", "started")
     with ThreadPoolExecutor(config()["limits"]["sections_at_once"], thread_name_prefix="writer") as pool:
         jobs = {key: pool.submit(_write_section, ctx.child(), key, material) for key in material["sections"] if key != "decision_summary"}
-        for job in jobs.values():
-            job.result()
+        failed = [key for key, job in jobs.items() if not job.result()]
+    if len(failed) > len(jobs) * config()["limits"]["sections_that_may_fail"]:
+        raise WritingFailed(f"The report writer couldn't finish: {', '.join(failed)}")
     # The summary comes last, so it can use what the other sections found
     done = {section.key: [sentence.text for sentence in section.sentences] or [action.what for action in section.actions] for section in ctx.store.report(ctx.case_id).sections}
     _write_section(ctx, "decision_summary", {**material, "the_other_sections": done})
-    if missing := [key for key in material["sections"] if key not in {section.key for section in ctx.store.report(ctx.case_id).sections}]:
-        raise WritingFailed(f"The report writer couldn't finish: {', '.join(missing)}")
     for section in ctx.store.report(ctx.case_id).sections:  # Each thing is said once in a section
         told: list[Sentence] = []
         for sentence in section.sentences:
@@ -95,6 +96,7 @@ def run_writing(ctx: "Context", inputs: VerdictInputs, rewrite: bool = False) ->
     _drop_repeats(ctx, report.id)
     _add_key_facts(ctx, report.id)
     _add_changes(ctx, report.id)
+    add_risks(ctx, report.id)
     _add_verdict(ctx, inputs, report.id)
     for section in (_coverage(ctx), _sources(ctx)):
         ctx.store.save_section(ctx.case_id, report.id, section)
@@ -111,7 +113,7 @@ def _for(key: str, material: dict[str, Any]) -> dict[str, Any]:
 
 def _by_code(text: str, facts: list[str]) -> Sentence:
     """A sentence that code wrote from stored facts. Without facts it only says what is missing or assumed."""
-    return Sentence(id=new_id("sent"), text=text, kind="fact" if facts else "judgement", fact_ids=facts, citation_result="supported" if facts else None, citation_reason="Written by code from the stored figures" if facts else None)
+    return Sentence(id=new_id("sent"), text=text, kind="fact" if facts else "judgement", fact_ids=facts, citation_result="supported" if facts else None, citation_reason=f"{BY_CODE} from the stored figures" if facts else BY_CODE)
 
 
 def _put(ctx: "Context", report_id: str, key: str, sentences: list[Sentence], *, first: bool = False) -> None:
@@ -152,7 +154,8 @@ def _written(ctx: "Context", key: str) -> bool:
     return report is not None and any(section.key == key and (section.sentences or section.actions) for section in report.sections)
 
 
-def _write_section(ctx: "Context", key: str, material: dict[str, Any]) -> None:
+def _write_section(ctx: "Context", key: str, material: dict[str, Any]) -> bool:
+    """False if the agent couldn't write it. The report is then finished without it, and says so there (A14)."""
     section = material["sections"][key]
     ctx.inbox["format"] = {**section, "allowed": material["allowed"][key], "needed": material["needed"], "ratio_ids": material["ratios_of"][key]}
     asked = {name: section[name] for name in ("title", "columns", "words", "choices") if name in section}
@@ -162,9 +165,21 @@ def _write_section(ctx: "Context", key: str, material: dict[str, Any]) -> None:
             run_agent(ctx, "writer", "write", prompt("report_writer"), user, steps=5, finished=lambda: _written(ctx, key), unfinished=lambda: f"Call submit_section with key {key}.", name=f"writer_{key}")
         except ModelFailed as error:
             if attempt:
-                raise WritingFailed(str(error)) from error
+                ctx.say("writer", f"{error}. The section {section['title']} is filled by code")
         if _written(ctx, key):
-            return
+            return True
+    _fill_section(ctx, key, section)
+    return False
+
+
+def _fill_section(ctx: "Context", key: str, section: dict[str, Any]) -> None:
+    """A section that the agent couldn't write: a plain note, and the next stored facts in their own checked words."""
+    report = ctx.store.report(ctx.case_id)
+    note = Sentence(id=new_id("sent"), text="The writer couldn't finish this section. What stands here comes straight from the stored records, and every stored fact is in the appendix.", kind="judgement", citation_reason=BY_CODE)
+    if key == "decision_summary":  # The decision, its reasons and its conditions are always written by code
+        note = note.model_copy(update={"text": "The writer couldn't finish this summary. The decision, its reasons and its conditions come straight from the stored records."})
+    ctx.store.save_section(ctx.case_id, report.id, Section(key=key, sentences=[note]))
+    _put(ctx, report.id, key, _instead(ctx, key, [], config()["limits"]["shortest_section"]))
 
 
 def _add_verdict(ctx: "Context", inputs: VerdictInputs, report_id: str) -> None:
@@ -190,7 +205,7 @@ def _add_verdict(ctx: "Context", inputs: VerdictInputs, report_id: str) -> None:
             named.add(cause.family)
     if without := [text.removeprefix(WITHOUT) for text in ctx.case.assumptions if text.startswith(WITHOUT)]:  # The person chose to go on. It stands near the top of every copy
         lines.insert(1, f"This result was made without: {' '.join(without)}")
-    sentences = [Sentence(id=new_id("sent"), text=text, kind="judgement", ratio_ids=[ratio.id for ratio in shown]) for text in lines]
+    sentences = [Sentence(id=new_id("sent"), text=text, kind="judgement", ratio_ids=[ratio.id for ratio in shown], citation_reason=BY_CODE) for text in lines]
     if shown:
         sentences.insert(1, Sentence(id=new_id("sent"), text="The numbers behind it: " + "; ".join(f"{ratio.name} ({ratio.code}) {ratio.display}{', an estimate' if ratio.estimate else ''}" for ratio in shown) + ".", kind="fact", ratio_ids=[ratio.id for ratio in shown], citation_result="supported", citation_reason="Copied by code from the ratio table"))
     ctx.store.save_section(ctx.case_id, report_id, Section(key="decision_summary", sentences=[*sentences, *section.sentences], actions=section.actions))
@@ -327,16 +342,30 @@ _CHECKED = {name for kind in report_formats()["types"].values() for section in k
 _DATES = {"Date", "When"}
 
 
+_NO_ANSWER = "The citation checker gave no answer"
+
+
+def _to_check(sentence: Sentence) -> bool:
+    """Every fact, and an opinion that holds a figure. Not what code wrote."""
+    if sentence.citation_result is not None or (sentence.citation_reason or "").startswith(BY_CODE) or sentence.cells.get("chart"):
+        return False
+    return sentence.kind == "fact" or bool((sentence.fact_ids or sentence.ratio_ids) and re.search(r"\d", sentence.text))
+
+
 def _check_sentence(ctx: "Context", sentence: Sentence, facts: dict, ratios: dict, conflicts: dict, sources: dict) -> None:
     evidence, used, counted, extra = _passages(ctx, sentence, facts, ratios, conflicts, sources)
     ctx.inbox["sentence_id"] = sentence.id  # Each check has a context of its own
     cited = [facts[fact_id] for fact_id in sentence.fact_ids if fact_id in facts]
     wrong = unproven_numbers(" ".join([sentence.text, *(value for name, value in sentence.cells.items() if name not in _DATES)]), used, counted, extra, cited)
     turned = wrong_direction(sentence.text, cited)
-    problem = turned if turned else f"These figures aren't in the cited evidence: {', '.join(wrong)}" if wrong else mixed_profit(sentence.text, cited) or wrong_act(sentence.text, [fact.quote for fact in used])
+    whole = " ".join([sentence.text, *sentence.cells.values()])
+    own = [ratios[name] for name in sentence.ratio_ids if name in ratios]
+    problem = turned if turned else f"These figures aren't in the cited evidence: {', '.join(wrong)}" if wrong else mixed_profit(sentence.text, cited) or wrong_period(sentence.text, cited) or wrong_detail(sentence.text, cited, ctx.case.company.legal_name) or wrong_level(whole, own) or wrong_act(sentence.text, [fact.quote for fact in used])
     if problem:
         ctx.store.update_sentence(ctx.case_id, sentence.id, citation_result="unsupported", citation_reason=problem)
         return
+    if sentence.kind == "judgement":
+        return  # An opinion needs the right figures. Whether it is a good opinion isn't a question for its source
     marked = lambda: next((item.citation_result for section in ctx.store.report(ctx.case_id).sections for item in section.sentences if item.id == sentence.id), None) is not None  # noqa: E731
     said = " ".join([sentence.text, *(f"{name}: {value}." for name, value in sentence.cells.items() if name in _CHECKED)])
     user = as_json({"sentence_id": sentence.id, "sentence": said, "as_of_date": str(ctx.case.as_of_date), "cited_evidence": evidence})
@@ -345,23 +374,28 @@ def _check_sentence(ctx: "Context", sentence: Sentence, facts: dict, ratios: dic
             run_agent(ctx, "citation_checker", "check", prompt("citation_checker"), user, steps=4, finished=marked, unfinished=lambda: f"Call mark_citation for {sentence.id}.")
         except ModelFailed as error:
             if attempt:
-                raise WritingFailed(f"The citation checker failed twice: {error}") from error
+                ctx.say("citation_checker", f"{error}. One sentence couldn't be checked, so it isn't used")
         if marked():
             return
-    ctx.store.update_sentence(ctx.case_id, sentence.id, citation_result="unsupported", citation_reason="The citation checker gave no answer")
+    ctx.store.update_sentence(ctx.case_id, sentence.id, citation_result="unsupported", citation_reason=_NO_ANSWER)
 
 
 def run_verification(ctx: "Context") -> list[Sentence]:
     """Checks each factual sentence against its passages, one at a time. Returns the ones that aren't fully supported."""
     facts, ratios = {fact.id: fact for fact in ctx.store.facts(ctx.case_id)}, {ratio.id: ratio for ratio in ctx.store.ratios(ctx.case_id)}
     conflicts, sources = {conflict.id: conflict for conflict in ctx.store.conflicts(ctx.case_id)}, page_sources(ctx)
-    waiting = [sentence for section in ctx.store.report(ctx.case_id).sections for sentence in section.sentences if sentence.kind == "fact" and sentence.citation_result is None]
-    ctx.say("citation_checker", f"Checking {len(waiting)} factual sentences against their sources", "started")
+    waiting = [sentence for section in ctx.store.report(ctx.case_id).sections for sentence in section.sentences if _to_check(sentence)]
+    ctx.say("citation_checker", f"Checking {sum(sentence.kind == 'fact' for sentence in waiting)} factual sentences against their sources", "started")
     if waiting:
         with ThreadPoolExecutor(config()["limits"]["citation_checks_at_once"], thread_name_prefix="citations") as pool:
             for job in [pool.submit(_check_sentence, ctx.child(), sentence, facts, ratios, conflicts, sources) for sentence in waiting]:
                 job.result()
-    weak = [sentence for section in ctx.store.report(ctx.case_id).sections for sentence in section.sentences if sentence.kind == "fact" and sentence.citation_result != "supported"]
+        silent = sum(sentence.citation_reason == _NO_ANSWER for section in ctx.store.report(ctx.case_id).sections for sentence in section.sentences)
+        if silent > len(waiting) / 2:  # A service that is down. Without this, the report would lose most of its text
+            raise WritingFailed("The citation checker couldn't check most of the sentences")
+    for sentence, reason in contradictions(ctx):
+        ctx.store.update_sentence(ctx.case_id, sentence.id, citation_result="unsupported", citation_reason=reason)
+    weak = [sentence for section in ctx.store.report(ctx.case_id).sections for sentence in section.sentences if is_weak(sentence)]
     ctx.say("citation_checker", f"{len(weak)} sentences aren't fully supported" if weak else "Every factual sentence is supported", "finished")
     return weak
 
@@ -369,18 +403,29 @@ def run_verification(ctx: "Context") -> list[Sentence]:
 def leave_out_unsupported(ctx: "Context") -> int:
     """PRD 7.2, step 8: a sentence that its source still doesn't fully support after one rewrite is removed. The report says how many were."""
     report, removed = ctx.store.report(ctx.case_id), 0
+    records = {fact.id: fact for fact in ctx.store.facts(ctx.case_id)}, {ratio.id: ratio for ratio in ctx.store.ratios(ctx.case_id)}, {conflict.id: conflict for conflict in ctx.store.conflicts(ctx.case_id)}
+    named: list[str] = []
     for section in report.sections:
-        weak = [sentence for sentence in section.sentences if sentence.kind == "fact" and sentence.citation_result != "supported"]
+        weak = [sentence for sentence in section.sentences if is_weak(sentence)]
         if not weak:
             continue
-        kept = [sentence for sentence in section.sentences if sentence not in weak]
+        kept = []
+        for sentence in section.sentences:
+            if sentence not in weak:
+                kept.append(sentence)
+            elif section.key == "risks_and_changes" or sentence.cells.get("Part") in ("Main risk", "Reason"):  # A risk isn't dropped because it was badly written (A12)
+                if (again := rebuilt(sentence, *records)) and not _repeats(again, kept):
+                    kept.append(again)
+                elif again is None:
+                    named.append("one main risk that another statement contradicted" if section.key == "risks_and_changes" else "one reason that another statement contradicted")
         removed += len(weak)
         kept += _instead(ctx, section.key, kept, len(weak))
         if not kept and not section.actions:
             kept = [Sentence(id=new_id("sent"), text="No statement in this section was fully supported by its source, so none is shown.", kind="judgement")]
         ctx.store.save_section(ctx.case_id, report.id, Section(key=section.key, sentences=kept, actions=section.actions))
+    add_risks(ctx, report.id)  # A risk can have lost its only sentence
     if removed:
-        words = f"Left out: {removed} statement{'s' if removed > 1 else ''}, because the cited source didn't fully support {'them' if removed > 1 else 'it'}."
+        words = f"Left out: {removed} statement{'s' if removed > 1 else ''}, because the cited source didn't fully support {'them' if removed > 1 else 'it'}, or another statement contradicted {'them' if removed > 1 else 'it'}. In place of a main risk or reason stands the stored fact itself.{f" Among them: {', '.join(dict.fromkeys(named))}." if named else ''}"
         coverage = next((section for section in ctx.store.report(ctx.case_id).sections if section.key == "coverage"), None)
         if coverage:
             ctx.store.save_section(ctx.case_id, report.id, Section(key="coverage", sentences=[*coverage.sentences, Sentence(id=new_id("sent"), text=words, kind="judgement")], actions=coverage.actions))
@@ -411,7 +456,7 @@ def _repeats(new: Sentence, others: list[Sentence]) -> bool:
 def _rewrite(ctx: "Context", material: dict[str, Any]) -> None:
     """One rewrite of the weak sentences only. The supported ones stay as they are."""
     report = ctx.store.report(ctx.case_id)
-    sections = [section for section in report.sections if any(sentence.kind == "fact" and sentence.citation_result != "supported" for sentence in section.sentences)]
+    sections = [section for section in report.sections if any(map(is_weak, section.sentences))]
     ctx.say("writer", f"Rewriting unsupported sentences in {len(sections)} sections", "started")
     with ThreadPoolExecutor(config()["limits"]["sections_at_once"], thread_name_prefix="writer") as pool:
         for job in [pool.submit(_rewrite_section, ctx.child(), report.id, section, material) for section in sections]:
@@ -420,7 +465,7 @@ def _rewrite(ctx: "Context", material: dict[str, Any]) -> None:
 
 
 def _rewrite_section(ctx: "Context", report_id: str, section: Section, material: dict[str, Any]) -> None:
-    weak = [sentence for sentence in section.sentences if sentence.kind == "fact" and sentence.citation_result != "supported"]
+    weak = [sentence for sentence in section.sentences if is_weak(sentence)]
     if section.key not in material["sections"]:
         return
     rules = material["sections"][section.key]

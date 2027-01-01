@@ -51,8 +51,8 @@ types:
       - {key: security, title: Security and guarantees, only_if: loan, most: 4, questions: [LEN-6], items: "collateral_value|prior_ranking_debt|guarantees_given", ratios: "L10", columns: [Security, Value and date, Who else has a claim, "Can we rely on it?"], words: "Can we rely on it?", checked: [Security, Value and date, Who else has a claim],
          needs: "One row for each asset or guarantee offered: its value and the date of that value, who else has a claim on it, and whether we can rely on it. Write Not found for what nobody knows."}
       - {key: applicant_claims, title: What the applicant said, only_if: loan, written: false, table: claims}
-      - {key: conditions, title: Loan conditions, only_if: conditions, most: 5, questions: [LEN-1, LEN-6, LEN-5], items: "covenant_.*|new_loan_.*", ratios: "L1|L3|L10|L16|L17", columns: [When, Condition, How we would check it], words: Condition, table: conditions,
-         needs: "First the conditions that the rules set, word for word as given in `conditions`, then what to watch after the loan is paid out. What to watch is our own judgement: say so. When is Before any payout or After payout."}
+      - {key: conditions, title: Loan conditions, only_if: conditions, most: 5, questions: [LEN-1, LEN-6, LEN-5], items: "covenant_.*|new_loan_.*", ratios: "L1|L3|L10|L16|L17", columns: [When, Who, Condition, How we would check it], words: Condition, table: conditions,
+         needs: "First the conditions that the rules set, word for word as given in `conditions`, then what the borrower has to keep to after the loan is paid out. Each one says what somebody must do, with a date or how often, and a figure if there is one. A remark such as watch the market is not a condition. What you add is our own judgement: say so. When is Before any payout, or After payout with how often. Who is the one who does it."}
   startup:
     kind: Start-up investment research
     question: Are the claims true, and will the money last long enough?
@@ -66,7 +66,7 @@ types:
       - {key: numbers, title: "Do the numbers work?", most: 5, main: true, questions: [STA-2, STA-3], ratios: "S.*|M.*|high|warning", table: checks, columns: [What it means], words: What it means,
          needs: "One row for each ratio that matters most: cash first, then profit per customer and growth. Each row cites exactly one ratio_id, and says in one sentence what that result means. Forecasts, pilots and letters of intent never count as revenue. Code adds the name, the result and the level."}
       - {key: round, title: The round, most: 4, questions: [STA-6], items: "pre_money_valuation|new_investment|option_pool_new|convertible_preferred.*|preferred_shares", needs: "Who owns what before and after, the new option pool, the terms that matter, and how long the new money lasts. Possible returns aren't shown: the finance rules don't say yet how to work them out."}
-      - {key: conditions, title: Conditions, only_if: conditions, most: 5, questions: [STA-5, STA-6, STA-1], ratios: "S1|S5|S6", columns: [Condition, Why, How we would check it], words: Condition, table: conditions,
+      - {key: conditions, title: Conditions, only_if: conditions, most: 5, questions: [STA-5, STA-6, STA-1], ratios: "S1|S5|S6", columns: [Condition, Who, Why, How we would check it], words: Condition, table: conditions,
          needs: "What has to be met before investing: first the conditions that the rules set, word for word as given in `conditions`, then what belongs in the agreement. The second part is our own judgement: say so."}
 
 # These stand in every report, around the sections above, in this order: Our view, the sections, then these four, the sources and the appendix.

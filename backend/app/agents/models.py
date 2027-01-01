@@ -141,7 +141,7 @@ class Models:
 
         The fields are described in plain words. Given a JSON schema, DeepSeek often sent the schema back instead of an answer.
         """
-        fields = {name: f"{'true or false' if field.annotation is bool else 'text'}{'. ' + field.description if field.description else ''}" for name, field in answer.model_fields.items()}
+        fields = {name: f"{'true or false' if field.annotation is bool else 'text' if field.annotation is str else 'a list'}{'. ' + field.description if field.description else ''}" for name, field in answer.model_fields.items()}
         messages = [*messages, {"role": "user", "content": f"Answer with one JSON object only. It has these fields, and each one holds your answer, not a description:\n{json.dumps(fields, ensure_ascii=False)}"}]
         for attempt in range(2):
             reply = self.ask(ctx, agent, role, messages, response_format={"type": "json_object"})

@@ -104,7 +104,7 @@ def is_secured(case: Case) -> bool:
     return bool(answered(case.intake.collateral)) and not _NO_SECURITY.fullmatch((case.intake.collateral or "").strip(" .。"))
 
 
-_NO_SECURITY = re.compile(r"(no|none|nil|without|non)\b[\s-]*(any\s+)?(security|collateral|guarantee|secured|offered|provided|applicable|at all|[,;]|\s)*|unsecured( loan| facility)?|clean( loan)?|n/?a|not (secured|applicable|offered|provided|available)|無|无|沒有|没有|無抵押|无抵押", re.I)
+_NO_SECURITY = re.compile(r"(no|none|nil|without|non)\b[\s-]*(any\s+)?(security|collateral|guarantee|secured|offered|provided|applicable|at all|unsecured|[,;.]|\s)*|unsecured( loan| facility)?|clean( loan)?|n/?a|not (secured|applicable|offered|provided|available)|無|无|沒有|没有|無抵押|无抵押", re.I)
 
 
 def gather_history(evidence: Evidence, prefer: tuple[str, ...] = ()) -> History:
@@ -410,7 +410,12 @@ def _own_checks(ratios: list[Ratio], by: str | None) -> dict[str, str]:
         if limit is None:
             continue
         words = "above the bank's own requirement" if ratio.code == "K1" else "or more" if rule["better"] == "higher" else "or less"
-        made[ratio.id] = f"Show {ratio.name.lower()} of {show(Decimal(limit), 'points' if ratio.code == 'K1' else rule['unit'])} {words} in the company's own figures by {by}. It is {ratio.display.lower()} now"
+        target = f"{show(Decimal(limit), 'points' if ratio.code == 'K1' else rule['unit'])} {words}"
+        if ratio.value is not None and limit and abs(Decimal(ratio.value) - Decimal(limit)) > abs(Decimal(limit)) * config()["own_condition_far"]:
+            # Nobody can move 90% of debt to 70% in three months. A condition that can't be met isn't one (approved on 2 January 2027)
+            made[ratio.id] = f"Get a signed plan by {by} that says, with dates and amounts, how {ratio.name.lower()} moves from {ratio.display.lower()} towards {target}"
+            continue
+        made[ratio.id] = f"Show {ratio.name.lower()} of {target} in the company's own figures by {by}. It is {ratio.display.lower()} now"
     return made
 
 

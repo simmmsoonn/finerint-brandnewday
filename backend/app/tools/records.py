@@ -13,10 +13,12 @@ from ..data.store import NotFound, new_id
 from ..data.structure import plain_row, row_of
 from ..rules.checks import is_forecast
 from ..rules.compare import compare, compare_words
+from ..rules.conditions import is_condition
 from ..rules.engine import about_a_loan
 from ..rules.figures import _LOOKS_AHEAD, NET_INVESTING, company_words, fact_amount, same_company
 from ..schemas import Action, BorrowerType, Company, CompanyType, Decision, Fact, Judgement, Question, Scale, Section, SectionKey, Sentence
 from ..settings import checklist, config, event_rules, figure_names, figures_for
+from ..rules.claims import bare_claim
 from .base import Arguments, ToolProblem, clipped, tool
 from .companies import fill_in, same_record
 from .services import has_id_number
@@ -780,9 +782,19 @@ class NoArguments(Arguments):
 def get_progress(ctx: "Context", agent: str, args: NoArguments) -> dict[str, Any]:
     facts, gaps, conflicts = ctx.store.facts(ctx.case_id), ctx.store.gaps(ctx.case_id), ctx.store.conflicts(ctx.case_id)
     limits = config()["limits"]
+    names, mine = figure_names(), [fact for fact in facts if fact.scope == "group"]
+    lists = {rule["id"]: figures_for(rule, ctx.case.company_type) for rule in checklist(ctx.case.goal)}
+    held, doubted = {fact.item for fact in mine}, {fact.item for fact in mine if fact.status == "disagrees"}
+
+    def figures(question: Question) -> dict[str, list[str]]:
+        """Which figures of this question nobody has, and which don't agree with the others. These are what is worth another look."""
+        wanted = [name for name in lists.get(question.id, []) if name in names and name not in ("share_price", "fx_rate_closing")]
+        found = {"figures_not_found": [name for name in wanted if name not in held and not names[name].get("rare")][:12], "figures_that_dont_agree": [name for name in wanted if name in doubted]}
+        return {name: value for name, value in found.items() if value}
+
     return {"round": ctx.round, "rounds_allowed": limits["research_rounds"], "assignments_left": limits["researchers_at_once"] - len(ctx.assignments),
             "questions": [{"id": question.id, "text": question.text, "critical": question.critical, "best_researcher": question.researcher, "status": question.status, "facts": sum(fact.question_id == question.id for fact in facts),
-                           "gaps": [gap.item for gap in gaps if gap.question_id == question.id][:8], "open_conflicts": sum(conflict.question_id == question.id and conflict.state == "open" for conflict in conflicts)}
+                           "gaps": [gap.item for gap in gaps if gap.question_id == question.id][:8], "open_conflicts": sum(conflict.question_id == question.id and conflict.state == "open" for conflict in conflicts), **figures(question)}
                           for question in ctx.store.questions(ctx.case_id)]}
 
 
@@ -1115,6 +1127,10 @@ def submit_section(ctx: "Context", agent: str, args: SubmitSection) -> dict[str,
             problems.append(f"Sentence {number} is about a loan, but nobody asked for one. Write about the borrower only, or leave it out")
         elif sentence.kind == "judgement" and re.search(r"\d", sentence.text) and not any(ids.values()):
             problems.append(f"Sentence {number} has a figure, so it needs an ID")
+        elif sentence.kind == "judgement" and not any(ids.values()) and bare_claim(sentence.text):
+            problems.append(f"Sentence {number} states a fact, so it can't be a judgement: \"{sentence.text[:80]}\". Cite its source and set kind to fact, or leave it out")
+        elif args.key == "conditions" and sentence.cells and (_VAGUE.search(sentence.text) or not is_condition(sentence.text)):
+            problems.append(f"Sentence {number} isn't a condition. Say what the borrower or owner has to do or keep to, so that somebody can check it")
         elif rules and (stray := [name for name in ids["fact"] if name not in rules["allowed"] | rules["needed"]]):
             problems.append(f"Sentence {number} uses facts that don't belong in this section: {', '.join(stray)}. They stand in the appendix")
         else:
@@ -1123,7 +1139,8 @@ def submit_section(ctx: "Context", agent: str, args: SubmitSection) -> dict[str,
                 problems.append(f"Sentence {number}: {wrong}")
                 if first:
                     continue
-            sentences.append(Sentence(id=new_id("sent"), text=_without_ids(sentence.text), kind=sentence.kind, fact_ids=ids["fact"], ratio_ids=ids["ratio"], conflict_ids=ids["conflict"], cells=cells))
+            kind = "fact" if sentence.kind == "judgement" and any(ids.values()) and bare_claim(sentence.text) else sentence.kind  # It is checked against its source like any other fact
+            sentences.append(Sentence(id=new_id("sent"), text=_without_ids(sentence.text), kind=kind, fact_ids=ids["fact"], ratio_ids=ids["ratio"], conflict_ids=ids["conflict"], cells=cells))
     if rules and (trouble := _too_many(rules, sentences)):
         problems.append(trouble[0])
         sentences = trouble[1]

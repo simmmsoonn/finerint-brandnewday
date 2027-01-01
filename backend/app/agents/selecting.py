@@ -126,6 +126,17 @@ def _period(fact: Fact) -> str:
     return f" in the year to {day_words(fact.period_end)}" if _is_year(fact) else f" from {day_words(fact.period_start)} to {day_words(fact.period_end)}"
 
 
+def whole(text: str) -> str:
+    return f"{text.strip().rstrip('. ')}."
+
+
+def in_words(fact: Fact) -> str:
+    """A stored fact as one sentence: its own checked words, or its name, amount and period."""
+    if fact.value is None:
+        return whole(fact.text_value or fact.quote[:300])
+    return f"{_name(fact.item)} was {_amount(fact)}{_period(fact)}."
+
+
 def key_lines(case: Case, facts: list[Fact], documents: dict[str, Document], ratios: list[Ratio], report: Report) -> list[dict[str, Any]]:
     """A sentence for each key fact that the written sections don't mention, and for each one that wasn't found."""
     cited = {fact_id for section in report.sections for sentence in section.sentences for fact_id in sentence.fact_ids}
@@ -213,7 +224,7 @@ def fallback(section_key: str, facts: list[Fact], documents: dict[str, Document]
     return [fact for fact in facts if fact.id not in cited and fact.text_value and fact.value is None and 30 <= len(fact.text_value) <= 400 and not re.match(r"(yes|no)\b", fact.text_value, re.I) and fact.page_id in documents and documents[fact.page_id].tier in ("A", "B") and fact.saved_by != "user"]
 
 
-__all__ = ["Choice", "changes_of", "explained_twice", "fallback", "for_section", "key_lines", "must_appear", "price_lines", "rank_facts", "wrong_direction"]
+__all__ = ["Choice", "changes_of", "explained_twice", "fallback", "for_section", "in_words", "key_lines", "must_appear", "price_lines", "rank_facts", "whole", "wrong_direction"]
 
 
 def context_documents(ctx: "Context") -> dict[str, Document]:

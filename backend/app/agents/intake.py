@@ -8,6 +8,7 @@ from ..rules.loans import answered
 from ..schemas import Case, Document, Question
 from ..settings import config
 from ..tools import call_tool
+from ..tools.loan_form import form_answers
 from ..tools.own_site import find_website
 from ..tools.companies import same_record
 from ..tools.records import adopt_match, plan_rules
@@ -45,6 +46,8 @@ def run_intake(ctx: "Context") -> str:
     """Returns the next stage: awaiting_approval or out_of_scope. An unknown answer becomes a stated assumption, so nobody is asked."""
     case = ctx.case
     ctx.say("intake", f"Looking up {case.company.legal_name}", "started")
+    _read_form(ctx)
+    case = ctx.case
     ctx.store.update_case(ctx.case_id, assumptions=list(dict.fromkeys([*stated_assumptions(case, ctx.store.documents(ctx.case_id)), *case.assumptions])))
     questions = plan_rules(ctx)
     files = [{"document_id": document.id, "title": document.title, "type": document.document_type, "pages": document.page_count} for document in ctx.store.documents(ctx.case_id)]
@@ -64,6 +67,14 @@ def run_intake(ctx: "Context") -> str:
     if stage == "awaiting_approval":
         look_early(ctx)
     return stage
+
+
+def _read_form(ctx: "Context") -> None:
+    """The answers on an uploaded application form become answers of the case, so nobody has to type them again and no report says "Not found" for them."""
+    given = form_answers(ctx.case, ctx.store.documents(ctx.case_id), ctx.store.pages(ctx.case_id))
+    if given:
+        ctx.store.update_case(ctx.case_id, intake=ctx.case.intake.model_validate({**ctx.case.intake.model_dump(), **given}))
+        ctx.say("intake", f"Read from the application form: {', '.join(name.replace('_', ' ') for name in given if name != 'currency')}")
 
 
 def _look_once_more(ctx: "Context") -> None:

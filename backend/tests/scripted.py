@@ -5,7 +5,7 @@ import json
 import threading
 
 from app.agents.models import ModelFailed, Reply, ToolCall
-from app.settings import checklist
+from app.settings import checklist, report_formats
 
 from .fakes import FakeEdgar, FakeGleif, GDS_CIK, GDS_GLEIF, gds_edgar
 
@@ -34,6 +34,9 @@ def call(name: str, /, **arguments) -> ToolCall:
     return ToolCall(f"call_{name}", name, json.dumps(arguments))
 
 
+ALL_WRITERS = {f"writer_{section['key']}" for kind in report_formats()["types"].values() for section in kind["sections"]} | {f"writer_{key}" for key in report_formats()["shared"]}
+
+
 class ScriptedModels:
     def __init__(self, verdicts=("lend_with_conditions",) * 3, answers=None, sentences=None, broken=(), citations="supported"):
         self.verdicts, self.answers, self.sentences, self.broken, self.citations = verdicts, answers or {}, sentences or {}, set(broken), citations
@@ -57,6 +60,8 @@ class ScriptedModels:
         """The event checker. A passage that says "in compliance" or "could" isn't an event. The passage checker agrees with everything."""
         if "shown" in answer.model_fields:
             return answer(shown="all")
+        if "pairs" in answer.model_fields:
+            return answer(pairs=[])
         passage = json.loads(messages[1]["content"])["quote"].lower()
         happened = not any(word in passage for word in ("in compliance", "could", "no breach"))
         return answer(happened=happened, about_this_company=True, reason="Read the passage")

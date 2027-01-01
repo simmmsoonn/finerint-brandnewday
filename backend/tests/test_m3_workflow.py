@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.agents.common import PROMPTS, looks_like_orders
+from app.agents.common import PROMPTS, looks_like_orders, prompt
 from app.agents.context import Context, Progress, Services
 from app.agents.graph import run_case
 from app.agents.models import ModelFailed
@@ -24,7 +24,7 @@ from app.tools import call_tool
 from .builders import fact
 from .conftest import GDS, make_case, make_questions
 from .fakes import FakeEdgar, FakeGleif, FakeSearch, make_context, web
-from .scripted import GLEIF, Reply, ScriptedModels, call, edgar
+from .scripted import ALL_WRITERS, GLEIF, Reply, ScriptedModels, call, edgar
 
 
 def start(store, models=None, **changes) -> Context:
@@ -548,8 +548,16 @@ def test_one_failed_researcher_does_not_end_the_run(store):
     assert any(gap.reason == "limit_reached" for gap in store.gaps(ctx.case_id))
 
 
+def test_one_failed_section_doesnt_stop_the_report(store):
+    """A14: the report is finished, and that section says so."""
+    ctx = whole_run(store, ScriptedModels(broken={"writer_repayment", "writer_decision_summary"}))
+    sections = {section.key: section.sentences for section in store.report(ctx.case_id).sections}
+    assert ctx.case.stage == "finished" and "couldn't finish this section" in " ".join(sentence.text for sentence in sections["repayment"])
+    assert sections["decision_summary"][0].text.startswith("Analysis result: ") and "couldn't finish this summary" in " ".join(sentence.text for sentence in sections["decision_summary"])
+
+
 def test_a_failed_writer_keeps_the_verdict(store):
-    ctx = whole_run(store, ScriptedModels(broken={"writer_repayment"}))
+    ctx = whole_run(store, ScriptedModels(broken=ALL_WRITERS))
     assert ctx.case.stage == "failed" and "kept" in ctx.case.stage_reason
     assert store.decisions(ctx.case_id)[-1].final_draft_verdict and store.ratios(ctx.case_id)
 
@@ -614,8 +622,10 @@ def test_every_prompt_has_the_five_rules():
     files = list(PROMPTS.glob("*.md"))
     assert len(files) == 12
     for path in files:
-        text = path.read_text(encoding="utf-8")
-        assert all(f"{number}. {rule}" in text for number, rule in enumerate(rules, 1)), path.name
+        text = prompt(path.stem)  # As the agent gets it, with the shared parts in their places
+        assert all(f"{number}. {rule}" in text for number, rule in enumerate(rules, 1)) and "{{" not in text, path.name
+        if path.stem != "chat":
+            assert all(f"## {part}" in text for part in ("Your job", "What you get", "What never to do", "What to send back", "You are done when")), path.name
 
 
 def test_no_model_name_or_threshold_is_written_in_code():

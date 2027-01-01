@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 
 from ..agents.explain import in_words
 from ..agents.formats import CLOSING, format_of, main_section, sections_of
+from ..rules.conditions import how_to_check, is_condition, when_due
 from ..rules.engine import about_a_loan
 from ..rules.equity import yearly_return
 from ..rules.figures import D, Fig, fact_amount, peer_name, same_company
@@ -549,7 +550,7 @@ class Builder:
             year = bool(end and start and (end - start).days > 350)
             when = "" if not end else f", {end.year}" if year and end.month == 12 else f", year to {short_date(end)}" if year else f", {short_date(start)} to {short_date(end)}" if start else f", {short_date(end)}"
             facts.append((label + when, money(fact_amount(fact), fact.currency)))
-        conditions = [plain(text) for text in verdict.conditions] if verdict.verdict.endswith("with_conditions") else []
+        conditions = [plain(text) for text in verdict.conditions if is_condition(text)] if verdict.verdict.endswith("with_conditions") else []
         return View(verdict=f"{stop(name)} {stop(line or scope or more)}", without=self.data.started_without, reasons_title="Three reasons" if len(reasons) == 3 else "Reasons", reasons=reasons, against_title=other, against=against, main_risk=self.words(risk[0]) if risk else "", conditions=conditions, would_change=change,
                     confidence=verdict.confidence.capitalize(), confidence_reason=verdict.confidence_reason, settled=verdict.settled_because, rule=" ".join(stop(item) for item in dict.fromkeys([verdict.rule_used, *verdict.rule_reasons])), key_facts=facts[:5]), line or f"{stop(verdict.step)} {stop(verdict.rule_used)}"
 
@@ -644,10 +645,12 @@ class Builder:
         base = [ratio for ratio in self.data.ratios if ratio.case_name == "base" and ratio.variant == "main"]
         rank = {"high": 0, "warning": 1, "healthy": 2, None: 3}
         shown = sorted((ratio for ratio in base if ratio.sets_level and ratio.result != "not_found"), key=lambda ratio: rank[ratio.level])
-        said = {item.ratio_ids[0]: item for item in reversed(rows)}
+        said: dict[str, list[Sentence]] = {}
+        for item in rows:  # Two sentences about one ratio both stand in its row
+            said.setdefault(item.ratio_ids[0], []).append(item)
         made: list[Item] = []
         if shown:
-            cells = [[f"{e(ratio.name)}{', estimate' if ratio.estimate else ''}<br>{e(self._as_at(ratio))}".removesuffix("<br>"), f"<b>{e(self._result(ratio))}</b>", LEVELS[ratio.level] if ratio.level else "–", " ".join(filter(None, [self.words(said[ratio.id]) if ratio.id in said else "", e(self._meaning(ratio))]))] for ratio in shown]
+            cells = [[f"{e(ratio.name)}{', estimate' if ratio.estimate else ''}<br>{e(self._as_at(ratio))}".removesuffix("<br>"), f"<b>{e(self._result(ratio))}</b>", LEVELS[ratio.level] if ratio.level else "–", " ".join(filter(None, [" ".join(map(self.words, said.get(ratio.id, []))), e(self._meaning(ratio))]))] for ratio in shown]
             made += [_table("The ratios that matter", [("Check", 26), ("Result", 15), ("Level", 13), ("What it means", 46)], cells), _note(f"{e(stop(self.verdict.review_status))} The appendix shows how each one is worked out.")]
         if missing := list(dict.fromkeys(ratio.name for ratio in base if ratio.result == "not_found")):
             made.append(_p(f"Not found: {e(', '.join(missing))}. A figure that they need isn’t in the sources."))
@@ -682,9 +685,10 @@ class Builder:
 
     def _table_request(self, part, rows) -> list[Item]:
         intake = self.case.intake
+        blank = "Left blank on the form" if any(document.document_type == "loan_application" for document in self.data.sources) else NOT_FOUND
         made = [("Amount", money(D(intake.amount), intake.currency) if intake.amount else None), ("Purpose", intake.purpose), ("Period", f"{intake.tenor_months} months" if intake.tenor_months else None), ("Interest rate", f"{_percent(intake.interest_rate, '0.01')} a year" if intake.interest_rate else None),
                 ("Repaid from", intake.repayment_source), ("Security offered", intake.collateral), ("Guarantor", intake.guarantor)]
-        return [_table("", [("Item", 28), ("What was asked for", 72)], [[name, e(value) if value else NOT_FOUND] for name, value in made]), _note("As the applicant gave it. Nobody has checked it.")]
+        return [_table("", [("Item", 28), ("What was asked for", 72)], [[name, e(value) if value else blank] for name, value in made]), _note("As the applicant gave it. Nobody has checked it.")]
 
     def _table_offer(self, part, rows) -> list[Item]:
         intake, raised, value = self.case.intake, self._metric_round_amount(), self._metric_company_value()
@@ -763,18 +767,20 @@ class Builder:
 
     def _table_conditions(self, part, rows) -> list[Item]:
         """Each condition of the rules stands here word for word, also if the agent left it out."""
-        given = self.verdict.conditions if self.verdict.verdict.endswith("with_conditions") else []
+        every = self.verdict.conditions if self.verdict.verdict.endswith("with_conditions") else []
+        given, remarks = [text for text in every if is_condition(text)], [text for text in every if not is_condition(text)]
         cells = [[self.words(item) if name == part["words"] else e(item.cells.get(name) or "–") for name in part["columns"]] for item in rows]
         told = " ".join(re.sub(r"\W+", " ", item.text.casefold()) for item in rows)
         known = lambda text: len((words := set(re.sub(r"\W+", " ", text.casefold()).split())) & set(told.split())) >= 0.7 * max(len(words), 1)  # noqa: E731
         for text in given:
             if not known(text):
-                cells.insert(0, [plain(text) if name == part["words"] else "Before any payout" if name == "When" else "The decision rules ask for it" if name == "Why" else "Not given" for name in part["columns"]])
+                cells.insert(0, [plain(text) if name == part["words"] else when_due(text) if name == "When" else "The decision rules ask for it" if name == "Why" else how_to_check(text)[name == "Who"] for name in part["columns"]])
         bad = self.verdict.verdict in ("no_lend", "no_lend_for_now", "dont_invest", "dont_invest_for_now")
         intro = [_p("No conditions are offered now, because of the result. These are only what would be needed for a new application." if cells else "No conditions are offered now, because of the result.")] if bad else [] if cells else [_p("The decision has no conditions.")]
         wide = 46
         rest = (100 - wide) // (len(part["columns"]) - 1)
         table = [_table("", [(name, wide if name == part["words"] else rest) for name in part["columns"]], cells), _note("Conditions that no rule sets are our own judgement.")] if cells else []
+        table += [_note(f"Also: {plain(text)}") for text in remarks]
         return [*intro, *table]
 
     # -------------------------------------------------------------- the parts that every report has
@@ -884,7 +890,7 @@ def build_content(data: "ReportView") -> Content:
     return Builder(data).content()
 
 
-FORMAT = 2  # Raise this when the record changes, so that an older one is made again from the same stored facts
+FORMAT = 3  # Raise this when the record changes, so that an older one is made again from the same stored facts
 
 
 def content_of(store: Any, data: "ReportView") -> Content:

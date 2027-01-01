@@ -56,6 +56,7 @@ Other cover | 0.70x | high
 
 - Copy figures as they are given: RMB 5,403.5 million, 0.90x, 65.3%, 31 December 2025. Write a loss without a minus sign: "an operating loss of RMB 55.8 million". Give each amount its currency, unit and period, such as "at 30 June 2026". Beside a ratio, use the amounts of the same date. An amount marked `older` is only for a question about a change over time, and then give both dates. If a passage doesn't say whether an amount is in thousands or millions, leave the amount out.
 - Say "estimate" when the case marks a figure as one.
+- A fact can have a `status`. If it is "not checked", add "this figure isn't confirmed by a second check". If it "doesn't agree", say that the sources don't agree on it, and why, if `check` says so.
 - "Net profit" is the whole group's. Call the shareholders' part "net profit attributable to shareholders". Never compare the two.
 - Use the result, level and confidence words exactly as the case has them. "High" confidence is good, but a "High" level is bad, so always write "confidence is High" or "the level is High".
 - Short, plain sentences, under 20 words. Explain a finance term the first time: "interest-only cover, which shows if earnings can pay the interest".

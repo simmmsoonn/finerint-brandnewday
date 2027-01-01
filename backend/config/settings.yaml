@@ -49,6 +49,7 @@ limits:
   decision_runs: 3
   decision_retries: 1
   report_rewrites: 1
+  sections_that_may_fail: 0.5  # A report is finished without a section that the writer can't write. If more than this part fails, the service is down
   shortest_section: 3  # A section that loses unsupported sentences is filled up to this many with the next facts
   upload_mb: 50
   own_report_seconds: 150  # For code to find and read the company's newest reports on its own website, before the researchers start
@@ -344,6 +345,31 @@ awaiting_confirmation: {}
 news: {fine_share_at_most: 0.05, waiver_counts_days: 365}
 # A condition that no rule names gets a figure and a date of our own (A2.7).
 own_condition_days: 90
+# A ratio that is further than this from its limit can't get there in that time. The condition then asks for a plan with dates.
+own_condition_far: 0.25
+# How each condition of the rules can be checked, and who does it. The first entry whose words fit is used.
+condition_checks:
+  - {words: "guarantee", check: "Read the signed guarantee, and the guarantor's own papers", who: "The guarantor signs, our lawyer checks"}
+  - {words: "waiver|negative pledge", check: "Read the signed waiver of the other lender", who: "The borrower gets it, our lawyer checks"}
+  - {words: "ranks? the owner|owner won't sign|owner's loan", check: "Read the signed agreement on which loan is repaid first", who: "The owner signs, our lawyer checks"}
+  - {words: "credit agency|consent", check: "Get the signed consent, then the agency's report", who: "The borrower signs, the lender orders it"}
+  - {words: "audited accounts", check: "Read the signed audit report and the accounts", who: "The borrower sends them, the lender reads them"}
+  - {words: "dividends? from|associate|joint venture", check: "Compare the list with the cash flow statement and the bank records", who: "The borrower sends it, the lender checks"}
+  - {words: "tax", check: "Read the tax authority's receipt or the agreed payment plan", who: "The borrower sends it, the lender checks"}
+  - {words: "bank lines?|undrawn|facilit", check: "Read the signed bank letters: amount, end date and whether the bank can cancel", who: "The borrower sends them, the lender checks"}
+  - {words: "refinanc|lender, amount and date|repay\\w* plan|signed plan|how .* moves from", check: "Read the signed plan, and check its first step against the company's newest figures", who: "The borrower's finance head signs, the lender checks"}
+  - {words: "shorten the loan|useful life|longest|months or less", check: "Read the period in the loan agreement", who: "The lender writes it, both sign"}
+  - {words: "stock|invoices|imports|receivables|trade loan|loan list", check: "Match the list with invoices, customs papers and bank statements", who: "The borrower sends it, the lender checks a sample"}
+  - {words: "valuation|price of the round|price", check: "Compare the written reason with the accounts and with similar deals", who: "The company writes it, the investor checks"}
+  - {words: "key claim|independent source|prove", check: "Read the signed document, or ask the other side directly", who: "The company sends it, we check with the other side"}
+  - {words: "patent|source code|intellectual|\\bIP\\b|assign", check: "Read the signed assignment and search the official register", who: "The founder signs, our lawyer checks"}
+  - {words: "security|collateral|charge|mortgage|insur", check: "Search the official register, and read the valuation and the insurance papers", who: "Our lawyer"}
+  - {words: "^show |in the company's own figures", check: "Work the ratio out again from the company's newest signed accounts", who: "The borrower sends them, the lender works it out"}
+  - {words: ".", check: "Read the signed document that shows it", who: "The company sends it, the lender checks"}
+# Main risks that code adds if the writer left them out.
+large_debt_share: 0.10  # Debt due in one year, as a part of all debt
+risk_months_without_loan: 36
+serious_event_days: 730
 
 # ---------------------------------------------------------------- cross-check (A2.1, TECH_SPEC 7.4)
 # debt_parts_tolerance: parts of debt that add up to less than the stated total by more than this are incomplete.

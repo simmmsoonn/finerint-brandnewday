@@ -16,9 +16,18 @@ if TYPE_CHECKING:
 PROMPTS = Path(__file__).parent / "prompts"
 
 
+_SHARED = {"rules": "rules", "case": "case", "researcher": "researcher", "never": "researcher_never"}
+
+
 @lru_cache(maxsize=16)
 def prompt(name: str) -> str:
-    return (PROMPTS / f"{name}.md").read_text(encoding="utf-8")
+    """One agent's prompt. What several agents share, such as the rules, is written once in prompts/shared and put in place of {{its name}}."""
+    text = (PROMPTS / f"{name}.md").read_text(encoding="utf-8")
+    for _ in range(2):  # A shared part can use another one
+        for mark, file in _SHARED.items():
+            if f"{{{{{mark}}}}}" in text:
+                text = text.replace(f"{{{{{mark}}}}}", (PROMPTS / "shared" / f"{file}.md").read_text(encoding="utf-8").strip())
+    return text
 
 
 def recent(facts: list[Any], as_of: date) -> list[Any]:
