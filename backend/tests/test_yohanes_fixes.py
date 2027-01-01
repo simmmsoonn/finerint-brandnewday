@@ -465,7 +465,7 @@ def test_y10_every_peer_needs_a_reason():
     from app.export.record import NO_REASON, _gaps_in_tables, Part
     facts = [view_fact(1, "peer_pe", "15.1", company="NetEase", unit="ratio", currency=None), view_fact(2, "peer_pe", "11.3", company="Kuaishou", unit="ratio", currency=None), view_fact(3, "peer_pe", "19.7", company="Meituan", unit="ratio", currency=None, text="forecast 2026 P/E"),
              view_fact(4, "peer_reason", text="Runs short videos and live streams in the same market", company="Kuaishou")]
-    row = SimpleNamespace(cells={"Company": "NetEase"}, text="Sells online games to the same players", fact_ids=["f1"], ratio_ids=[], kind="judgement", citation_result=None)
+    row = SimpleNamespace(id="s1", cells={"Company": "NetEase"}, text="Sells online games to the same players", fact_ids=["f1"], ratio_ids=[], kind="judgement", citation_result=None)
     table = builder(facts)._table_peers({}, [row])[0]
     said = {cells[0]: cells[1] for cells in table.rows}
     assert said["NetEase"].startswith("Sells online games") and said["Kuaishou"].startswith("Runs short videos") and said["Meituan"] == NO_REASON
