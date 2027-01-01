@@ -165,14 +165,16 @@
   .verdict .cite,.fold .cite{white-space:nowrap}
   @media(max-width:900px){.work>article{order:-1}.sources{order:1}.vfacts{grid-template-columns:minmax(0,1fr)}.app .work .panel{padding:12px 10px} }
   @media(max-width:520px){.fgrid .evid>div{grid-template-columns:1fr auto}.fgrid .evid dt{grid-column:1/-1}.fgrid .evid dd:nth-child(2){justify-self:start}.fgrid .evid .words dt{grid-column:1}.fold .t{min-width:600px}.tight>section:not(.verdict),.fold{padding-inline:12px}.app .claims li,.app .asked li{grid-template-columns:minmax(0,1fr) auto}.claims b,.claims p,.asked li>div{grid-column:1/-1}.claims .cite{grid-row:1;grid-column:2}.app .t :is(th,td){padding-right:6px;font-size:14px} }
-  /* the conversation stands still while the longer columns beside it scroll */
-  @media(min-width:901px){
-    .chatting .chat{position:sticky;top:133px}
-    .chatting #view-chat{flex:1}.chatting .chat{min-height:min(420px,calc(100vh - 152px))}
-    .chatting .chat:has(.land){overflow-y:auto;scrollbar-width:thin} /* a long name in a small window */
+  /* The page itself stands still, and each of the three panels scrolls by itself. Smaller screens have them under each other, so there the page scrolls. */
+  @media screen and (min-width:901px){
+    .app:has(.work){height:100vh;height:100dvh;min-height:0}
+    .app .work{flex:1;grid-template-rows:minmax(0,1fr);min-height:0}
+    .app .work>.panel{min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+    .work>.panel>*{flex-shrink:0}
     .app .work>article:not(.chatting){padding-bottom:82px} /* room for the button that goes back up */
-    .chatting:has(.promptbar)~.totop{bottom:136px} /* above the question box */
-    .chatting:has(.promptbar textarea:not(:placeholder-shown))~.totop{display:none} /* the box grows while somebody types */
+    .chatting #view-chat{display:flex;flex:1 1 0;min-height:0}
+    .app .chatting .chat{flex:1;height:auto;min-width:0;min-height:0}
+    .chatting .chat:has(.land){overflow-y:auto;scrollbar-width:thin} /* a long name in a small window */
   }
   .app .btn.again{color:#fff;background:var(--ink);border-color:var(--ink)}.app .btn.again:hover:not(:disabled){background:#3d392e;border-color:#3d392e}
   .totop{position:fixed;inset:auto 0 22px;z-index:6;display:grid;place-items:center;width:48px;height:48px;margin:0 auto;padding:0;color:var(--ink);background:#fbeadd;border:2px solid var(--accent);border-radius:50%;box-shadow:0 4px 14px rgb(22 20 15/12%);cursor:pointer;transition:background .15s,color .15s;animation:pop .2s ease-out}

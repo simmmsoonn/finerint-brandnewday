@@ -2,28 +2,35 @@ import { useEffect, useState } from "react";
 
 const DEEP = 0.7; // How far down the page the button appears: 0 is the top, 1 the end
 
+/** The middle panel scrolls by itself. On a small screen the page does. */
+const scrollers = () => [document.querySelector(".work>article"), document.documentElement].filter((item) => item !== null);
+
 /** Appears once a person is deep in a long report, and scrolls back up. */
 export function BackToTop() {
   const [deep, setDeep] = useState(false);
   useEffect(() => {
     const look = () => {
-      const hidden = document.documentElement.scrollHeight - window.innerHeight;
-      setDeep(hidden > window.innerHeight / 2 && window.scrollY >= hidden * DEEP);
+      setDeep(
+        scrollers().some(({ scrollHeight, clientHeight, scrollTop }) => {
+          const hidden = scrollHeight - clientHeight;
+          return hidden > clientHeight / 2 && scrollTop >= hidden * DEEP;
+        }),
+      );
     };
     look();
     const grows = new ResizeObserver(look); // Another tab, or a part that was opened
-    grows.observe(document.body);
-    window.addEventListener("scroll", look, { passive: true });
+    for (const item of [document.body, ...document.querySelectorAll(".work>article>*")]) grows.observe(item);
+    window.addEventListener("scroll", look, { passive: true, capture: true }); // A panel's scrolling doesn't bubble
     window.addEventListener("resize", look);
     return () => {
       grows.disconnect();
-      window.removeEventListener("scroll", look);
+      window.removeEventListener("scroll", look, { capture: true });
       window.removeEventListener("resize", look);
     };
   }, []);
   const up = () => {
     document.querySelector<HTMLElement>("[role=tab][aria-selected=true]")?.focus({ preventScroll: true }); // The button disappears, so the keyboard's place moves up too
-    window.scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    for (const item of scrollers()) item.scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   };
   return (
     <button className="totop" type="button" aria-label="Back to the top" hidden={!deep} onClick={up}>
