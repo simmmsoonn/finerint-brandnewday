@@ -117,7 +117,7 @@ class _Drawer:
         side = f'<p>Confidence</p><p class="num">{e(view.confidence)}</p><p>{e(view.confidence_reason)}</p>' + (f"<p><b>How it was settled</b><br>{e(view.settled)}</p>" if view.settled else "") + (f"<hr>{figures}" if figures else "")
         lacks = f'<p><b>This report isn’t complete:</b> {e(". ".join(self.content.problems))}.</p>' if self.content.problems else ""
         without = f'<p><b>This result was made without:</b> {e(" ".join(stop(text) for text in view.without))}</p>' if view.without else ""
-        return Sheet(id="view", title="Our view", html=f'<h1>Our view</h1><p class="call">{e(view.verdict)}</p>{lacks}{without}<div class="side"><div>{left}</div><aside>{side}</aside></div><p class="rule"><b>Rule behind the decision</b><br>{e(view.rule)}</p><p>{e(self.content.disclosure)}</p>')
+        return Sheet(id="view", title="Our view", html=f'<h1>Our view</h1><p class="call">{e(view.verdict)}</p>{lacks}{without}<div class="side"><div>{left}</div><aside>{side}</aside></div><p class="rule"><b>Rule behind the decision</b><br>{e(view.rule)}</p>')
 
     def sheets(self) -> list[Sheet]:
         made = [self.cover(), self.view()]

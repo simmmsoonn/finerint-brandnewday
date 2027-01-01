@@ -3,7 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { tidy } from "@/lib/report";
 import { api } from "./client";
-import type { Case, ChatMessage, ChatTurn, CompanyLookup, Design, FoundPrice, LoggedIn, Need, NewCase, PageView, Plan, PlanEdit, ReportDocument, ReportView, Sheet, SourceDocument, UpdateForm, UpdateRequest, User } from "./types";
+import type { Case, ChatMessage, ChatTurn, CompanyLookup, FoundPrice, LoggedIn, Need, NewCase, PageView, Plan, PlanEdit, ReportDocument, ReportView, Sheet, SourceDocument, UpdateForm, UpdateRequest, User } from "./types";
 
 export const keys = {
   me: ["me"] as const,
@@ -83,15 +83,6 @@ export const useDeleteCase = (id: string) => useCaseAction(id, () => api<void>(`
 export const useDeleteDocument = (id: string) => useCaseAction(id, (documentId: string) => api<void>(`/api/cases/${id}/documents/${documentId}`, { method: "DELETE" }));
 export const useSaveDocument = (id: string) => useMutation({ mutationFn: (body: { report_id: string; sheets: Sheet[] }) => api<ReportDocument>(`/api/cases/${id}/report/document`, { method: "PUT", body }), onError: () => {} }); // The editor shows the problem itself. Going to the login screen would lose the text
 export const useRestoreDocument = (id: string) => useCaseAction(id, () => api<ReportDocument>(`/api/cases/${id}/report/document`, { method: "DELETE" }));
-export const useDesigns = () => useQuery({ queryKey: ["designs"], queryFn: () => api<Design[]>("/api/designs"), staleTime: Infinity });
-/** Another look for the same report. The kept document gets only the name of the design, so text that isn't saved yet is never replaced. */
-export function useChooseDesign(id: string) {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: (design: string) => api<ReportDocument>(`/api/cases/${id}/report/document/design`, { method: "PUT", body: { design } }),
-    onSuccess: ({ design }) => client.setQueryData<ReportDocument>(keys.document(id), (old) => old && { ...old, design }),
-  });
-}
 /** The last closing price on or before a date, from a data service that allows it. Without one, the person types the price. */
 export const useSharePrice = (code: string, asOf: string, wanted: boolean) =>
   useQuery({ queryKey: ["price", code, asOf], queryFn: () => api<FoundPrice>(`/api/companies/price?${new URLSearchParams({ stock_code: code, as_of: asOf })}`), enabled: wanted && Boolean(code && asOf), staleTime: 3_600_000, retry: false, refetchOnWindowFocus: false });

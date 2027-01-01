@@ -68,6 +68,10 @@ button,input,select,textarea{font:inherit;color:inherit}
 .app .file{display:flex;gap:12px;align-items:flex-start;padding:9px 10px;text-decoration:none;border-radius:6px}
 .app .file:hover,.app .file[aria-current]{background:var(--accent-soft)}
 .file b{font-weight:600}.file small{display:block;font-size:13px}
+/* stands where a file's icon will be (29 x 36), until the file is uploaded and read */
+.floading{flex:none;width:28px;height:28px;margin:4px .5px;border:3px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:turning .8s linear infinite}
+@keyframes turning{to{transform:rotate(360deg)} }
+@media(prefers-reduced-motion:reduce){.floading{animation-duration:4s} }
 .file svg{flex:none;margin-top:2px;fill:none;stroke:var(--ink);stroke-width:1.5}
 /* verdict */
 .verdict{display:flex;flex-direction:column;gap:14px;padding:26px 28px;background:var(--accent-soft);border-radius:8px}

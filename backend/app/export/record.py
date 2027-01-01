@@ -137,7 +137,6 @@ class Content(BaseModel):
     view: View
     body: list[Part]
     charts: list[Chart] = Field(default_factory=list)
-    disclosure: str
     status: str = ORIGINAL
     levels_note: str  # Says that the levels are a draft
     problems: list[str] = Field(default_factory=list)  # What the final check found missing. The report says it openly
@@ -852,7 +851,7 @@ class Builder:
         gaps = list({gap.item.casefold(): gap for gap in self.data.gaps}.values())[report_formats()["shared"]["unconfirmed"]["most"]:]
         if gaps:
             made.append(_table("More that we couldn’t confirm", [("Missing", 36), ("Why", 26), ("What would settle it", 38)], [[plain(gap.item).rstrip("."), _WHY[gap.reason], plain(gap.request)] for gap in gaps]))
-        return [*made, Item(kind="h3", text="About this report"), _p(e(self.verdict.disclosure))]
+        return made
 
     def _fact(self, fact: "FactView") -> str:
         name = fact.item.replace("_", " ")
@@ -874,14 +873,14 @@ class Builder:
         body += [Part(key="sources", title="Sources", items=self.sources()), Part(key="appendix", title="Appendix: full record", items=appendix)]
         name, label, scope = self._decision()
         return Content(title=self.case.company.legal_name, type=self.format["kind"], date=long_date(self.case.as_of_date), decision=name, scope=scope, result_label=label.rstrip(": "), headline=headline, metrics=self._metrics(), view=view, body=[part.model_copy(update={"key": part.key.replace("_", "-")}) for part in body],
-                       charts=self.charts, disclosure=self.verdict.disclosure, levels_note=self.verdict.review_status)
+                       charts=self.charts, levels_note=self.verdict.review_status)
 
 
 def build_content(data: "ReportView") -> Content:
     return Builder(data).content()
 
 
-FORMAT = 1  # Raise this when the record changes, so that an older one is made again from the same stored facts
+FORMAT = 2  # Raise this when the record changes, so that an older one is made again from the same stored facts
 
 
 def content_of(store: Any, data: "ReportView") -> Content:
@@ -913,7 +912,7 @@ def check_content(content: Content, goal: str, *, loan: bool = True) -> list[str
     for key, title in (("sources", "Sources"), ("appendix", "Appendix: full record")):
         if key not in there:
             problems.append(f"The section “{title}” is missing")
-    for name, words in (("decision", "The decision"), ("date", "The date"), ("headline", "The reason in one line"), ("disclosure", "The disclosure note")):
+    for name, words in (("decision", "The decision"), ("date", "The date"), ("headline", "The reason in one line")):
         if not getattr(content, name):
             problems.append(f"{words} is missing")
     if not content.view.reasons:

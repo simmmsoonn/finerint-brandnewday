@@ -1,16 +1,18 @@
 "use client";
 import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useCallback, useRef, useState, type CSSProperties } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useCallback, useRef, useState } from "react";
 import { ApiError, download, messageOf } from "@/api/client";
-import { keys, useCase, useChooseDesign, useDesigns, useReportDocument, useRestoreDocument } from "@/api/hooks";
-import type { Case, Design, ReportDocument } from "@/api/types";
+import { keys, useCase, useReportDocument, useRestoreDocument } from "@/api/hooks";
+import type { Case, ReportDocument } from "@/api/types";
 import { Confirm } from "@/components/Confirm";
 import { Loading, Problem } from "@/components/Page";
 import { Shell } from "@/components/Shell";
+import { designOf } from "@/lib/designs";
 import { casePath, GOAL_NAMES, shortName } from "@/lib/words";
 import "@/styles/editor.css";
+import "@/styles/designs.css";
 import { Outline } from "./Outline";
 import { SheetPage } from "./SheetPage";
 import { Toolbar } from "./Toolbar";
@@ -58,12 +60,6 @@ function statusWords({ step, words }: SaveState, edited: boolean): string {
   return edited ? "Your version. All changes saved" : "Original version, written by the agents";
 }
 
-const SANS = "var(--font-sans),system-ui,sans-serif";
-const SERIF = "var(--font-serif),Georgia,serif";
-/** A design as CSS variables. The house style keeps the fonts of the approved page. */
-const lookOf = (design: Design | undefined) =>
-  (design ? { "--d-ink": design.ink, "--d-accent": design.accent, "--d-dark": design.dark, "--d-shade": design.shade, "--d-page": design.page, ...(design.photo && { "--d-head": design.serif_head ? SERIF : SANS, "--d-body": design.serif_body ? SERIF : SANS }) } : {}) as CSSProperties;
-
 const EDITED = "AI-generated report, edited by a person. Edits were not checked against the sources.";
 
 function Editor({ current, data }: { current: Case; data: ReportDocument }) {
@@ -71,10 +67,7 @@ function Editor({ current, data }: { current: Case; data: ReportDocument }) {
   const client = useQueryClient();
   const router = useRouter();
   const restore = useRestoreDocument(id);
-  const designs = useDesigns();
-  const choose = useChooseDesign(id);
-  const [chosen, setChosen] = useState(data.design);
-  const design = designs.data?.find((one) => one.id === chosen) ?? designs.data?.[0];
+  const design = designOf(useSearchParams().get("design"));
   const room = useRef<HTMLDivElement>(null);
   const bodies = useRef(new Map<string, HTMLElement>());
   const register = useCallback((name: string, body: HTMLElement) => void bodies.current.set(name, body), []);
@@ -105,17 +98,11 @@ function Editor({ current, data }: { current: Case; data: ReportDocument }) {
       })
       .catch((error: unknown) => setProblem(messageOf(error)));
   };
-  const takeDesign = (name: string) => {
-    const before = chosen;
-    setProblem("");
-    setChosen(name); // Shown at once. The words on the page stay as they are, also if they aren't saved yet
-    choose.mutate(name, { onError: (error) => (setChosen(before), setProblem(messageOf(error))) });
-  };
   const getFile = async (kind: "pdf" | "docx") => {
     setProblem("");
     setBusy(true);
     try {
-      if (await save.flush()) await download(`/api/cases/${id}/report/document/${kind}`, `report.${kind}`);
+      if (await save.flush()) await download(`/api/cases/${id}/report/document/${kind}?design=${design.name}`, `report.${kind}`);
       else if (!save.outdated()) setProblem("We couldn't save your last changes, so the file would miss them. Please try again.");
     } catch (error) {
       setProblem(messageOf(error));
@@ -156,7 +143,7 @@ function Editor({ current, data }: { current: Case; data: ReportDocument }) {
               {shortName(current.company.legal_name)}, {GOAL_NAMES[current.goal].toLowerCase()} report
             </h1>
             <p className="hint" role="status">
-              {statusWords(save.state, edited)}
+              {design.label} design. {statusWords(save.state, edited)}
             </p>
           </div>
           {edited && save.state.step !== "outdated" && (
@@ -170,22 +157,10 @@ function Editor({ current, data }: { current: Case; data: ReportDocument }) {
               Edit
             </button>
           </div>
-          {designs.data && (
-            <label className="look">
-              Design
-              <select className="field" value={design?.id} onChange={(event) => takeDesign(event.target.value)}>
-                {designs.data.map((one) => (
-                  <option key={one.id} value={one.id} title={one.look}>
-                    {one.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          <button className="btn sq" type="button" disabled={busy || choose.isPending} onClick={() => void getFile("docx")}>
+          <button className="btn sq" type="button" disabled={busy} onClick={() => void getFile("docx")}>
             Word
           </button>
-          <button className="btn main" type="button" disabled={busy || choose.isPending} onClick={() => void getFile("pdf")}>
+          <button className="btn main" type="button" title="Downloaded files aren't encrypted" disabled={busy} onClick={() => void getFile("pdf")}>
             {busy ? "Making the file…" : "Download PDF"}
           </button>
         </div>
@@ -206,9 +181,9 @@ function Editor({ current, data }: { current: Case; data: ReportDocument }) {
       </div>
       <div className="edroom">
         <Outline sheets={loaded.sheets} room={room} />
-        <div className="sheets" ref={room} style={lookOf(design)}>
+        <div className={`sheets d-${design.name}`} ref={room}>
           {loaded.sheets.map((sheet, index) => (
-            <SheetPage key={sheet.id} index={index} loaded={loaded} design={design} footnote={touched ? EDITED : loaded.footnote} editing={mode === "edit"} register={register} onChange={change} />
+            <SheetPage key={sheet.id} index={index} loaded={loaded} design={design.name} footnote={touched ? EDITED : loaded.footnote} editing={mode === "edit"} register={register} onChange={change} />
           ))}
         </div>
       </div>

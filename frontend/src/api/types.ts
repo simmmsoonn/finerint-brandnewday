@@ -29,7 +29,6 @@ export type LevelRule = S["LevelRule"];
 export type ReportDocument = S["ReportDocument"];
 export type Sheet = S["Sheet"];
 export type Chart = S["Chart"];
-export type Design = S["DesignView"];
 export type FoundPrice = S["SharePriceView"];
 export type ChatMessage = S["ChatMessage"];
 export type ChatTurn = S["ChatTurn"];

@@ -1,6 +1,7 @@
 "use client";
 import { useLayoutEffect, useRef, type ClipboardEvent, type DragEvent, type MouseEvent } from "react";
-import type { Design, ReportDocument } from "@/api/types";
+import type { ReportDocument } from "@/api/types";
+import type { DesignName } from "@/lib/designs";
 import { chartSvg } from "./chart";
 
 /** The night skyline on the cover, from the approved design. */
@@ -36,30 +37,30 @@ function followSource(event: MouseEvent) {
  * One sheet of paper. The frame is ours, and the text comes from the server, which has already cleaned it.
  * React puts the text in once for each `loaded` document. After that the page itself holds the person's text, so a new render never touches it.
  */
-export function SheetPage({ index, loaded, design, footnote, editing, register, onChange }: { index: number; loaded: ReportDocument; design: Design | undefined; footnote: string; editing: boolean; register: (id: string, body: HTMLElement) => void; onChange: () => void }) {
+export function SheetPage({ index, loaded, design, footnote, editing, register, onChange }: { index: number; loaded: ReportDocument; design: DesignName; footnote: string; editing: boolean; register: (id: string, body: HTMLElement) => void; onChange: () => void }) {
   const body = useRef<HTMLDivElement>(null);
   const sheet = loaded.sheets[index]!;
   useLayoutEffect(() => {
     body.current!.innerHTML = loaded.sheets[index]!.html;
     register(loaded.sheets[index]!.id, body.current!);
   }, [loaded, index, register]);
-  // A chart is only a name in the text. It is drawn here in the colours of the design, and never saved
+  // A chart is only a name in the text. It is drawn here and never saved. Its colours are those of the page, so another design needs no new drawing
   useLayoutEffect(() => {
-    if (!design) return;
     body.current!.querySelectorAll<HTMLElement>(".chart[data-chart]").forEach((place) => {
       const chart = loaded.charts.find((one) => one.id === place.dataset.chart);
       place.contentEditable = "false";
-      place.innerHTML = chart ? chartSvg(chart, design) : "";
+      place.innerHTML = chart ? chartSvg(chart) : "";
     });
-  }, [loaded, design, index]);
+  }, [loaded, index]);
 
   const cover = index === 0;
-  const [label, decision] = loaded.verdict.includes(": ") ? loaded.verdict.split(/: (.*)/) : ["Decision", loaded.verdict];
+  const [, label = "Decision", words] = /^([^:(]+): (.*)$/.exec(loaded.verdict) ?? [null, undefined, loaded.verdict];
+  const [decision, scope] = words!.replace(/\)$/, "").split(" ("); // "Analysis result: Lend (covers the borrower only, …)"
   return (
-    <section className={cover ? `sheet cover cover-${design?.cover ?? "skyline"}` : "sheet"} id={sheet.id} aria-label={sheet.title}>
+    <section className={cover ? "sheet cover" : index === 1 ? "sheet first" : "sheet"} id={sheet.id} aria-label={sheet.title}>
       {cover ? (
-        <div className={`sky ${design?.cover ?? ""}`}>
-          {design?.photo ? <img className="photo" src={`/designs/${design.photo}`} alt="" /> : <Skyline />}
+        <div className="sky">
+          {design === "house" && <Skyline />}
           <p className="skytop">
             <b>{loaded.kind}</b>
             <span>{loaded.date}</span>
@@ -67,6 +68,7 @@ export function SheetPage({ index, loaded, design, footnote, editing, register, 
           <p className="stamp">
             <small>{label}</small>
             <b>{decision}</b>
+            {scope && <small>{scope.charAt(0).toUpperCase() + scope.slice(1)}</small>}
           </p>
         </div>
       ) : (

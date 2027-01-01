@@ -51,8 +51,8 @@ const plainName = (name: string) => name.toLowerCase().replace(/[^\p{L}\p{N}]+/g
 const core = (name: string) => plainName(name).replace(/\b(?:the|limited|ltd|plc|inc|corp|corporation|company|co|holdings?|group|incorporated)\b/g, " ").replace(/\s+/g, " ").trim();
 
 /**
- * The match that needs no question. The one company listed in Hong Kong under the typed name comes first, because an unknown "Tencent Limited"
- * is never what somebody means by "Tencent". Without one, an exact name counts only if its Hong Kong link is proven. Otherwise the person chooses.
+ * The match that is most likely meant. The one company listed in Hong Kong under the typed name comes first, because an unknown "Tencent Limited"
+ * is never what somebody means by "Tencent". Without one, an exact name counts only if its Hong Kong link is proven. Otherwise the person chooses from all of them.
  */
 export function clearMatch(matches: CompanyMatch[], typed: string): CompanyMatch | null {
   if (matches.length === 1) return matches[0]!;

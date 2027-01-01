@@ -65,7 +65,6 @@ export function Verdict() {
           {verdict.missing_information && "Information is missing, so this can change once it arrives."}
         </p>
       )}
-      <p className="hint">{verdict.disclosure}</p>
     </section>
   );
 }

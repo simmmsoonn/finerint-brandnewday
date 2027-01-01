@@ -37,7 +37,9 @@ export function useCompany() {
 
   const keyOf = (match: CompanyMatch) => `${match.company.legal_name}|${match.company.stock_code ?? ""}`;
   const matches = (search && lookup.data ? lookup.data.matches : []).filter((match) => !refused.includes(keyOf(match)));
-  const match = chosen ?? (refused.length ? null : clearMatch(matches, by === "name" ? words : ""));
+  const likely = refused.length ? null : clearMatch(matches, by === "name" ? words : "");
+  // A stock code says which company it is. A name is only likely, so the person confirms it, unless we can't research that company anyway
+  const match = chosen ?? (by === "code" || likely?.in_scope === false ? likely : null);
 
   let status: CompanyStatus;
   if (asTyped) status = "manual";
@@ -57,7 +59,8 @@ export function useCompany() {
   return {
     status,
     match: asTyped ? null : match,
-    matches,
+    /** What the person can choose from: only the likely one, if there is one. */
+    matches: likely ? [likely] : matches,
     value,
     /** The records say it is neither listed nor registered in Hong Kong. */
     outside: !asTyped && match?.in_scope === false,
@@ -82,7 +85,7 @@ export function useCompany() {
       if (by === "code" && match && foundCode) setCode(foundCode);
     },
     choose: setChosen,
-    /** "Not this one?" offers the other matches. "None of these" leaves the typed name. */
+    /** "Not this one?" offers the other matches. When none is left, the typed name can be used. */
     refuse: (which: CompanyMatch[]) => {
       setRefused((old) => [...old, ...which.map(keyOf)]);
       setChosen(null);

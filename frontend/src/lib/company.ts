@@ -1,5 +1,5 @@
 /** Plain words for what public records say about a company. */
-import type { Company } from "@/api/types";
+import type { Case, Company } from "@/api/types";
 
 const STATES: Record<string, string> = { CA: "California", DE: "Delaware", FL: "Florida", IL: "Illinois", MA: "Massachusetts", MD: "Maryland", NJ: "New Jersey", NV: "Nevada", NY: "New York", OH: "Ohio", PA: "Pennsylvania", TX: "Texas", VA: "Virginia", WA: "Washington" };
 
@@ -46,3 +46,7 @@ export const choices = (company: Company, matches: Company[]): Company[] =>
 
 /** The person has to say which company they mean before the plan can start. */
 export const mustChoose = (company: Company, matches: Company[]): boolean => !company.confirmed_by_user && typedOnly(company) && matches.length > 0;
+
+/** A company on the stock exchange can't be researched as a start-up. */
+export const isListedStartup = (goal: Case["goal"], company?: Company | null): boolean => goal === "startup" && Boolean(company && (company.listed_on_hkex ?? company.stock_code));
+export const listedAs = (company: Company): string => `It's listed on the Hong Kong stock exchange${company.stock_code ? ` as ${shownCode(company.stock_code)}` : ""}.`;

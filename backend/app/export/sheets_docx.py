@@ -6,6 +6,7 @@ import logging
 import re
 import zlib
 from dataclasses import dataclass, replace
+from pathlib import Path
 
 import docx
 from docx.enum.table import WD_TABLE_ALIGNMENT
@@ -17,7 +18,7 @@ from docx.shared import Cm, Pt, RGBColor
 
 from .charts import picture
 from .clean import Node, Piece, parse, words
-from .designs import Design, design_of
+from .designs import DESIGNS, PHOTOS, DesignName, Palette
 from .document import Sheet
 from .record import Chart
 
@@ -26,6 +27,23 @@ _CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]")
 _ALIGN = {"left": WD_ALIGN_PARAGRAPH.LEFT, "center": WD_ALIGN_PARAGRAPH.CENTER, "right": WD_ALIGN_PARAGRAPH.RIGHT, "justify": WD_ALIGN_PARAGRAPH.JUSTIFY}
 _WIDE = 17.4  # Centimetres of text on a page
 _SOFT = "555a63"
+
+
+@dataclass(frozen=True)
+class _Style:
+    """What a Word file can show of a design: its colours, its kind of headings and a strip of its photo. Word can't draw the covers of the PDF."""
+    ink: str
+    accent: str
+    dark: str
+    shade: str
+    paper: str
+    serif: bool
+    photo: Path | None
+
+    @classmethod
+    def of(cls, name: DesignName) -> "_Style":
+        page, photo = DESIGNS[name].page, PHOTOS / f"{name}.jpg"
+        return cls(page.ink, page.strong, page.head_back if page.head_back and page.head_ink == "#ffffff" else page.title if page.title != "#ffffff" else page.ink, page.shade, page.paper, page.serif, photo if photo.is_file() else None)
 
 
 @dataclass(frozen=True)
@@ -51,9 +69,9 @@ def _bookmark(name: str) -> str:
 
 
 class _Maker:
-    def __init__(self, document, design: Design, charts: dict[str, Chart]):
-        self.document, self.design, self.charts = document, design, charts
-        self.head, self.body = "Georgia" if design.serif_head else "Calibri", "Georgia" if design.serif_body else "Calibri"
+    def __init__(self, document, design: _Style, page: Palette, charts: dict[str, Chart]):
+        self.document, self.design, self.page, self.charts = document, design, page, charts
+        self.head, self.body = "Georgia" if design.serif else "Calibri", "Calibri"
 
     # -------------------------------------------------------------- words
     def _run(self, line, text: str, look: _Look):
@@ -264,7 +282,7 @@ class _Maker:
         if chart is None:
             return
         try:
-            content, _ = picture(chart, self.design)
+            content, _ = picture(chart, self.page)
             line = place.add_paragraph()
             line.add_run().add_picture(io.BytesIO(content), width=Cm(width))
             line._p.xpath(".//wp:docPr")[0].set("descr", chart.words[:250])  # For people who can't see the picture
@@ -272,15 +290,15 @@ class _Maker:
             log.warning("A chart couldn't be drawn for Word: %s", type(error).__name__)
 
 
-def make_sheets_docx(sheets: list[Sheet], *, company: str, kind: str, verdict: str, day: str, footnote: str, charts: list[Chart] | None = None, design: str | None = None) -> bytes:
-    chosen = design_of(design)
+def make_sheets_docx(sheets: list[Sheet], *, company: str, kind: str, verdict: str, day: str, footnote: str, charts: list[Chart] | None = None, design: DesignName = "house") -> bytes:
+    chosen = _Style.of(design)
     document = docx.Document()
     page = document.sections[0]
     page.page_width, page.page_height = Cm(21), Cm(29.7)
     page.left_margin = page.right_margin = Cm(1.8)
     page.top_margin = page.bottom_margin = Cm(1.9)
     page.different_first_page_header_footer = True
-    make = _Maker(document, chosen, {chart.id: chart for chart in charts or []})
+    make = _Maker(document, chosen, DESIGNS[design].page, {chart.id: chart for chart in charts or []})
     normal = document.styles["Normal"]
     normal.font.name, normal.font.size = make.body, Pt(10)
     normal.element.rPr.rFonts.set(qn("w:eastAsia"), "PMingLiU")  # So Chinese words show in Word
@@ -289,9 +307,9 @@ def make_sheets_docx(sheets: list[Sheet], *, company: str, kind: str, verdict: s
         style.font.name, style.font.color.rgb = make.head, RGBColor.from_string(chosen.ink.lstrip("#").upper())
         for border in style.element.xpath("./w:pPr/w:pBdr"):  # Word's own line under a title
             border.getparent().remove(border)
-    if chosen.page != "#ffffff":
+    if chosen.paper != "#ffffff":
         back = OxmlElement("w:background")
-        back.set(qn("w:color"), chosen.page.lstrip("#"))
+        back.set(qn("w:color"), chosen.paper.lstrip("#"))
         document.element.insert(0, back)
         shown = OxmlElement("w:displayBackgroundShape")
         document.settings.element.insert(0, shown)

@@ -237,7 +237,7 @@ All 74 changes of the [finance team's list](../RULES_CODE_CHANGES.md) are built.
 | **Banks** | Uninsured deposits count towards three Warnings. Mainland banks have a 5% legal minimum. Smaller banks use their own liquidity ratios |
 | **Events** | Fines, investigations, waivers and renewals have their own codes. Code applies the size test for fines and the test for ended waivers |
 | **Sector levels** | Decide only if a stored document shows the sector case |
-| **The report** | "Model result:" stands before the decision, with a disclosure note close to it. "With conditions" always names a condition with a figure and a date |
+| **The report** | "Analysis result:" stands before the decision, and each page ends with a short note. "With conditions" always names a condition with a figure and a date |
 
 - **`tests/test_v12_rules.py`** checks every example of the finance team's list, and each change by its number. `tests/test_v6_rules.py` keeps the real cases of the [test log](../test_log.md).
 - **Loosening rules need proof.** If a figure that they rest on isn't found, such as the money paid into joint ventures, the stricter first result stands.
@@ -288,13 +288,11 @@ Content and design are separate, as `OUTPUT_FORMAT_FIXES.md` asks.
 - **What each type must show** is in `config/report_formats.yaml`: the sections, the facts and ratios each may use, the most points, the tables and the charts. The finance rules win if the two disagree.
 - **Code fills every table, chart and cover number** (`app/export/record.py`, `app/rules/results.py`). The writer agent only explains them. Every other saved fact is in the appendix.
 - **One record for each report.** It is saved once. The web page, the PDF and the Word file are drawn from the same sheets, so they have the same words, figures and order.
-- **Designs** are in the same settings file, by ID. Choosing one never runs an agent and never changes a word. An unknown ID gives the first design. To add one, add an entry, and its photo in `app/export/photos` and `frontend/public/designs`.
+- **Designs** are in `app/export/designs.py` and `covers.py`, and `frontend/src/styles/designs.css` draws the same ones in the editor. A design never runs an agent and never changes a word.
 
 | Address | What it does |
 |---|---|
-| `GET /api/designs` | Every design, the default first |
-| `PUT /api/cases/{id}/report/document/design` | Chooses one: `{"design": "nightline"}` |
-| `GET /api/cases/{id}/report/document/pdf` or `/docx` | The report, with the person's own edits, in the chosen design |
+| `GET /api/cases/{id}/report/document/pdf?design=nightline`, or `/docx` | The report, with the person's own edits, in that design |
 
 ## The share price
 

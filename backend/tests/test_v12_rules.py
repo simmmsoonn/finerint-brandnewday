@@ -10,7 +10,7 @@ from app.rules.figures import D, Fig, Figures, History, SourceInfo, build_histor
 from app.rules.lender import NO_OWNER_LOAN, OUR_LOAN, OWNER_LINE, clean_base, covers
 from app.rules.loans import Terms, _lasts, classify, loan_terms, test_cover as cover_test
 from app.rules.startup import preference_payout, startup_ratios
-from app.rules.verdict import VerdictInputs, best_verdict, count_high, disclosure, headline
+from app.rules.verdict import VerdictInputs, best_verdict, count_high, headline
 from app.schemas import Company, Finding, Intake
 from app.settings import checklist, config, event_rules, figure_names, figures_for
 
@@ -614,9 +614,6 @@ def test_a_document_decides_the_sector_level():  # (43)
 def test_how_a_decision_is_written():  # (44), (45)
     assert headline("equity", "buy", loan_request=False) == "Analysis result: Buy"
     assert headline("lender", "lend", loan_request=False) == "Analysis result: Lend (covers the borrower only, not a specific loan)"
-    loan, share = disclosure("lender", "ICBC"), disclosure("equity", "ICBC", target=True)
-    assert "on ICBC with our own AI agent" in loan and "not an offer or approval of a loan" in loan and "target range" not in loan
-    assert "buy or sell any security" in share and share.endswith("should be treated as an illustration.") and "target" not in disclosure("equity", "ICBC")
 
 
 def test_with_conditions_always_names_one_that_can_be_checked():  # (47)

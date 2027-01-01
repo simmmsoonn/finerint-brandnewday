@@ -1,6 +1,7 @@
 """The report as an editable document. A person's copy is saved beside the agents' report, which never changes."""
 from __future__ import annotations
 
+import re
 from datetime import datetime
 
 from fastapi import APIRouter, Response
@@ -8,7 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from ..data.sessions import Owner
 from ..export.clean import LONGEST, clean
-from ..export.designs import design_of, designs
+from ..export.designs import DesignName
 from ..export.document import EDITED, ORIGINAL, Sheet, draw_sheets, rule_names
 from ..export.record import Chart, Content, content_of
 from .deps import CurrentOwner
@@ -16,8 +17,8 @@ from .errors import ApiError
 from .reports import ReportView, as_file, collect
 
 router = APIRouter(prefix="/api/cases/{case_id}/report/document", tags=["editor"])
-looks = APIRouter(prefix="/api/designs", tags=["editor"])
 _ALL_SHEETS = 1_000_000  # Characters in one person's copy
+_LONG_NOTE = re.compile(r"<p>We prepared this report on [^<]* as an independent student project,[^<]*</p>")  # Reports had it until 1 January 2027, so older copies still hold it
 
 
 class ReportDocument(BaseModel):
@@ -32,34 +33,6 @@ class ReportDocument(BaseModel):
     footnote: str  # Says who wrote it and whether edits were checked
     sheets: list[Sheet]  # The first one is the cover
     charts: list[Chart]  # A sheet only names its charts: <div class="chart" data-chart="results">. Draw them from here
-    design: str  # The ID of the chosen design, or of the first one. It only changes the look
-
-
-class DesignView(BaseModel):
-    """A look that the person can choose. Colours are #rrggbb."""
-    id: str
-    name: str
-    look: str
-    cover: str  # skyline, full, top or side
-    photo: str | None  # A file in the web app's folder "designs"
-    serif_head: bool
-    serif_body: bool
-    ink: str
-    accent: str
-    dark: str
-    shade: str
-    page: str
-
-
-class DesignChoice(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    design: str = Field(pattern=r"^[a-z0-9-]{1,40}$")
-
-
-@looks.get("")
-def list_designs(owner: CurrentOwner) -> list[DesignView]:
-    """Every design, the one that is used without a choice first."""
-    return [DesignView(**{name: getattr(made, name) for name in DesignView.model_fields if name != "photo"}, photo=made.photo.name if made.photo else None) for made in designs().values()]
 
 
 class ReportEdit(BaseModel):
@@ -78,7 +51,7 @@ def _finished(owner: Owner, case_id: str) -> ReportView:
 def _document(owner: Owner, data: ReportView, original: bool = False, content: Content | None = None) -> ReportDocument:
     saved, content = None if original else owner.store.report_edit(data.case.id, data.report.id), content or content_of(owner.store, data)
     return ReportDocument(report_id=data.report.id, version=data.report.version, company=content.title, kind=content.type, verdict=data.verdict.headline, date=content.date, edited=saved is not None, updated_at=saved["updated_at"] if saved else None,
-                          footnote=EDITED if saved else ORIGINAL, sheets=saved["sheets"] if saved else draw_sheets(content, rule_names(data.ratios)), charts=content.charts, design=design_of(owner.store.report_design(data.case.id)).id)
+                          footnote=EDITED if saved else ORIGINAL, sheets=[{**sheet, "html": _LONG_NOTE.sub("", sheet["html"])} for sheet in saved["sheets"]] if saved else draw_sheets(content, rule_names(data.ratios)), charts=content.charts)
 
 
 @router.get("")
@@ -113,28 +86,20 @@ def restore_original(case_id: str, owner: CurrentOwner) -> ReportDocument:
     return _document(owner, data)
 
 
-@router.put("/design")
-def choose_design(case_id: str, body: DesignChoice, owner: CurrentOwner) -> ReportDocument:
-    """Another look for the same report. No agent runs, and no word, figure or order changes. An unknown design gives the first one."""
-    data = _finished(owner, case_id)
-    owner.store.set_report_design(case_id, body.design)
-    return _document(owner, data)
-
-
-def _file(case_id: str, owner: Owner, format: str) -> Response:
+def _file(case_id: str, owner: Owner, format: str, design: DesignName) -> Response:
     data = _finished(owner, case_id)
     content = content_of(owner.store, data)
     made = _document(owner, data, content=content)
-    return as_file(format, data, content, made.sheets, made.footnote, made.design)
+    return as_file(format, data, content, made.sheets, made.footnote, design)
 
 
 @router.get("/pdf", response_class=Response, responses={200: {"content": {"application/pdf": {}}}})
-def document_pdf(case_id: str, owner: CurrentOwner) -> Response:
-    """The person's copy as a PDF if there is one, otherwise the agents' report, in the chosen design."""
-    return _file(case_id, owner, "pdf")
+def document_pdf(case_id: str, owner: CurrentOwner, design: DesignName = "house") -> Response:
+    """The person's copy as a PDF if there is one, otherwise the agents' report. design: how it looks. The words are the same in each."""
+    return _file(case_id, owner, "pdf", design)
 
 
 @router.get("/docx", response_class=Response, responses={200: {"content": {"application/vnd.openxmlformats-officedocument.wordprocessingml.document": {}}}})
-def document_docx(case_id: str, owner: CurrentOwner) -> Response:
+def document_docx(case_id: str, owner: CurrentOwner, design: DesignName = "house") -> Response:
     """The same as a Word file."""
-    return _file(case_id, owner, "docx")
+    return _file(case_id, owner, "docx", design)

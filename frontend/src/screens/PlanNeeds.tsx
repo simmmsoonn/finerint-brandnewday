@@ -12,6 +12,7 @@ import { day } from "@/lib/report";
 import { documentType, plural, today } from "@/lib/words";
 import { digitsOf, withCommas } from "./new-case/form";
 import { AddFiles } from "./PlanFiles";
+import { usePlanUploads } from "./usePlanUploads";
 
 const FILES: Partial<Record<Need["key"], string>> = { annual_report: "annual_report", interim_report: "interim_results", accounts: "", existing_debts: "", cash_and_spending: "", signed_revenue: "", round_terms: "", capital_figures: "" }; // The type of the file, if only one fits
 const isFile = (need: Need) => need.key in FILES;
@@ -56,6 +57,7 @@ export function PlanNeeds({ current, plan }: { current: Case; plan: Plan }) {
 function BringFile({ current, need }: { current: Case; need: Need }) {
   const chooser = useRef<HTMLInputElement>(null);
   const [chosen, setChosen] = useState<File[]>([]);
+  const uploads = usePlanUploads(current.id);
   return (
     <div className="row">
       {need.link && (
@@ -78,7 +80,7 @@ function BringFile({ current, need }: { current: Case; need: Need }) {
           event.target.value = "";
         }}
       />
-      {chosen.length > 0 && <AddFiles current={current} files={chosen} type={FILES[need.key] || undefined} onClose={() => setChosen([])} />}
+      {chosen.length > 0 && <AddFiles current={current} files={chosen} type={FILES[need.key] || undefined} onSend={uploads.send} onClose={() => setChosen([])} />}
     </div>
   );
 }

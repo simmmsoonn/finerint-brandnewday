@@ -167,6 +167,28 @@
   .verdict .cite,.fold .cite{white-space:nowrap}
   @media(max-width:900px){.work>article{order:-1}.sources{order:1}.vfacts{grid-template-columns:minmax(0,1fr)}.app .work .panel{padding:12px 10px} }
   @media(max-width:520px){.fgrid .evid>div{grid-template-columns:1fr auto}.fgrid .evid dt{grid-column:1/-1}.fgrid .evid dd:nth-child(2){justify-self:start}.fgrid .evid .words dt{grid-column:1}.fold .t{min-width:600px}.tight>section:not(.verdict),.fold{padding-inline:12px}.app .claims li,.app .asked li{grid-template-columns:minmax(0,1fr) auto}.claims b,.claims p,.asked li>div{grid-column:1/-1}.claims .cite{grid-row:1;grid-column:2}.app .t :is(th,td){padding-right:6px;font-size:14px} }
+  /* The page itself stands still, and each of the three panels scrolls by itself. Smaller screens have them under each other, so there the page scrolls. */
+  @media screen and (min-width:901px){
+    .app:has(.work){height:100vh;height:100dvh;min-height:0}
+    .app .work{flex:1;grid-template-rows:minmax(0,1fr);min-height:0}
+    .app .work>.panel{min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+    .work>.panel>*{flex-shrink:0}
+    .app .work>article:not(.chatting){padding-bottom:82px} /* room for the button that goes back up */
+    .chatting #view-chat{display:flex;flex:1 1 0;min-height:0}
+    .app .chatting .chat{flex:1;height:auto;min-width:0;min-height:0}
+    .chatting .chat:has(.land){overflow-y:auto;scrollbar-width:thin} /* a long name in a small window */
+  }
+  .app .btn.again{color:#fff;background:var(--ink);border-color:var(--ink)}.app .btn.again:hover:not(:disabled){background:#3d392e;border-color:#3d392e}
+  .totop{position:fixed;inset:auto 0 22px;z-index:6;display:grid;place-items:center;width:48px;height:48px;margin:0 auto;padding:0;color:var(--ink);background:#fbeadd;border:2px solid var(--accent);border-radius:50%;box-shadow:0 4px 14px rgb(22 20 15/12%);cursor:pointer;transition:background .15s,color .15s;animation:pop .2s ease-out}
+  .totop:hover{color:#fff;background:var(--accent)}.totop[hidden]{display:none}
+  @media(max-width:900px){.app .work .panel.sources{padding-bottom:82px} }
+  @media(prefers-reduced-motion:reduce){.totop{animation:none} }
+  .designs{position:relative;display:grid;gap:8px}
+  .dpick{display:flex;gap:10px;align-items:center;justify-content:space-between;width:100%;min-height:56px;padding:9px 14px;text-align:left;color:#fff;background:#c94a17;border:1px solid #c94a17;border-radius:8px;cursor:pointer}.dpick:hover{background:#a93c10;border-color:#a93c10}
+  .dpick b,.dpick small{display:block;line-height:1.35}.dpick small{color:#fff}.dpick svg{flex:none;transition:transform .15s}.dpick[aria-expanded=true] svg{transform:rotate(180deg)}
+  .app .dlist{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;max-height:min(520px,70vh);padding:10px;overflow-y:auto;scrollbar-width:thin;background:#fff;border:1px solid var(--edge);border-radius:8px;box-shadow:0 8px 22px rgb(22 20 15/14%)}
+  .app .dlist a{display:block;padding:6px 6px 7px;font-size:14px;text-decoration:none;border:1px solid var(--line);border-radius:8px}.app .dlist a:is(:hover,:focus-visible){background:var(--accent-soft);border-color:var(--accent)}
+  .dlist img{display:block;width:100%;height:auto;margin-bottom:5px;border-radius:4px}
 }
 @keyframes r0in{0%{opacity:1}50%{opacity:0} }
 @keyframes r0out{0%{opacity:0}50%{opacity:1} }

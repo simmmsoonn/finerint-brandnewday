@@ -13,6 +13,7 @@ from ..agents.gaps import in_order
 from ..agents.selecting import changes_of, price_lines
 from ..data.sessions import Owner
 from ..export.citations import Citation, Citer
+from ..export.designs import DesignName
 from ..export.document import draw_sheets, rule_names
 from ..export.record import Content, content_of, money
 from ..export.sheets_docx import make_sheets_docx
@@ -21,7 +22,7 @@ from ..rules.changes import say
 from ..rules.engine import has_loan_request
 from ..rules.figures import LEFT_OUT
 from ..rules.levels import EXCEPTIONS
-from ..rules.verdict import as_decided, best_verdict, disclosure, headline, label, step
+from ..rules.verdict import as_decided, best_verdict, headline, label, step
 from ..schemas import Case, Claim, Conflict, Decision, Document, Fact, Finding, Gap, Question, Ratio, Report
 from ..settings import config
 from .cases import CaseView, view
@@ -45,7 +46,6 @@ class Verdict(BaseModel):
     verdict: str
     label: str
     headline: str  # "Model result: " and the label, with "(covers the borrower only, …)" if no loan was requested
-    disclosure: str  # Show it close to the decision, always
     step: str
     missing_information: bool
     best_verdict_allowed: str
@@ -279,7 +279,7 @@ def collect(owner: Owner, case_id: str) -> ReportView:
     if decision:
         inputs = saved_inputs(owner, case_id)
         allowed = as_decided(best_verdict(inputs, store.findings(case_id)), decision, inputs)
-        verdict = Verdict(verdict=decision.final_draft_verdict, label=label(case.goal, decision.final_draft_verdict), headline=headline(case.goal, decision.final_draft_verdict, loan_request=has_loan_request(case)), disclosure=disclosure(case.goal, case.company.legal_name, target=((_saved_valuation(store, case_id) or {}).get("target") or {}).get("kind") in ("single", "range")), step=step(case.goal, decision.final_draft_verdict, decision.missing_information), missing_information=decision.missing_information, best_verdict_allowed=decision.best_verdict_allowed, best_verdict_label=label(case.goal, decision.best_verdict_allowed),
+        verdict = Verdict(verdict=decision.final_draft_verdict, label=label(case.goal, decision.final_draft_verdict), headline=headline(case.goal, decision.final_draft_verdict, loan_request=has_loan_request(case)), step=step(case.goal, decision.final_draft_verdict, decision.missing_information), missing_information=decision.missing_information, best_verdict_allowed=decision.best_verdict_allowed, best_verdict_label=label(case.goal, decision.best_verdict_allowed),
                           rule_used=decision.rule_used, rule_reasons=allowed.reasons, conditions=allowed.conditions, confidence=decision.confidence, confidence_reason=decision.confidence_reason, decided_by=decision.decided_by, settled_because=decision.settled_because, notice=labels["verdict"], review_status=labels["review_status"])
     run, found = store.latest_run(case_id), share_count(store, case)
     worth = money(Decimal(case.intake.share_price) * Decimal(found.count), case.intake.share_price_currency) if found and case.intake.share_price else None
@@ -301,10 +301,10 @@ def export(case_id: str, owner: CurrentOwner, format: Annotated[Literal["pdf", "
     if data.report is None or data.verdict is None or data.case.stage != "finished":
         raise ApiError(409, "The report isn't finished yet", "report_not_ready")
     content = content_of(owner.store, data)
-    return as_file(format, data, content, draw_sheets(content, rule_names(data.ratios)), content.status, owner.store.report_design(case_id))
+    return as_file(format, data, content, draw_sheets(content, rule_names(data.ratios)), content.status)
 
 
-def as_file(format: str, data: ReportView, content: Content, sheets: list[Any], footnote: str, design: str | None) -> Response:
+def as_file(format: str, data: ReportView, content: Content, sheets: list[Any], footnote: str, design: DesignName = "house") -> Response:
     """The same sheets as a PDF or a Word file, in the chosen design."""
     given = {"company": content.title, "kind": content.type, "verdict": data.verdict.headline, "day": content.date, "footnote": footnote, "charts": content.charts, "design": design}
     body = make_sheets_pdf(sheets, **given, review_status=content.levels_note) if format == "pdf" else make_sheets_docx(sheets, **given)

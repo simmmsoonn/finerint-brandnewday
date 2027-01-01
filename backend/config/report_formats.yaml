@@ -123,15 +123,3 @@ charts:
   net_profit: {title: "How has net profit changed?"}
   cash_months: {title: "How long does the cash last?"}
 bank_charts: [capital, net_profit]  # In place of the first one for a bank or an insurer that borrows
-
-# The designs that a person can choose. They change colours, fonts, photos and the cover, and never a word, a figure or the order. Anything unknown gets the first one.
-# The six with a photo follow Template_1 to Template_6 in frontend/sample_report_output. Photos: see photo-sources.md there (all CC0).
-# cover: skyline, full (photo behind the whole cover), top (photo above the text), side (colour panel beside the photo), plain.
-designs:
-  house: {name: House style, look: "Dark skyline, orange rules", cover: skyline, photo: null, head: serif, body: sans, ink: "1a1d22", accent: "b93a17", dark: "1a1d22", shade: "eeeef1", page: "ffffff"}
-  nightline: {name: Nightline, look: "Night photo, dark summary, white pages", cover: full, photo: trails.jpg, head: sans, body: sans, ink: "0d1526", accent: "d9452b", dark: "0d1526", shade: "eef1f7", page: "ffffff"}
-  broadsheet: {name: Broadsheet, look: "Financial newspaper", cover: top, photo: geometric.jpg, head: serif, body: serif, ink: "1f1a17", accent: "9b1c31", dark: "1f1a17", shade: "f3e4d6", page: "fff6ee"}
-  mosaic: {name: Mosaic, look: "Green and yellow tiles", cover: top, photo: street.jpg, head: sans, body: sans, ink: "0f3b36", accent: "0b7d6e", dark: "0f3b36", shade: "e3efec", page: "ffffff"}
-  gallery: {name: Colour panel, look: "Plum panel beside a tall photo", cover: side, photo: terracotta.jpg, head: sans, body: sans, ink: "3b1230", accent: "c2561a", dark: "4a1239", shade: "f9eeea", page: "ffffff"}
-  panorama: {name: Panorama, look: "Light green, photo on top", cover: top, photo: desk.jpg, head: sans, body: sans, ink: "0f4a42", accent: "b8791f", dark: "0f4a42", shade: "e6f0ec", page: "ffffff"}
-  orbit: {name: Orbit, look: "Dark green and gold", cover: full, photo: golden.jpg, head: serif, body: sans, ink: "16382b", accent: "a67c1e", dark: "16382b", shade: "f4f1e4", page: "ffffff"}

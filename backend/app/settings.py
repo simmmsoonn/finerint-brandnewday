@@ -38,7 +38,7 @@ def config() -> dict[str, Any]:
 
 @lru_cache(maxsize=1)
 def report_formats() -> dict[str, Any]:
-    """What each type of report must show, and the designs it can be drawn in."""
+    """What each type of report must show."""
     return load_yaml(CONFIG / "report_formats.yaml")
 
 

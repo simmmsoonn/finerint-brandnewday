@@ -5,7 +5,7 @@ import { useApprovePlan, useCase, useEditPlan, useNeeds, usePlan } from "@/api/h
 import type { Case, Plan } from "@/api/types";
 import { ErrorNote, Loading, Problem } from "@/components/Page";
 import { Shell } from "@/components/Shell";
-import { mustChoose, nameAndCode } from "@/lib/company";
+import { isListedStartup, mustChoose, nameAndCode } from "@/lib/company";
 import { withoutRules } from "@/lib/progress";
 import { plain } from "@/lib/report";
 import "@/styles/plan.css";
@@ -16,6 +16,7 @@ import { PlanNeeds, PricePanel } from "./PlanNeeds";
 import { Questions } from "./PlanQuestions";
 import { MakingPlan } from "./MakingPlan";
 import { NotHongKong } from "./NotHongKong";
+import { usePlanUploads } from "./usePlanUploads";
 
 /** One address, three screens: the stage of the case decides. */
 export function PlanScreen({ id }: { id: string }) {
@@ -43,8 +44,10 @@ function PlanView({ current, plan }: { current: Case; plan: Plan }) {
   const needs = useNeeds(current.id);
   const lacking = open && (needs.data?.length ?? 0) > 0;
   const busy = edit.isPending || approve.isPending;
+  const { sending } = usePlanUploads(current.id); // A file that isn't there yet would be left out of the research
 
   const choose = mustChoose(plan.company, plan.company_matches);
+  const notStartup = isListedStartup(current.goal, plan.company);
 
   const start = async () => {
     try {
@@ -65,8 +68,8 @@ function PlanView({ current, plan }: { current: Case; plan: Plan }) {
             </p>
           </div>
           {open ? (
-            <button className="btn main" type="button" disabled={busy || choose || !plan.questions.length} title={choose ? "Choose the company first" : undefined} onClick={() => void start()}>
-              {approve.isPending ? "Starting…" : lacking ? (needs.data!.length > 1 ? "Continue without them" : "Continue without it") : "Approve and start"}
+            <button className="btn main" type="button" disabled={busy || sending || choose || notStartup || !plan.questions.length} title={choose ? "Choose the company first" : notStartup ? "A listed company is not a start-up" : undefined} onClick={() => void start()}>
+              {approve.isPending ? "Starting…" : sending ? "Uploading your files…" : lacking ? (needs.data!.length > 1 ? "Continue without them" : "Continue without it") : "Approve and start"}
             </button>
           ) : current.stage === "finished" ? (
             <Link className="btn main" href={`/cases/${current.id}/report`}>
@@ -79,9 +82,9 @@ function PlanView({ current, plan }: { current: Case; plan: Plan }) {
           )}
         </div>
         <ErrorNote error={approve.error ?? edit.error} />
-        {open && <CompanyCheck plan={plan} busy={busy} onConfirm={(company) => edit.mutate({ company })} />}
-        {open && !choose && <PlanNeeds current={current} plan={plan} />}
-        {open && !choose && !(needs.data ?? []).some((need) => need.key === "share_price" || need.key === "old_price") && <PricePanel current={current} plan={plan} />}
+        {open && <CompanyCheck plan={plan} notStartup={notStartup} busy={busy} onConfirm={(company) => edit.mutate({ company })} />}
+        {open && !choose && !notStartup && <PlanNeeds current={current} plan={plan} />}
+        {open && !choose && !notStartup && !(needs.data ?? []).some((need) => need.key === "share_price" || need.key === "old_price") && <PricePanel current={current} plan={plan} />}
         <div className="split">
           <div className="stack" style={{ gap: 12 }}>
             <section className="panel stack">
@@ -96,7 +99,7 @@ function PlanView({ current, plan }: { current: Case; plan: Plan }) {
                 <p className="hint">Nothing. You answered everything.</p>
               )}
             </section>
-            <PlanFiles current={current} open={open} />
+            <PlanFiles current={current} open={open} busy={approve.isPending} />
           </div>
           <Questions questions={plan.questions} open={open} busy={busy} onChange={(questions) => edit.mutateAsync({ questions })} />
         </div>

@@ -6,6 +6,7 @@ import type { Goal } from "@/api/types";
 import { GoalIcon } from "@/components/icons";
 import { ErrorNote } from "@/components/Page";
 import { Shell } from "@/components/Shell";
+import { isListedStartup } from "@/lib/company";
 import { NO_PRICE, priceProblem, type Price } from "@/lib/price";
 import { plural, today as hongKongToday } from "@/lib/words";
 import { CompanyZone } from "./new-case/CompanyZone";
@@ -35,10 +36,16 @@ export function NewCase() {
   const lending = goal === "lender";
   const { files } = plan;
   const busy = plan.step !== null || leaving;
-  const canPlan = company.value !== null && !company.outside;
+  const notStartup = isListedStartup(goal, company.match?.company);
+  const canPlan = company.value !== null && !company.outside && !notStartup;
+
+  const choose = (next: Goal) => {
+    setGoal(next);
+    if (next === "startup" && company.code && !company.match) company.typeName(company.name); // Its box disappears, so a code that led nowhere goes too
+  };
 
   const makePlan = async () => {
-    if (!company.value || company.outside || busy) return;
+    if (!company.value || !canPlan || busy) return;
     const wrong = dateProblem(asOf, today) || (lending && monthsProblem(loan.months)) || (goal === "equity" && Object.keys(priceProblem(price, asOf)).length > 0) || files.some((item) => !typeOf(item, goal) || publishedProblem(item.publishedOn, asOf, today));
     setChecked(true);
     if (wrong) {
@@ -74,7 +81,7 @@ export function NewCase() {
         <fieldset className="gcards" aria-label="Your decision" disabled={busy}>
           {GOAL_CARDS.map((card) => (
             <label className="gcard" key={card.goal}>
-              <input type="radio" name="goal" checked={goal === card.goal} onChange={() => setGoal(card.goal)} />
+              <input type="radio" name="goal" checked={goal === card.goal} onChange={() => choose(card.goal)} />
               <GoalIcon goal={card.goal} size={28} />
               <span>
                 <b>{card.title}</b>
@@ -85,10 +92,10 @@ export function NewCase() {
         </fieldset>
         <div className="ncols">
           <fieldset className="nleft" aria-label="Details" disabled={busy}>
-            <CompanyZone company={company} lending={lending} borrower={borrower} setBorrower={setBorrower} asOf={asOf} setAsOf={setAsOf} asOfProblem={dateProblem(asOf, today)} today={today} worry={worry} setWorry={setWorry} />
+            <CompanyZone company={company} coded={goal !== "startup"} notStartup={notStartup} lending={lending} borrower={borrower} setBorrower={setBorrower} asOf={asOf} setAsOf={setAsOf} asOfProblem={dateProblem(asOf, today)} today={today} worry={worry} setWorry={setWorry} />
             {lending && <LoanZone loan={loan} setLoan={setLoan} />}
             {goal === "equity" && <PriceZone price={price} setPrice={setPrice} code={company.foundCode} asOf={asOf} today={today} checked={checked} />}
-            <FilesZone goal={goal} files={files} setFiles={plan.setFiles} remove={(item) => void plan.remove(item)} asOf={asOf} today={today} busy={busy} checked={checked} />
+            <FilesZone goal={goal} files={files} setFiles={plan.setFiles} remove={(item) => void plan.remove(item)} asOf={asOf} today={today} busy={busy} sending={plan.step !== null} checked={checked} />
           </fieldset>
           <aside className="sum" aria-label="Your case">
             <h2>Your case</h2>
@@ -103,7 +110,7 @@ export function NewCase() {
             <button className="btn main wide" type="button" disabled={!canPlan || busy} onClick={() => void makePlan()}>
               {plan.step ?? (leaving ? "Opening the plan…" : "Make a plan")}
             </button>
-            {!canPlan && <p className="hint">Confirm the company first.</p>}
+            {!canPlan && <p className="hint">{notStartup ? "Choose a start-up, or another decision." : "Confirm the company first."}</p>}
             <ErrorNote error={plan.error} />
             {plan.error !== null && plan.kept.current && <p className="hint">Your case is saved in My cases.</p>}
             <Link className="btn wide" href="/">

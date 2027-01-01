@@ -4,26 +4,6 @@
  */
 
 export interface paths {
-    "/api/designs": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List Designs
-         * @description Every design, the one that is used without a choice first.
-         */
-        get: operations["list_designs_api_designs_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/auth/google": {
         parameters: {
             query?: never;
@@ -518,26 +498,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/cases/{case_id}/report/document/design": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Choose Design
-         * @description Another look for the same report. No agent runs, and no word, figure or order changes. An unknown design gives the first one.
-         */
-        put: operations["choose_design_api_cases__case_id__report_document_design_put"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/cases/{case_id}/report/document/pdf": {
         parameters: {
             query?: never;
@@ -547,7 +507,7 @@ export interface paths {
         };
         /**
          * Document Pdf
-         * @description The person's copy as a PDF if there is one, otherwise the agents' report, in the chosen design.
+         * @description The person's copy as a PDF if there is one, otherwise the agents' report. design: how it looks. The words are the same in each.
          */
         get: operations["document_pdf_api_cases__case_id__report_document_pdf_get"];
         put?: never;
@@ -1003,41 +963,6 @@ export interface components {
             settled_because?: string | null;
             /** Problems */
             problems?: string[];
-        };
-        /** DesignChoice */
-        DesignChoice: {
-            /** Design */
-            design: string;
-        };
-        /**
-         * DesignView
-         * @description A look that the person can choose. Colours are #rrggbb.
-         */
-        DesignView: {
-            /** Id */
-            id: string;
-            /** Name */
-            name: string;
-            /** Look */
-            look: string;
-            /** Cover */
-            cover: string;
-            /** Photo */
-            photo: string | null;
-            /** Serif Head */
-            serif_head: boolean;
-            /** Serif Body */
-            serif_body: boolean;
-            /** Ink */
-            ink: string;
-            /** Accent */
-            accent: string;
-            /** Dark */
-            dark: string;
-            /** Shade */
-            shade: string;
-            /** Page */
-            page: string;
         };
         /**
          * Details
@@ -1859,8 +1784,6 @@ export interface components {
             sheets: components["schemas"]["Sheet"][];
             /** Charts */
             charts: components["schemas"]["Chart"][];
-            /** Design */
-            design: string;
         };
         /** ReportEdit */
         ReportEdit: {
@@ -2248,8 +2171,6 @@ export interface components {
             label: string;
             /** Headline */
             headline: string;
-            /** Disclosure */
-            disclosure: string;
             /** Step */
             step: string;
             /** Missing Information */
@@ -2315,26 +2236,6 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
-    list_designs_api_designs_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DesignView"][];
-                };
-            };
-        };
-    };
     google_setup_api_auth_google_get: {
         parameters: {
             query?: never;
@@ -3403,44 +3304,11 @@ export interface operations {
             };
         };
     };
-    choose_design_api_cases__case_id__report_document_design_put: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                case_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DesignChoice"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ReportDocument"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     document_pdf_api_cases__case_id__report_document_pdf_get: {
         parameters: {
-            query?: never;
+            query?: {
+                design?: "house" | "nightline" | "broadsheet" | "mosaic" | "gallery" | "panorama" | "orbit";
+            };
             header?: never;
             path: {
                 case_id: string;
@@ -3471,7 +3339,9 @@ export interface operations {
     };
     document_docx_api_cases__case_id__report_document_docx_get: {
         parameters: {
-            query?: never;
+            query?: {
+                design?: "house" | "nightline" | "broadsheet" | "mosaic" | "gallery" | "panorama" | "orbit";
+            };
             header?: never;
             path: {
                 case_id: string;
