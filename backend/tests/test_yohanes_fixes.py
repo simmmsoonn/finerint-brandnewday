@@ -936,3 +936,16 @@ def test_the_first_line_is_a_reason_and_never_the_next_step():
     made.goal = made.case.goal = "lender"
     made._sides = lambda: ([], "", [])
     assert made.view()[1] == "High findings in: Debt load."
+
+
+def test_one_contract_that_ends_isnt_a_shutdown_and_minority_dividends_arent_the_companys(store):
+    """New World's agreement for one mall ended. That was taken for a shutdown of the business, and its EBITDA was set to zero."""
+    from app.tools import call_tool
+    ctx, case = tencent(store, "An agreement was reached for the early termination of the 11 SKIES Agreement.\nAll casinos were closed by order of the government on 5 February 2026.\nDividends paid to non-controlling shareholders (180.6) (177.7)\nDividends paid to the Company’s shareholders (37,535) (28,859)\nHK$ million")
+    page = store.pages(case.id)[0]
+    event = lambda quote: call_tool(ctx, "business", "save_fact", {"question_id": "COM-5", "item": "business_stopped", "text_value": "The main business was shut down", "event_rule": "business_stopped", "period_end": "2026-09-30", "page_id": page.id, "quote": quote})  # noqa: E731
+    assert "doesn't say that this happened" in event("An agreement was reached for the early termination of the 11 SKIES Agreement")["error"]
+    assert "fact_id" in event("All casinos were closed by order of the government on 5 February 2026")
+    paid = lambda value, quote: call_tool(ctx, "goal", "save_fact", {"question_id": "EQ-4", "item": "dividends_paid", "value": value, "unit": "currency", "currency": "HKD", "scale": "million", "period_start": "2025-07-01", "period_end": "2026-06-30", "page_id": page.id, "quote": quote})  # noqa: E731
+    assert "minority shareholders" in paid("180.6", "Dividends paid to non-controlling shareholders (180.6) (177.7)")["error"]
+    assert "fact_id" in paid("37,535", "Dividends paid to the Company’s shareholders (37,535) (28,859)")

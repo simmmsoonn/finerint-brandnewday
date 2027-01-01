@@ -59,4 +59,4 @@ events:
   management_change: {severity: medium, text: "Planned management change"}
   cross_default: {severity: medium, goals: [lender], text: "Another loan can force ours into default"}
   change_of_owner: {severity: medium, goals: [lender], text: "Change of owner triggers early repayment"}
-  business_stopped: {severity: high, family: recent_events, text: "A shutdown means last year can't be repeated. EBITDA is set to zero until there is a current figure (A3.2)"}
+  business_stopped: {severity: high, family: recent_events, words: "shut|clos|suspen|ceas|stopp|halt|lockdown|wound down|停[业業产產工]|[关關][闭閉停]|歇[业業]", text: "The company's main business was shut down, so last year can't be repeated. One project, contract or shop that ends isn't a shutdown. EBITDA is set to zero until there is a current figure (A3.2)"}

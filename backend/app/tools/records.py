@@ -209,6 +209,8 @@ def save_fact(ctx: "Context", agent: str, args: SaveFact) -> dict[str, Any]:
         raise ToolProblem("This isn't a fact yet. Find the right page first, or report a gap")
     if has_id_number(f"{args.text_value or ''} {args.quote}"):
         raise ToolProblem("Identity card numbers aren't stored. Leave them out")
+    if args.item in ("dividends_paid", "dividend_per_share") and re.search(r"non-?\s?controlling|minorit|少[数數]股[东東]|非控[制股]", args.quote, re.I) and not re.search(r"(share|stock)holders of the (company|parent|group)|company[’']s (share|stock)holders|owners of the", args.quote, re.I):
+        raise ToolProblem("This went to the minority shareholders of subsidiaries, not to the company's own shareholders. Save what the company paid to its own shareholders. If it paid none, save 0 with the words that say so")
     if args.item == "segment_revenue" and (not args.text_value or len(args.text_value) > 80 or re.search(r"\d{3}", args.text_value)):
         raise ToolProblem("For segment_revenue, text_value is only the segment's name as the company prints it, such as Marketing Services. Set scope to segment")
     if args.item in ("peer_pe", "peer_ev_ebitda", "peer_price_to_book") and value is not None:
