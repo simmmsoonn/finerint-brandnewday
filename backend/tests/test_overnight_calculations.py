@@ -290,3 +290,42 @@ def test_net_finance_costs_and_the_shareholders_part_of_profit_have_their_own_na
     assert "fact_id" in saved([income], **row)[1]  # Only the net figure is printed, so it is better than none
     _, answer = saved([income, "Another page"], item="net_profit", value="1,911,951", quote="Profit attributable to equity holders of the Company 1,911,951 1,384,445")
     assert next(fact for fact in store.facts(case.id) if fact.id == answer["fact_id"]).item == "net_profit_attributable"
+
+
+def test_a_beta_that_was_seen_but_not_saved_is_looked_at_again(store):
+    from datetime import date
+
+    from app.agents.checking import ask_for_key_figures, missing_rate_inputs
+    from app.agents.research import _look_for_rates, seen_rates
+
+    from .conftest import make_case, make_questions
+    from .fakes import make_context
+
+    case = store.add_case(make_case(goal="equity", as_of=date(2027, 1, 2)))
+    store.set_questions(case.id, make_questions("equity"))
+    ctx = make_context(store, case)
+    ctx.round = 2
+    assert missing_rate_inputs(ctx) == ["beta", "risk_free_rate", "equity_risk_premium"]
+    web = lambda title, text: store.add_document(case.id, title=title, kind="web_extract", document_type="web_page", tier="D", content=text.encode(), pages=[{"text": text}], published_on=None)  # noqa: E731
+    web("Another Company Ltd (SEHK:9999) beta", "The beta (5 year) is 1.80.")
+    mine = web(f"{case.company.legal_name} beta", "Its beta (5 year) is 0.60. View trends, charts and more.")
+    page = store.pages(case.id, mine.id)[0]
+    assert seen_rates(ctx, ["beta"]) == {"beta": (page.id, "beta (5 year) is 0.60")}
+    _look_for_rates(ctx, missing_rate_inputs(ctx))
+    assert ctx.assignments[0].researcher == "goal" and page.id in ctx.assignments[0].focus and "equity_risk_premium" in ctx.assignments[0].focus
+    ask_for_key_figures(ctx)
+    asked = " | ".join(gap.item for gap in store.gaps(case.id)).lower()
+    assert "beta" in asked and "government yield" in asked and "premium" in asked  # Never left out in silence
+
+
+def test_a_balance_sheet_with_a_notes_column_named_bonds_and_named_subtotals_is_read():
+    from app.tools.statements import statement_figures
+
+    head = "INTERIM CONDENSED\nCONSOLIDATED STATEMENT\nOF FINANCIAL POSITION\n30 June 2026\n30 June 31 December\nNotes 2026 2025\nRMB’000 RMB’000\n(Unaudited) (Audited)\n"
+    assets = "NON-CURRENT ASSETS\nProperty, plant and equipment 1,690,000 1,759,000\nTotal non-current assets 1,690,000 1,759,000\nCURRENT ASSETS\nInventories 11 2,306,000 1,828,000\nCash and cash equivalents 15 3,449,000 3,457,000\nTotal current assets 5,755,000 5,285,000\n"
+    owed = "CURRENT LIABILITIES\nInterest-bearing bank borrowings 19 520,000 840,000\nAcme Convertible Bonds 20 – 452,000\nTotal current liabilities 520,000 1,292,000\n"
+    rest = "NON-CURRENT LIABILITIES\nInterest-bearing bank borrowings 19 116,000 256,000\nAcme Convertible Bonds 20 1,272,000 882,000\nTotal non-current liabilities 1,388,000 1,138,000\nEQUITY\nEquity component of convertible bonds 128,000 101,000\nReserves 5,409,000 4,513,000\nTotal equity 5,537,000 4,614,000\n"
+    read = {(line.item, str(line.end)): int(line.amount) for line in statement_figures([("one", head + assets + owed), ("two", head + rest)])}
+    assert read["total_assets", "2026-06-30"] == 7_445_000 and read["total_liabilities", "2026-06-30"] == 1_908_000
+    assert read["short_term_debt", "2026-06-30"] == 520_000 and read["short_term_debt", "2025-12-31"] == 1_292_000  # The bond was repaid, so it is no longer counted
+    assert read["long_term_debt", "2026-06-30"] == 1_388_000

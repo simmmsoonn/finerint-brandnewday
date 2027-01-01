@@ -33,7 +33,7 @@ _LINES: tuple[tuple[str, str | None, str, str], ...] = (
     ("income", None, r"(income tax( expense| charge)?|taxation( charge)?|tax (expense|charge))", "income_tax_expense"),
     ("income", None, r"(net )?(profit|loss|\(loss\)/profit|profit/\(loss\)) for the (year|period)", "net_profit"),
     ("income", None, r"(net )?(profit|loss) for the (year|period) attributable to (owners|equity (share)?holders|(equity )?shareholders) of the company", "net_profit_attributable"),
-    ("balance", None, r"total assets", "total_assets"), ("balance", None, r"total current assets", "current_assets"), ("balance", None, r"total current liabilities", "current_liabilities"),
+    ("balance", None, r"total assets", "total_assets"), ("balance", None, r"total current assets", "current_assets"), ("balance", None, r"total non-current assets", "_noncurrent_assets"), ("balance", None, r"total non-current liabilities", "_noncurrent_liabilities"), ("balance", None, r"total current liabilities", "current_liabilities"),
     ("balance", None, r"total liabilities", "total_liabilities"), ("balance", None, r"total equity|net assets|equity attributable to (owners|shareholders) of the company and total equity", "total_equity"), ("balance", None, r"inventories", "inventory"), ("balance", None, r"trade receivables(, net)?", "receivables"),
     ("balance", None, r"trade payables", "payables"), ("balance", None, r"goodwill", "goodwill"),
     ("balance", None, r"(bank balances and cash|cash and cash equivalents|cash and bank balances|bank and cash balances|bank balances, deposits and cash)", "cash_unrestricted"),
@@ -60,7 +60,8 @@ _CLOSING = re.compile(r"(?:total )?(non-current assets|current assets|non-curren
 _OF_SECTION = {"current assets": "current_assets", "current liabilities": "current_liabilities", "non-current assets": "_noncurrent_assets", "non-current liabilities": "_noncurrent_liabilities"}
 # Debt that stands in several rows of a balance sheet: bank loans, and bonds or notes beside them. Together they are the company's short-term or long-term debt.
 _LOANS = r"(((bank|interest-bearing|bank and other|other|unsecured|secured)?\s*borrowings?)|bank loans( and other borrowings)?|interest-bearing bank (and other )?borrowings)"
-_BONDS = r"((senior|medium[- ]term|convertible|exchangeable|guaranteed|unsecured|corporate)\s+)*(notes|bonds|debentures)( payable)?|bonds and notes( payable)?|notes and bonds( payable)?|debt securities( issued)?"
+# Some companies print a name or a year before it, such as "2025 ABC Convertible Bonds"
+_BONDS = r"(?!.*\b(component|derivatives?|interest|options?|fair value|of)\b)([\w&.'’-]+\s+){0,3}(convertible|exchangeable|senior|guaranteed)\s+(notes|bonds|debentures)( payable)?|((senior|medium[- ]term|convertible|exchangeable|guaranteed|unsecured|corporate)\s+)*(notes|bonds|debentures)( payable)?|bonds and notes( payable)?|notes and bonds( payable)?|debt securities( issued)?"
 _POSITIVE = {"cost_of_sales", "interest_expense", "depreciation_amortisation", "capital_spending", "cash_tax", "dividends_paid", "interest_paid", "interest_received", "lease_payments", "associate_dividends_received"}
 _NOTE = re.compile(r"\s+\d{1,2}(?:\s*\([a-z]+\))*(?:\s*[,&]\s*\d{1,2}(?:\([a-z]+\))*)*$", re.I)  # A note number after a heading, such as "Cash flows from financing activities 31(b)" or only "31"
 _SECTION = re.compile(r"^(non-current liabilities|current liabilities|non-current assets|current assets|(?:cash flows? from )?operating activities|(?:cash flows? from )?investing activities|(?:cash flows? from )?financing activities|equity|capital and reserves)$", re.I)

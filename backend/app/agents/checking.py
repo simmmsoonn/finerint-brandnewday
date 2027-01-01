@@ -430,7 +430,7 @@ def ask_for_key_figures(ctx: "Context") -> None:
     """A figure that the decision turns on and that a second look didn't find is something to ask the user for."""
     kinds, known = figure_names(), {gap.item for gap in ctx.store.gaps(ctx.case_id)}
     planned = {question.id for question in ctx.store.questions(ctx.case_id)}
-    for group in missing_key_figures(ctx):
+    for group in [*missing_key_figures(ctx), *([name] for name in missing_rate_inputs(ctx))]:
         home = next((rule["id"] for rule in checklist(ctx.case.goal) if rule["id"] in planned and set(group) & set(figures_for(rule, ctx.case.company_type))), None)
         words = re.split(r"\. |, only if|, such as|, as one figure", kinds[group[0]]["text"])[0]  # The rest is advice for the researchers
         if home and words not in known:
@@ -452,6 +452,19 @@ def quarterly_deposits(facts: list[Fact], as_of: date) -> bool:
     days = {fact.period_end for fact in facts if fact.item in ("deposits", "deposits_prior_quarter") and fact.period_end}
     recent = [day for day in days if (as_of - day).days <= config()["fresh_within_days"]["deposits_change_quarter"]]
     return any((now - before).days in (*range(75, 107), *range(165, 200)) for now in recent for before in days)
+
+
+def missing_rate_inputs(ctx: "Context") -> list[str]:
+    """What the cost of equity still needs: the beta, the risk-free rate or the equity risk premium. Without all three a share can only get a Hold.
+
+    A live run opened a page that printed the beta, never saved it, and the report said only that the cost of equity wasn't found.
+    """
+    if ctx.case.goal != "equity" or ctx.case.intake.cost_of_equity or ctx.case.intake.public_offer:
+        return []
+    planned = {question.id for question in ctx.store.questions(ctx.case_id)}
+    asked = {name for rule in checklist("equity") if rule["id"] in planned for name in figures_for(rule, ctx.case.company_type)}
+    saved = {fact.item for fact in ctx.store.facts(ctx.case_id) if fact.value is not None}
+    return [] if "cost_of_equity" in saved else [name for name in ("beta", "risk_free_rate", "equity_risk_premium") if name in asked and name not in saved]
 
 
 def missing_key_figures(ctx: "Context") -> list[list[str]]:

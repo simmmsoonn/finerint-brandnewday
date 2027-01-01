@@ -29,7 +29,7 @@ def plain_row(row: str) -> str:
     """A row without its Chinese half, ordinals and note references, so that "Revenue 收入 6,061 6,274" and "31st March" read like any other. Only for reading: a quote keeps the printed words."""
     row = _CHINESE.sub(" ", row)
     row = re.sub(r"\b(\d{1,2})(?:st|nd|rd|th)\b", r"\1", row, flags=re.I)
-    row = re.sub(r"\(?\bnotes?\s+\d{1,2}(?:\s*\([a-z]+\))*(?:\s*(?:,|and|&)\s*\d{1,2}(?:\s*\([a-z]+\))*)*\)?", " ", row, flags=re.I)
+    row = re.sub(r"\(?\bnotes?\s+\d{1,2}(?!\d)(?:\s*\([a-z]+\))*(?:\s*(?:,|and|&)\s*\d{1,2}(?!\d)(?:\s*\([a-z]+\))*)*\)?", " ", row, flags=re.I)
     return " ".join(re.sub(r"\(\s*\)", " ", row).split())
 
 

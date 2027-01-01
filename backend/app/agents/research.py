@@ -24,7 +24,7 @@ from ..tools.records import bonds_at_cost, coming_buffer, dated_deposits, dated_
 from ..tools.report_files import another_company
 from ..tools.research import reportable_figures
 from ..tools.statements import adjusted_ebitda, stated_free_cash, statement_figures
-from .checking import loose_ends, missing_interim, missing_key_figures, plain_name, reconciliation_pages, relevant_questions
+from .checking import loose_ends, missing_interim, missing_key_figures, missing_rate_inputs, plain_name, reconciliation_pages, relevant_questions
 from .common import as_json, case_facts, claims_to_test, prompt, warning_codes
 from .context import Assignment, Stopped
 from .crucial import company_key, needs, tried_before
@@ -45,8 +45,8 @@ def run_research(ctx: "Context") -> bool:
     waiting, missing = _waiting(ctx), missing_key_figures(ctx) if ctx.round == 2 else []
     loose = loose_ends(ctx) if ctx.round == 2 else {}
     interim = missing_interim(ctx) if ctx.round == 2 else None
-    peers = missing_peers(ctx) if ctx.round == 2 else 0
-    if ctx.round > limits["research_rounds"] or ctx.out_of_time() or not (waiting or missing or interim or peers or any(loose.values())):
+    peers, rates = (missing_peers(ctx), missing_rate_inputs(ctx)) if ctx.round == 2 else (0, [])
+    if ctx.round > limits["research_rounds"] or ctx.out_of_time() or not (waiting or missing or interim or peers or rates or any(loose.values())):
         close_open_questions(ctx)
         return False
     if ctx.round == 1:
@@ -63,7 +63,7 @@ def run_research(ctx: "Context") -> bool:
                       unfinished=lambda: None if ctx.assignments else "Assign research to the free researchers. If nothing useful is left, call finish_research.")
     except ModelFailed as error:
         ctx.say("supervisor", f"{error}. Questions go to their usual researchers")
-    if ctx.finished_reason and ctx.round > 1 and not missing and not interim and not peers and not any(loose.values()):
+    if ctx.finished_reason and ctx.round > 1 and not missing and not interim and not peers and not rates and not any(loose.values()):
         ctx.say("supervisor", ctx.finished_reason, "finished")
         close_open_questions(ctx)
         return False
@@ -77,6 +77,8 @@ def run_research(ctx: "Context") -> bool:
         _tie_up(ctx, loose)
     if peers:
         _look_for_peers(ctx, peers)
+    if rates:
+        _look_for_rates(ctx, rates)
     if not ctx.assignments:
         ctx.say("supervisor", "Nothing is left to look up", "finished")
         close_open_questions(ctx)
@@ -578,8 +580,40 @@ def _look_for_peers(ctx: "Context", missing: int) -> None:
         ctx.assignments.append(mine)
     mine.question_ids, mine.second_look = [home], True
     mine.focus = (f"Do this first, and nothing else before it is done: {missing} more comparable listed companies need a multiple. For each one search its name and stock code with \"P/E EV/EBITDA\", store the best result with fetch_page, and save peer_pe or peer_ev_ebitda at once, with the peer's name in company, "
-                  f"before you search for the next. A search extract is enough for a peer. Choose companies of the same business, save peer_business for each with the words that show what it sells, and use multiples of the last 12 months. Don't look for the beta, the share price or older multiples of the company itself. {mine.focus}").strip()
+                  f"before you search for the next. A search extract is enough for a peer. Choose companies of the same business, save peer_business for each with the words that show what it sells, and use multiples of the last 12 months. Don't look for the share price or older multiples of the company itself. {mine.focus}").strip()
     ctx.say("supervisor", f"Looking for {missing} more comparable companies")
+
+
+_RATE_WORDS = {"beta": r"\bbeta\b[^\n]{0,60}?\b\d\.\d+", "risk_free_rate": r"(?:10[- ]year|ten[- ]year)[^\n]{0,80}?\b\d\.\d+\s*%", "equity_risk_premium": r"(?:equity|market) risk premium[^\n]{0,80}?\b\d+\.\d+\s*%"}
+
+
+def seen_rates(ctx: "Context", names: list[str]) -> dict[str, tuple[str, str]]:
+    """Where a stored web page already prints a figure that nobody saved: its page ID and words. A beta counts only on a page that is about this company."""
+    company, code, seen = ctx.case.company.legal_name, (ctx.case.company.stock_code or "").split(".")[0].lstrip("0"), {}
+    for document in ctx.store.documents(ctx.case_id):
+        if document.kind == "filing":
+            continue
+        for page in ctx.store.pages(ctx.case_id, document.id):
+            for name in names:
+                about = name != "beta" or (code and re.search(rf"(?<!\d)0*{re.escape(code)}(?!\d)", document.title)) or similar_company(document.title, company)
+                if name not in seen and about and (match := re.search(_RATE_WORDS[name], page.text, re.I)):
+                    seen[name] = (page.id, " ".join(match.group(0).split()))
+    return seen
+
+
+def _look_for_rates(ctx: "Context", names: list[str]) -> None:
+    """Sends the goal specialist after what the cost of equity still needs, with the page if one is stored already."""
+    homes, kinds, seen = _homes(ctx), figure_names(), seen_rates(ctx, names)
+    mine = next((assignment for assignment in ctx.assignments if assignment.researcher == "goal"), None)
+    if mine is None:
+        if len(ctx.assignments) >= config()["limits"]["researchers_at_once"]:
+            ctx.assignments.pop()
+        mine = Assignment("goal", [])
+        ctx.assignments.append(mine)
+    mine.question_ids = list(dict.fromkeys([*mine.question_ids, *(homes[name] for name in names)]))[: config()["limits"]["questions_per_assignment"]]
+    shown = "; ".join(f"{name} ({kinds[name]['text']})" + (f", which page_id {seen[name][0]} seems to print: \"{seen[name][1]}\"" if name in seen else "") for name in names)
+    mine.focus, mine.second_look = f"{mine.focus} Save these too, because the cost of equity can't be worked out without them: {shown}. Open a page that is named here and save the figure from it at once if it is the right one.".strip(), True
+    ctx.say("supervisor", f"Looking for what the cost of equity needs: {', '.join(name.replace('_', ' ') for name in names)}")
 
 
 def _figures_for(ctx: "Context", question_ids: list[str]) -> dict[str, str]:
@@ -637,7 +671,8 @@ def _look_for_answers(ctx: "Context", assignment: Assignment, mine: list[Questio
         if reminded or not (missing or still_open):
             return None
         reminded.append(True)
-        return f"Not finished yet. Questions without a fact or gap: {', '.join(still_open) or 'none'}. Figures not saved yet: {', '.join(missing) or 'none'}. Save the ones you can find, report one gap for the rest, then answer done."
+        printed = "".join(f" Page_id {page_id} seems to print {name}: \"{words}\"." for name, (page_id, words) in seen_rates(ctx, [name for name in missing if name in _RATE_WORDS]).items())
+        return f"Not finished yet. Questions without a fact or gap: {', '.join(still_open) or 'none'}. Figures not saved yet: {', '.join(missing) or 'none'}. Save the ones you can find, report one gap for the rest, then answer done.{printed}"
 
     def halfway() -> str | None:
         """In a live run, a researcher read 40 pages and ran out of time with nothing saved."""
