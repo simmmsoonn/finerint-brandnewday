@@ -13,7 +13,7 @@ from ..schemas import Case, Claim, Conflict, Document, Fact, Finding, Question, 
 from ..settings import config
 from .changes import latest_changes
 from .equity import Valuation, equity_ratios, pre_tax_profit, value_shares
-from .figures import D, Fig, History, SourceInfo, build_history
+from .figures import D, Fig, History, SourceInfo, build_history, is_in_sector
 from .shares import in_priced_shares
 from .financials import ONLY_A_LOSS, bank_ratios, insurer_ratios
 from .findings import EventContext, from_claims, from_conflicts, from_events, from_ratios, listed_risks, make_finding, on_demand_risk, trend_findings
@@ -54,12 +54,8 @@ class Results:
 
 
 def sector_key(text: str | None) -> str | None:
-    words = (text or "").lower()
-    if any(word in words for word in ("data cent", "utilit", "infrastructure", "power", "toll road")):
-        return "long_contract_infrastructure"
-    if any(word in words for word in ("restaurant", "supermarket")):
-        return "restaurants_supermarkets"
-    return "property_developer" if "property develop" in words or "real estate develop" in words else None
+    """The sector with limits of its own that the company itself works in, or None. A maker of power tools isn't a utility."""
+    return next((name for name in config()["sector_levels"] if is_in_sector(text, name)), None)
 
 
 def proven_sector(history: History) -> str | None:

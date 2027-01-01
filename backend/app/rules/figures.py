@@ -6,6 +6,7 @@ estimate, and any notes, so a ratio can always show its inputs.
 from __future__ import annotations
 
 import re
+from calendar import monthrange
 from collections import Counter
 from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
@@ -291,9 +292,13 @@ def build_history(facts: list[Fact], sources: dict[str, SourceInfo], company: st
     rates = history.rates = _rates(usable, currency)
 
     def choose(item: str, matches: list[Fact], label: str) -> Fig | None:
+        if item == "one_off_losses_no_cash" and len(matches) > 1:
+            return _each_loss_once(matches, lambda fact: choose(item, [fact], label))
         same = [fact for fact in matches if fact.currency in (None, currency) or kinds[item]["kind"] not in ("flow", "balance")]
         for fact in same or matches:
             value, notes = fact_amount(fact), []
+            if item in _ONE_OFF_LOSSES:
+                value = abs(value)  # A loss can be saved with a minus or in brackets. It is a loss either way
             if fact not in same:
                 rate = rates.get((fact.currency, "average" if kinds[item]["kind"] == "flow" else "closing"))
                 if rate is None:
@@ -349,6 +354,14 @@ def build_history(facts: list[Fact], sources: dict[str, SourceInfo], company: st
         if matches and (found := choose(item, matches, "latest")):
             other = matches[0].period_end
             history.current.values[item] = found.noted(f"{item} is dated {other}") if other and start and (kind in dated or kind == "rate") and other != start else found
+    for figures in (history.current, *history.earlier):
+        for item in _ONE_OFF_LOSSES:
+            if (lost := figures.values.get(item)) and lost.value > 0 and figures.period_end and lost.facts:
+                span = next(((fact.period_start, fact.period_end) for fact in usable if fact.id == lost.facts[0]), (None, None))
+                if all(span) and _sits_below(usable, choose, span, lost):
+                    del figures.values[item]
+                    if figures is history.current:
+                        history.notes.append(f"A loss of {(lost.value / 10**6).quantize(Decimal('0.1')):,f} million ({item.replace('_', ' ')}) stands below operating profit, so it isn't added back to EBITDA")
     history.full_year = Figures(history.current.label, dict(history.current.values), currency, history.current.period_end)
     _part_year_results(history, usable, choose, start)
     _last_twelve_months(history, usable, kinds, choose, start)
@@ -463,6 +476,14 @@ _ONE_OFF_LOSSES = ("one_off_losses_no_cash", "impairment_losses")  # Losses that
 _ONE_DATE = ("cash_unrestricted", "short_term_debt", "short_term_borrowings", "long_term_debt", "long_term_borrowings", "total_equity", "total_assets")
 
 
+def _month_days(year: int, month: int) -> int:
+    return monthrange(year, month)[1]
+
+
+def _wont_repeat(usable: list[Fact], loss: Fig) -> bool:
+    return all(_WONT_REPEAT.search(f"{fact.quote} {fact.text_value or ''}") for fact in usable if fact.id in loss.facts)
+
+
 def _part_year_results(history: History, usable: list[Fact], choose, year_end: date | None) -> None:
     """Results published for part of the year since the last accounts, beside the same part of the year before (A2.2)."""
     parts = [fact for fact in usable if year_end and fact.item in _CORE_FLOWS and fact.period_start and fact.period_end and not _is_year(fact) and abs(fact.period_start - year_end) <= timedelta(days=3)]
@@ -498,6 +519,62 @@ def _quarter_sales(history: History, usable: list[Fact], choose) -> None:
 LEFT_OUT = re.compile(r"\(.+\), so the last (full year is|12 months to [\d-]+ are) used$")
 
 
+def is_in_sector(text: str | None, sector: str) -> bool:
+    rule = config()["sector_words"]
+    words = text or ""
+    found = re.search(rule[sector]["words"], words, re.I)
+    return bool(found) and (not re.search(rule["serves_it"], words, re.I) or bool(re.search(rule[sector]["runs_it"], words, re.I)))
+
+
+_WONT_REPEAT = re.compile(r"non-?recurring|one-?off|one-?time|won['’]?t (repeat|recur)|(not|isn['’]?t|aren['’]?t) (expected|likely) to (repeat|recur)|(no longer|never) (arise|recur|repeat)|exceptional|非(经常|經常)性|一次性", re.I)
+
+
+def _each_loss_once(matches: list[Fact], choose) -> Fig | None:
+    """Adds up different losses of one period. The same loss on two pages counts once, and so does a total beside its own parts."""
+    label = lambda fact: re.sub(r"[\W\d_]+", " ", fact.quote.split("\n")[0]).casefold().strip()[:60]  # noqa: E731
+    kept: list[tuple[Fact, Fig]] = []
+    for fact in matches:
+        found = choose(fact)
+        if found is None or any(abs(found.value - other.value) <= Decimal("0.005") * other.value or label(fact) == label(one) and len(label(fact)) > 11 for one, other in kept):
+            continue
+        kept.append((fact, found))
+    whole = next((found for _, found in kept if len(kept) > 2 and abs(sum(other.value for _, other in kept) - 2 * found.value) <= Decimal("0.005") * found.value), None)
+    if whole or len(kept) < 2:
+        return whole or (kept[0][1] if kept else None)
+    return plus(*(found for _, found in kept)).noted(f"{len(kept)} different losses without cash are added up")
+
+
+def _losses_in(history: History, usable: list[Fact], choose, item: str, begin: date, end: date, label: str) -> Fig | None:
+    """The losses of one stretch of time. A half-year's loss counts inside nine months too, but two periods that overlap never count twice."""
+    held = [fact for fact in usable if fact.item == item and fact.period_start and fact.period_end and begin - timedelta(days=3) <= fact.period_start and fact.period_end <= end + timedelta(days=3)]
+    taken: list[tuple[date, date]] = []
+    total: list[Fig] = []
+    for span in sorted({(fact.period_start, fact.period_end) for fact in held}, key=lambda pair: (pair[0] - pair[1], pair[0])):
+        if any(span[0] < last and first < span[1] for first, last in taken):
+            continue
+        if found := choose(item, [fact for fact in held if (fact.period_start, fact.period_end) == span], label):
+            taken.append(span)
+            if found.value > 0 and _sits_below(usable, choose, span, found):
+                note = f"A loss of {(found.value / 10**6).quantize(Decimal('0.1')):,f} million ({item.replace('_', ' ')}, {span[0]} to {span[1]}) stands below operating profit, so it isn't added back to EBITDA"
+                if note not in history.notes:
+                    history.notes.append(note)
+                continue
+            total.append(found)
+    return plus(*total)
+
+
+def _sits_below(usable: list[Fact], choose, span: tuple[date, date], loss: Fig) -> bool:
+    """True if costs about as large as the loss stand between operating profit and the profit before tax, apart from interest. Then operating profit never held it."""
+    def at(item: str) -> Fig | None:
+        found = [fact for fact in usable if fact.item == item and fact.period_start == span[0] and fact.period_end == span[1]]
+        return choose(item, found, "check") if found else None
+
+    operating, before_tax, interest = at("operating_profit"), at("pre_tax_profit"), at("interest_expense")
+    if not (operating and before_tax and interest):
+        return False
+    return operating.value - before_tax.value - abs(interest.value) >= loss.value * Decimal("0.9")
+
+
 def _last_twelve_months(history: History, usable: list[Fact], kinds: dict, choose, year_end: date | None) -> None:
     """Latest year + latest part-year - same part of last year (A2.1 #2). Used only if every main figure allows it."""
     if year_end is None:
@@ -513,6 +590,8 @@ def _last_twelve_months(history: History, usable: list[Fact], kinds: dict, choos
             used = f"the last 12 months to {end} are used"
             break
         left_out.append(problem)
+    if history.current.balance_date is None and (later := [fact for fact in usable if fact.item in _ONE_OFF_LOSSES and fact.period_start and abs(fact.period_start - year_end) <= timedelta(days=3) and not _is_year(fact)]):
+        history.notes.append(f"A loss without cash after the accounts ({', '.join(sorted({f'{fact.value} {fact.currency} {fact.scale}' for fact in later}))}, to {max(fact.period_end for fact in later)}) isn't in the ratios, because they are for the full year")
     history.notes += [f"{problem}, so {used}" for problem in left_out]  # Newer figures that the ratios leave out are always named
 
 
@@ -544,14 +623,28 @@ def _twelve_months_to(end: date, parts: list[Fact], history: History, usable: li
         old = [fact for fact in usable if fact.item == item and fact.period_start and fact.period_end and not _is_year(fact)
                and 350 <= (end - fact.period_end).days <= 380 and abs((end - year_end) - (fact.period_end - fact.period_start)).days <= 4]
         now_part, old_part = choose(item, new, "part-year") if new else None, choose(item, old, "part-year before") if old else None
-        if item in _ONE_OFF_LOSSES and old_part and now_part is None:  # That part of the year's loss is older than 12 months, so it can't be added back
-            updated[item] = Fig(max(Decimal(0), held.value - old_part.value), _merge(held.facts, old_part.facts), held.estimate, held.notes).noted(f"The part of {item} that is older than 12 months is taken off")
-            continue
+        if item in _ONE_OFF_LOSSES:
+            continue  # Below
         updated[item] = held + now_part - old_part if now_part and old_part else held.noted(f"{item} is for the last full year, not the last 12 months")
+    # Losses without cash, by one rule: each loss once, and only what falls in these 12 months
+    day_after = lambda day: day + timedelta(days=1)  # noqa: E731
+    for item in _ONE_OFF_LOSSES:
+        held = history.current.values.get(item)
+        year_before = date(end.year - 1, end.month, min(end.day, 28)) + (timedelta(days=0) if end.day <= 28 else timedelta(days=min(end.day, _month_days(end.year - 1, end.month)) - 28))
+        now_part = _losses_in(history, usable, choose, item, day_after(year_end), end, "part-year")
+        old_part = _losses_in(history, usable, choose, item, day_after(year_end) - timedelta(days=366), year_before, "part-year before") if held else None
+        if held:
+            left = held
+            if old_part:
+                left = Fig(max(Decimal(0), held.value - old_part.value), _merge(held.facts, old_part.facts), held.estimate, held.notes).noted(f"The part of {item} that is older than 12 months is taken off")
+            elif held.value:
+                left = held.noted(f"{item} holds the loss of the last full year. No source shows how much of it is older than 12 months")
+            updated[item] = left + now_part if now_part else left
+        elif now_part and (item == "impairment_losses" or _wont_repeat(usable, now_part)):
+            updated[item] = now_part
+        elif now_part:  # No source says that it won't repeat, so it is shown beside the ratios that decide
+            history.part_year_loss = now_part
     history.current.values.update(updated)
-    if "one_off_losses_no_cash" not in history.current.values:  # It was dropped without a word before. Lenovo's US$3,596 million warrant loss halved its EBITDA
-        lost = [fact for fact in usable if fact.item == "one_off_losses_no_cash" and fact.period_end == end and fact.period_start and abs(fact.period_start - year_end) <= timedelta(days=3)]
-        history.part_year_loss = choose("one_off_losses_no_cash", lost, "part-year") if lost else None
     for item, other in _SAME_DEBT.items():
         if item not in at_end and other in at_end:
             history.current.values.pop(item, None)  # The year-end figure under the other name

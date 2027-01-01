@@ -5,7 +5,7 @@ from dataclasses import replace
 from decimal import Decimal
 
 from ..schemas import Intake, Ratio
-from .figures import D, Fig, Figures, History, into_accounts, plus
+from .figures import D, Fig, Figures, History, into_accounts, is_in_sector, plus
 from .levels import NOT_MEANINGFUL, grade, make_ratio
 
 ZERO = Decimal(0)
@@ -77,7 +77,7 @@ def startup_ratios(history: History, intake: Intake) -> list[Ratio]:
 
     revenue = get("revenue")
     no_revenue = revenue is not None and revenue.value == 0
-    retailer = (intake.sector or "").lower() in ("retail", "retailer", "e-commerce retailer")
+    retailer = is_in_sector(intake.sector, "retailer")
     before_revenue = {"result": NOT_MEANINGFUL, "notes": ("The company has no revenue yet",)}
     own_goods = {"result": NOT_MEANINGFUL, "notes": ("Doesn't apply to retailers that sell their own goods",)}
 

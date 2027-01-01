@@ -204,6 +204,22 @@ levels:
 
 # A3.4. If a stored document shows that the sector case applies, the sector level decides and the general one is shown beside it.
 # Otherwise the general level decides. The sector that a user typed isn't proof.
+# What a company does decides its sector, not one word in its description. Makers and sellers of things for a sector don't belong to it.
+sector_words:
+  long_contract_infrastructure:
+    words: 'data cent(re|er)s?|\butilit(y|ies)\b|infrastructure|toll road|\bpower (plants?|stations?|generat\w+|grids?|produc\w+|distribution|transmission|supply)\b|\b(electricity|water|gas) (supply|distribution|transmission|networks?|grids?)\b|供電|供电|基建|數據中心|数据中心'
+    runs_it: '\b(own(s|ed|ing)?|operat(es?|ed|ing|or of)|runs?|running|manag(es?|ed|ing)|suppl(y|ies|ied|ying)|distribut(es?|ed|ing)|generat(es?|ed|ing))\s+([\w-]+\s+){0,6}(data cent|utilit|infrastructure|toll road|power (plant|station|grid)|electricity|water|gas)'
+  restaurants_supermarkets:
+    words: '\brestaurants?\b|\bsupermarkets?\b|\bcatering\b|餐廳|餐厅|超市'
+    runs_it: '\b(own|operat|run|manag|open)\w*\s+([\w-]+\s+){0,6}(restaurant|supermarket)'
+  property_developer:
+    words: '\b(property|real estate) develop(er|ers|ment)\b|地產發展|房地产开发|物業發展'
+    runs_it: '\b(own|is|as) a (property|real estate) developer'
+  retailer:
+    words: '\bretail(er|ers|ing)?\b|\be-?commerce\b|\b(online|web) (shop|store)s?\b|\b(chain of|convenience|department) (shops|stores?)\b|零售|網店|网店'
+    runs_it: '\b(own|operat|run|manag|open)\w*\s+([\w-]+\s+){0,4}(shops|stores)'
+  serves_it: '\b(tools?|tooling|power banks?|batter(y|ies)|chargers?|equipment|components?|semiconductors?|chips?|hardware|appliances?|software|saas|apps?|platforms?|marketplaces?|payments?|analytics|advertising|consult\w*|banking|manufactur\w+|(makers?|suppliers?|sellers?) (of|to)|for (retailers|restaurants|utilities|supermarkets|developers|shops))\b'
+
 sector_levels:
   long_contract_infrastructure:
     applies_to: "Data centres, utilities and infrastructure with long contracts"

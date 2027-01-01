@@ -4,9 +4,18 @@ from __future__ import annotations
 from datetime import date
 from decimal import Decimal
 
-from app.rules.figures import D, Fig, Figures, History, SourceInfo, build_history
+from app.agents.crucial import shares_per_receipt
+from app.rules.engine import Evidence, run_rules, sector_key
+from app.rules.equity import Valuation, peer_method
+from app.rules.figures import D, Fig, Figures, History, SourceInfo, build_history, is_in_sector
+from app.rules.lender import clean_base
 from app.rules.startup import round_terms, startup_ratios
 from app.schemas import Fact, Intake
+
+from .builders import document
+from .builders import fact as saved
+from .conftest import make_case, make_questions
+from .test_first_batch import TODAY, company
 
 NAME = "Harbour Mills Holdings Limited"
 YEAR, LAST = (date(2025, 1, 1), date(2025, 12, 31)), (date(2024, 1, 1), date(2024, 12, 31))
@@ -104,3 +113,117 @@ def fact(item, value, start, end, **rest) -> Fact:
 def test_the_period_of_each_figure_reaches_the_calculation():
     facts = [fact("net_burn_period", "1200", *YEAR), fact("new_recurring_revenue_period", "300", *YEAR)]
     assert build_history(facts, {one.id: SourceInfo("A") for one in facts}, NAME).spans == {"net_burn_period": YEAR, "new_recurring_revenue_period": YEAR}
+
+
+# ------------------------------------------------------------------ C1, C3 to C6: one rule for losses without cash
+def held(item="one_off_losses_no_cash", **figures):
+    return company("December", **figures).history.current.get(item)
+
+
+def add_up(rows: list[tuple], **changes):
+    """rows: value, quote, start, end of a loss without cash. The rest is the invented company of test_first_batch."""
+    case = make_case(goal="lender", as_of=TODAY)
+    flows = {"operating_profit": "100", "depreciation_amortisation": "40", "interest_expense": "10", "cash_tax": "15", "operating_cash_flow": "110", "capital_spending": "30", "revenue": "1000", **changes}
+    facts = [saved(item, value, case=case, start=YEAR[0], end=YEAR[1]) for item, value in flows.items()]
+    facts += [saved(item, value, case=case, end=YEAR[1]) for item, value in {"cash_unrestricted": "50", "short_term_debt": "20", "long_term_debt": "80", "total_assets": "700", "total_liabilities": "400"}.items()]
+    facts += [saved("one_off_losses_no_cash", value, case=case, start=start, end=end).model_copy(update={"id": f"loss_{number}", "quote": quote}) for number, (value, quote, start, end) in enumerate(rows)]
+    return run_rules(Evidence(case, facts, {"page_A": document(published=date(2026, 7, 1))}, make_questions("lender")))
+
+
+def loss_of(*rows, **changes):
+    found = add_up([(value, quote, *YEAR) for value, quote in rows], **changes).history.current.get("one_off_losses_no_cash")
+    return None if found is None else found.value / 10**6
+
+
+def test_each_loss_counts_once():
+    warrants, closing = ("30", "Non-recurring fair value loss on warrants 30"), ("12", "One-off closure provision 12")
+    assert loss_of(warrants, closing) == 42  # Two losses
+    assert loss_of(warrants, warrants) == 30  # One loss on two pages
+    assert loss_of(warrants, closing, ("42", "Total non-recurring losses without cash 42")) == 42  # A total beside its parts
+
+
+def test_a_minus_sign_doesnt_matter():
+    assert loss_of(("-30", "One-off fair value loss on warrants (30)")) == 30
+
+
+def test_a_loss_below_operating_profit_isnt_added_back():
+    # Operating profit 100, interest 10, before tax 60: the other 30 stands between them, so operating profit never held it
+    results = add_up([("30", "One-off loss on a disposal 30", *YEAR)], pre_tax_profit="60")
+    assert results.history.current.get("one_off_losses_no_cash") is None and any("stands below operating profit" in note for note in results.assumptions)
+    assert D(results.ratio("EBITDA").value) == 140 * 10**6
+    assert D(add_up([("30", "One-off loss on warrants 30", *YEAR)], pre_tax_profit="90").ratio("EBITDA").value) == 170 * 10**6
+
+
+def test_only_the_last_12_months_count():
+    assert held(one_off_losses_no_cash=(30, None, 30, None)).value == 0
+    assert held(one_off_losses_no_cash=(30, 5, 20, None)).value == 15 * 10**6
+    assert held("impairment_losses", impairment_losses=(None, 25, None, None)).value == 25 * 10**6
+
+
+def test_a_loss_that_a_source_says_wont_repeat_is_added_back_in_a_part_year():
+    from app.rules.figures import _wont_repeat
+    lost = saved("one_off_losses_no_cash", "30", case=make_case(goal="lender", as_of=TODAY)).model_copy(update={"id": "x", "quote": "Non-recurring fair value loss on warrants 30"})
+    assert _wont_repeat([lost], Fig(D(30), ("x",))) and not _wont_repeat([lost.model_copy(update={"quote": "Fair value loss on warrants 30"})], Fig(D(30), ("x",)))
+
+
+# ------------------------------------------------------------------ C21, C22: peers
+PEERS = {name: {"peer_ev_ebitda": Fig(D(8))} for name in ("A Ltd", "B Ltd", "C Ltd", "D Ltd")}
+
+
+def peer_value(lost: str | None = None, **more):
+    figures = Figures.of({"operating_profit": "100", "depreciation_amortisation": "40", "cash_unrestricted": "50", "short_term_debt": "20", "long_term_debt": "180", "shares_outstanding": "100", **more}, currency="HKD")
+    history, out = History(figures, peers=PEERS, part_year_loss=Fig(D(lost)) if lost else None), Valuation()
+    intake = Intake(share_price="9", share_price_currency="HKD")
+    return peer_method(history, intake, clean_base(figures, history), Fig(D(9)), out).value, out
+
+
+def test_the_value_with_and_without_the_paper_loss_is_shown():
+    plain, _ = peer_value()
+    value, out = peer_value("50")
+    beside = next(found for found in out.ratios if found.variant == "with the non-cash loss added back")
+    assert value == plain == (8 * 140 - 150) / D(100)  # The careful one decides
+    assert Decimal(beside.value) == (8 * 190 - 150) / D(100) and not beside.sets_level
+
+
+def test_convertible_bonds_are_debt_or_shares_never_both():
+    bonds = {"convertible_bonds_noncurrent": "80", "shares_diluted": "110"}
+    value, out = peer_value(**bonds)
+    assert value == min((8 * 140 - 150) / D(100), (8 * 140 - 150 + 80) / D(110)) and any("never as both" in note for note in out.notes)
+    assert peer_value(shares_diluted="110")[0] == (8 * 140 - 150) / D(110)  # Options only: more shares, nothing to take off debt
+
+
+# ------------------------------------------------------------------ C13, C24: what may be saved under a name
+def test_an_explanation_of_ebitda_isnt_an_adjustment():
+    from app.tools.records import _is_adjusted
+    for plain in ("EBITDA (earnings before interest, tax, depreciation and amortisation) 500 450", "EBITDA 500", "Earnings before interest, taxes, depreciation and amortisation (EBITDA) 500", "EBITDA means profit before finance costs, tax, depreciation and amortisation"):
+        assert not _is_adjusted(plain), plain
+    for adjusted in ("Adjusted EBITDA (earnings before interest, tax, depreciation and amortisation) 500", "EBITDA (earnings before interest, tax and exceptional items) 500", "EBITDA before exceptional items 500", "經調整EBITDA 500", "Core EBITDA 500"):
+        assert _is_adjusted(adjusted), adjusted
+
+
+def test_a_special_dividend_has_its_own_name(store):
+    from .test_structured_data import case_with, save
+    _, ctx, (page,) = case_with(store, "Special dividend of HK$5.00 per share\nFinal dividend of HK$0.50 per share", goal="equity")
+    give = lambda item, value, quote: save(ctx, page, question_id="EQ-4", item=item, value=value, quote=quote, currency="HKD", scale="one")  # noqa: E731
+    assert "special_dividend_per_share" in give("dividend_per_share", "5.00", "Special dividend of HK$5.00 per share")["error"]
+    assert "fact_id" in give("special_dividend_per_share", "5.00", "Special dividend of HK$5.00 per share") and "fact_id" in give("dividend_per_share", "0.50", "Final dividend of HK$0.50 per share")
+
+
+# ------------------------------------------------------------------ C36, A18: what the company does
+def test_the_sector_follows_what_the_company_does():
+    for words in ("Online retail", "E-commerce retailer", "a chain of convenience stores", "operates department stores and an app"):
+        assert is_in_sector(words, "retailer"), words
+    for words in ("Software for retailers", "Retail banking", "online marketplace platform for retail", "biotech"):
+        assert not is_in_sector(words, "retailer"), words
+    for words in ("Power tools and outdoor power equipment", "Power banks", "Power semiconductors", "supplier of equipment to utilities", "data centre cooling equipment"):
+        assert sector_key(words) is None, words
+    for words in ("Data centres with 10-year contracts", "Electric utility", "a company that operates data centres and buys servers and equipment", "electricity distribution", "toll road concession"):
+        assert sector_key(words) == "long_contract_infrastructure", words
+    assert sector_key("restaurants") == "restaurants_supermarkets" and sector_key("property developer") == "property_developer"
+
+
+# ------------------------------------------------------------------ P9: the price box
+def test_the_shares_behind_a_us_receipt_are_read():
+    for words, each in {"Each ADS represents eight ordinary shares.": "8", "ADSs, each representing 20 Class A ordinary shares": "20", "two ADSs represent one ordinary share": "0.5", "Every American depositary share (ADS) represents one-tenth of an ordinary share": "0.1"}.items():
+        assert shares_per_receipt([words]) == each, words
+    assert shares_per_receipt(["Each ADS represents eight ordinary shares.", "Each ADS represents four ordinary shares"]) is None and shares_per_receipt(["No receipts"]) is None

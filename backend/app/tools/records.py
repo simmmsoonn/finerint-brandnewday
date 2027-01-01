@@ -26,7 +26,7 @@ if TYPE_CHECKING:
 
 _CURRENCIES = {"CNY": "RMB", "RMB": "RMB", "¥": "RMB", "US$": "USD", "$": "USD", "USD": "USD", "HK$": "HKD", "HKD": "HKD"}
 # Shown in brackets as money going out, but kept as positive amounts.
-_POSITIVE = {"capital_spending", "maintenance_capex", "impairment_losses", "one_off_losses", "lease_payments", "dividends_paid", "dividends_and_distributions", "cost_of_sales", "interest_expense", "cash_tax",
+_POSITIVE = {"capital_spending", "maintenance_capex", "impairment_losses", "one_off_losses", "one_off_losses_no_cash", "lease_payments", "dividends_paid", "dividends_and_distributions", "cost_of_sales", "interest_expense", "cash_tax",
              "depreciation_amortisation", "short_term_debt", "long_term_debt", "total_debt_reported", "short_term_borrowings", "long_term_borrowings", "total_liabilities", "current_liabilities", "interest_capitalised", "unrealised_bond_losses", "interest_paid", "interest_received", "debt_due_by_year", "principal_due_12m", "debt_repayable_on_demand", "on_demand_due_after_12m", "one_off_gains_after_tax", "latest_quarter_one_off_gains"}
 
 
@@ -252,7 +252,9 @@ def save_fact(ctx: "Context", agent: str, args: SaveFact) -> dict[str, Any]:
             raise ToolProblem("The quote gives an amount for a year, not for a month. " + ("Save it as net_burn_period with its period" if args.item == "monthly_net_burn" else "Look for the amount per month, or save this one as a fact in words"))
         if args.item == "capital_spending" and any(NET_INVESTING.search(row) and number_in_quote(value, row) for row in args.quote.split("\n")):
             raise ToolProblem("Net cash used in investing activities isn't capital spending, because sales and other investments are taken off it. Save the payments for property, equipment, land and intangibles instead")
-        if args.item == "adjusted_ebitda" and re.search(r"ebitda", args.quote, re.I) and not _ADJUSTED.search(args.quote):
+        if args.item == "dividend_per_share" and _SPECIAL.search(args.quote) and not _NORMAL.search(args.quote):
+            raise ToolProblem("This is a special dividend, which may never come again. Save it as special_dividend_per_share, and look for the ordinary one for dividend_per_share")
+        if args.item == "adjusted_ebitda" and re.search(r"ebitda", args.quote, re.I) and not _is_adjusted(args.quote):
             raise ToolProblem("This row says EBITDA, not adjusted EBITDA, so one-off items can still be in it. Don't save it as adjusted_ebitda. Save operating_profit and depreciation_amortisation, and code works EBITDA out")
         if known is None and not args.text_value and not args.event_rule and (near := _close_names(args.item)):
             raise ToolProblem(f"The calculator doesn't know '{args.item}', so it would leave this number out. If it is one of these figures, use that name: {', '.join(near)}. If it is something else, send it again with a text_value that says in one sentence what it is")
@@ -347,6 +349,19 @@ def _ratio_problem(item: str, value: Decimal, quote: str) -> str | None:
 
 
 # Words that show that a company took one-off items out of its EBITDA
+_SPECIAL = re.compile(r"\bspecial\b|one-?(off|time)|特別|特别", re.I)
+_NORMAL = re.compile(r"\b(ordinary|final|interim|regular|normal|annual|first|second|third|fourth|quarterly)\b|末期|中期|普通", re.I)
+_MEANING = re.compile(r"[(（](?=[^()（）]*\b(earnings|profit|loss|income)\b)[^()（）]*[)）]|(?<=ebitda)\W{0,3}\b(is|means|refers to|represents|defined as)\b[^.]*|\b(earnings|profit|loss)\s*(/\s*\(loss\)\s*)?before\s+(net\s+)?(interest|finance|tax|income tax|depreciation)[^.\d]*", re.I)
+
+
+def _is_adjusted(row: str) -> bool:
+    """Whether the row itself says that one-offs are out. Words that only explain what EBITDA stands for ("earnings before interest...") prove nothing."""
+    explained = [found[0] for found in _MEANING.finditer(row)]
+    if any(re.search(r"exceptional|one-?off|non-?recurring|special items|impairment|fair value|share-based", part, re.I) for part in explained):
+        return True
+    return bool(_ADJUSTED.search(_MEANING.sub(" ", row)))
+
+
 _ADJUSTED = re.compile(r"adjust|经调整|經調整|non-?gaap|underlying|normali[sz]ed|exclud|before|core|recurring|comparable|headline|exceptional|one-?off|special items", re.I)
 _BRIDGE = ("depreciation", "amorti", "interest", "income tax", "share-based", "impairment")
 

@@ -131,7 +131,8 @@ figures:
   share_split_factor: {kind: count, rare: true, text: "New shares for each old share in a split, bonus issue or share consolidation, such as 2 for a 2-for-1 split or 0.1 for a 10-to-1 consolidation. period_end = the day it took effect"}
   shares_per_receipt: {kind: count, rare: true, text: "Ordinary shares that one US receipt (ADS or ADR) stands for, such as 8, or 0.5 if two receipts are one share"}
   earnings_per_share: {kind: price, text: "Diluted earnings per ordinary share, not per ADS"}
-  dividend_per_share: {kind: price, text: "Ordinary dividend per ordinary share for the full year, not per ADS"}
+  dividend_per_share: {kind: price, text: "Ordinary dividend per ordinary share for the full year, not per ADS and without any special dividend"}
+  special_dividend_per_share: {kind: price, rare: true, text: "A special or one-time dividend per ordinary share for the year. It is shown by itself and never counted as the normal dividend"}
   dividends_paid: {kind: flow, text: "Dividends paid in the year"}
   controlling_holder_shares: {kind: count, text: "Shares held by the controlling holder"}
   controlling_holder_pledged_shares: {kind: count, text: "Controlling holder's shares that are pledged"}

@@ -233,6 +233,8 @@ def equity_ratios(history: History, intake: Intake) -> list[Ratio]:
             add("E4", earned / paid)
     else:
         add("E4", None)
+    if (special := get("special_dividend_per_share")) and special.value > 0 and ratios[-1].code == "E4":
+        ratios[-1].notes.append(f"A special dividend of {special.value.normalize():f} a share was paid as well. It isn't counted, because it may not come again")
     dividends = get("dividends_paid")
     free = cash - get("capital_spending") if cash and get("capital_spending") else None
     if dividends and dividends.value == 0:
@@ -470,9 +472,27 @@ class Bridge:
     others: Decimal  # Minority interests + preferred shares
     shares: Decimal
     rate: Decimal  # Reporting currency per unit of the share price's currency
+    bonds: Decimal = ZERO  # Convertible bonds inside net_debt
+    shares_with_bonds: Decimal | None = None  # The share count if those bonds turn into shares
 
     def per_share(self, company: Decimal) -> Decimal:
-        return (company - self.net_debt - self.others) / self.shares / self.rate
+        """Convertible bonds are debt, or they are new shares. Counting both took them off the value twice. The lower of the two values is the careful one."""
+        as_debt = (company - self.net_debt - self.others) / self.shares / self.rate
+        if not self.shares_with_bonds:
+            return as_debt
+        return min(as_debt, (company - self.net_debt + self.bonds - self.others) / self.shares_with_bonds / self.rate)
+
+
+def bridge_to_shares(figures: Figures, net_debt: Decimal, others: Decimal, rate: Decimal) -> Bridge | None:
+    plain, diluted = figures.get("shares_outstanding"), figures.get("shares_diluted")
+    bonds = plus(figures.get("convertible_bonds_current"), figures.get("convertible_bonds_noncurrent"))
+    if bonds and bonds.value > 0 and plain and diluted and diluted.value > plain.value:
+        return Bridge(net_debt, others, plain.value, rate, bonds.value, diluted.value)
+    count = diluted or plain
+    return Bridge(net_debt, others, count.value, rate) if count and count.value > 0 else None
+
+
+CONVERTIBLES_ONCE = "Convertible bonds are counted as debt or as new shares, never as both. The lower value is used"
 
 
 def dcf_method(history: History, intake: Intake, base: Base, price: Fig, equity_cost: Fig | None, required: Decimal, out: Valuation) -> tuple[Method, Decimal, Decimal] | None:
@@ -493,7 +513,9 @@ def dcf_method(history: History, intake: Intake, base: Base, price: Fig, equity_
         discount = max(capital.value, floor) if capital else required
     else:
         discount = required
-    bridge = Bridge(net_debt.value, others.value if others else ZERO, shares.value, rate.value)
+    bridge = bridge_to_shares(figures, net_debt.value, others.value if others else ZERO, rate.value)
+    if bridge.shares_with_bonds:
+        out.notes.append(CONVERTIBLES_ONCE)
 
     def value(first: Decimal, at: Decimal = discount, start: Decimal = cash.value) -> Decimal:
         return bridge.per_share(firm_value(start, first, at)[0])
@@ -616,8 +638,16 @@ def peer_method(history: History, intake: Intake, base: Base, price: Fig, out: V
         marks = _quartiles([peer.value for peer in ratios.values()])
         others = plus(figures.get("minority_interests"), figures.get("preferred_shares"))
         between = base.net_debt.value + (others.value if others else ZERO) - (figures.get("associates").value if figures.get("associates") else ZERO)
-        each = {name: (mark * ebitda.value - between) / shares.value / rate.value for name, mark in marks.items()}
+        bridge = bridge_to_shares(figures, between, ZERO, rate.value)
+        each = {name: bridge.per_share(mark * ebitda.value) for name, mark in marks.items()}
         values.append((each["base"], each))
+        if bridge.shares_with_bonds and CONVERTIBLES_ONCE not in out.notes:
+            out.notes.append(CONVERTIBLES_ONCE)
+        lost = history.part_year_loss
+        if lost and lost.value > 0 and base.basis == "unadjusted":  # The careful value decides, unless a source shows that the loss won't repeat
+            other = bridge.per_share(marks["base"] * (ebitda.value + lost.value))
+            out.ratios.append(make_ratio("VALUE", Fig(other, ebitda.facts + lost.facts), name="Value per share: EV/EBITDA with the non-cash loss added back", unit="currency", formula="Median EV/EBITDA of the peers x (EBITDA + the loss), less net debt, per share", variant="with the non-cash loss added back", sets_level=False,
+                                         notes=("No source shows that this loss won't repeat, so the value without it added back decides",)))
         facts += [fact for peer in ratios.values() for fact in peer.facts] + list(ebitda.facts + base.net_debt.facts)
         own = (price.value * shares.value * rate.value + between) / ebitda.value
         out.ratios.append(make_ratio("EV_EBITDA", Fig(own, ebitda.facts + base.net_debt.facts), name="EV/EBITDA", formula="(Market cap + net debt + minority interests + preferred shares - associates) / EBITDA",
