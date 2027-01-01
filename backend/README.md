@@ -92,9 +92,9 @@ Every run writes one file, one JSON object on each line, and each line is saved 
 | `node_start`, `node_end` | A step of the graph, its counts before and after, the next step and why |
 | `agent_start`, `agent_step`, `agent_end` | An agent's role, notes, steps, tokens, and why it ended |
 | `thinking` | The model's reasoning, if the platform returns it |
-| `llm`, `llm_error` | Agent, model, step, seconds, tokens (input, output, total, reasoning, cached), a short view of the prompt, the reply and the tools it asked for. An error has its type, status code and message |
+| `llm`, `llm_error` | Agent, model, step, seconds, seconds spent waiting for a free place, the thinking level that was really used (`off`, `low`, `high` or `model default`), room for the answer, tokens (input, output, total, reasoning, cached), a short view of the prompt, the reply and the tools it asked for. An error has its type, status code and message |
 | `tool`, `tool_error` | Tool, arguments, seconds, result, and the IDs of the evidence |
-| `run_pause`, `run_end` | Status, total time, tokens in total and for each agent, and tool calls. The parts before and after the approval are added up |
+| `run_pause`, `run_end` | Status, total time, tokens in total and for each agent, models and thinking levels of each agent, tool calls and refused tool calls by name. The parts before and after the approval are added up |
 
 Chat questions and scanned uploads use models too, so they get a file of their own (`_chat_`, `_upload_`).
 
@@ -226,6 +226,11 @@ Real models on real filings made mistakes that no offline test had shown. Code n
 - **A line of the liquidity coverage table** is never saved as wholesale funding, because it includes business customers' deposits.
 - **Unsupported sentences** are rewritten once, then removed (PRD 7.2). The report says how many were left out.
 - **A researcher that only reads** is told halfway to save what it has found. If a figure that the decision turns on is still missing after round 1, round 2 looks for it by name (`key_figures` in `settings.yaml`).
+- **Totals that a company doesn't print,** such as the change in working capital or depreciation with amortisation, are added up by code from every row of the note. Nothing is saved unless all rows together give the printed cash from operations.
+- **Two figures on one page** never count as a contradiction. They are rows of one table, such as two segments.
+- **A ratio of another company** counts only if it rests on past earnings. The label of the number itself decides, not a "Fwd P/E" beside it.
+- **A long list of questions** is shared by two researchers of the same kind in round 1. What one of them saved is checked while the others still work.
+- **A decimal comma** ("0,75") is read as a decimal point.
 - **A record with a different name**, such as a parent company, never replaces the company the user typed.
 
 ## What rule version 13 changed
