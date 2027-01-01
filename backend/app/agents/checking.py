@@ -212,17 +212,45 @@ def loose_ends(ctx: "Context") -> dict[str, list[Fact]]:
     return {"pending": pending[:3], "figures": figures[:6], "original": own[:3], "sale": [sold] if behind else []}
 
 
+def evidence_for(ctx: "Context", differences: list[dict[str, Any]]) -> dict[str, Any]:
+    """Every fact for the cross-checker, each source named once.
+
+    Figures of the company's own reports that code compared and found no difference in take one short line for each name, with all their periods. Everything else
+    comes whole, with its quote. In a live run the long form didn't fit, and the checker spent four turns and three minutes listing and reading it again.
+    """
+    sources, most = page_sources(ctx), config()["limits"]["facts_for_cross_checker"]
+    doubted = {fact_id for difference in differences for fact_id in (difference["first"], difference["second"])}
+    names: dict[str, str] = {}
+    listed: dict[str, dict[str, Any]] = {}
+    agreed: dict[str, dict[str, list[str]]] = defaultdict(lambda: defaultdict(list))
+    whole = []
+
+    def source(fact: Fact) -> str:
+        document, number = sources[fact.page_id]
+        if document.id not in names:
+            names[document.id] = f"S{len(names) + 1}"
+            listed[names[document.id]] = {"document_id": document.id, "title": document.title, "origin": document.origin, "tier": document.tier, "published_on": str(document.published_on)}
+        return f"{names[document.id]}, page {number}"
+
+    for fact in recent(ctx.store.facts(ctx.case_id), ctx.case.as_of_date):
+        own = fact.value is not None and fact.id not in doubted and not fact.event_rule and sources[fact.page_id][0].tier in ("A", "B") and same_company(fact.company, ctx.case.company.legal_name) and (not fact.text_value or fact.scope == "segment" or fact.saved_by == "code")
+        if own:
+            name = f"{fact.item}{f' of {fact.text_value}' if fact.scope == 'segment' else ''}, {' '.join(filter(None, [fact.currency, fact.scale if fact.scale != 'one' else fact.unit]))}"
+            agreed[fact.question_id][name].append(f"{' to '.join(str(day) for day in (fact.period_start, fact.period_end) if day) or 'no date'}: {fact.value} ({fact.id}, {source(fact)})")
+        else:
+            whole.append({name: value for name, value in describe_fact(fact, sources).items() if name not in ("origin", "tier", "published_on", "page_id")} | {"source": source(fact)})
+    return {"sources": listed, "facts": whole[:most], **({"facts_not_shown": len(whole) - most} if len(whole) > most else {}), "figures_that_agree": {question_id: {name: "; ".join(held) for name, held in found.items()} for question_id, found in agreed.items()}}
+
+
 def run_cross_check(ctx: "Context") -> None:
     ctx.say("cross_checker", "Comparing facts from different sources", "started")
     confirm_events(ctx)
     confirm_passages(ctx)
-    sources = page_sources(ctx)
     differences = possible_differences(ctx)
     questions = ctx.store.questions(ctx.case_id)
     counted = {question.id: evidence_status(ctx, question.id) for question in questions}
-    facts, most = recent(ctx.store.facts(ctx.case_id), ctx.case.as_of_date), config()["limits"]["facts_for_cross_checker"]
     user = as_json({**case_facts(ctx), "questions": [{"id": question.id, "text": question.text, "critical": question.critical, "facts": counted[question.id][2], "verified_allowed": counted[question.id][0]} for question in questions],
-                    "possible_differences_found_by_code": differences, "facts": [describe_fact(fact, sources) for fact in facts[:most]], **({"facts_not_shown": len(facts) - most} if len(facts) > most else {}),
+                    "possible_differences_found_by_code": differences, **evidence_for(ctx, differences),
                     "claims": [{"claim_id": claim.id, "question_id": claim.question_id, "text": claim.text, "label": claim.label, "quote": claim.quote[:300]} for claim in ctx.store.claims(ctx.case_id)],
                     "gaps": [{"question_id": gap.question_id, "item": gap.item, "reason": gap.reason} for gap in ctx.store.gaps(ctx.case_id)]})
     checked: set[str] = set()

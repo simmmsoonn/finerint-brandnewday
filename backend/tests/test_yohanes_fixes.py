@@ -686,3 +686,16 @@ def test_a_decimal_comma_is_a_decimal_point():
     assert number_in_quote("0.75", row) and not number_in_quote("075", row) and not number_in_quote("75", row)
     assert clean_number("0,75") == "0.75" and clean_number("15,1") == "15.1" and clean_number("369,281") == "369281" and clean_number("1,234,567.8") == "1234567.8"
     assert with_points("751,766 660,257") == "751,766 660,257" and number_in_quote("751766", "Revenues 751,766 660,257") and with_points("13,1 x") == "13.1 x"
+
+
+def test_the_cross_checker_gets_every_fact_and_each_source_once(store):
+    from app.agents.checking import evidence_for, possible_differences
+    ctx, case = tencent(store, INCOME, SALES, SALES.replace("751,766 660,257", "760,000 660,257"))
+    pages = store.pages(case.id)
+    save = lambda page, item, value, **more: store.add_fact(case.id, question_id="EQ-1", company=case.company.legal_name, scope="group", item=item, **{"value": value, "unit": "currency", "currency": "RMB", "scale": "million", "period_start": date(2025, 1, 1), "period_end": date(2025, 12, 31), "quote": "Revenues", "saved_by": "researcher_goal", **more}, page_id=page.id)  # noqa: E731
+    one, two, fine = save(pages[1], "revenue", "751766"), save(pages[2], "revenue", "760000"), save(pages[1], "operating_profit", "241562")
+    said = save(pages[1], "growth_story", None, text_value="Adverts grew fastest", unit=None, currency=None, scale="one", period_start=None)
+    given = evidence_for(ctx, possible_differences(ctx))
+    assert {fact["fact_id"] for fact in given["facts"]} == {one.id, two.id, said.id} and "facts_not_shown" not in given  # What is in doubt, or in words, comes whole
+    assert fine.id in given["figures_that_agree"]["EQ-1"]["operating_profit, RMB million"] and "241562" in given["figures_that_agree"]["EQ-1"]["operating_profit, RMB million"]
+    assert len(given["sources"]) == 1 and given["sources"]["S1"]["document_id"] and all(fact["source"].startswith("S1, page") and fact["quote"] for fact in given["facts"])
