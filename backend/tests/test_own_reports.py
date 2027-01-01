@@ -5,6 +5,7 @@ from decimal import Decimal
 import httpx
 import pytest
 
+from app.agents.crucial import needs
 from app.agents.research import bring_own_reports, note_missing_reports, fill_bank_ratios, fill_statements
 from app.agents.graph import begin_run
 from app.data.net import blocked_site
@@ -15,7 +16,7 @@ from app.rules.sources import home_of, web_document_type
 from app.rules.verdict import Allowed, VerdictInputs, as_decided
 from app.schemas import Company, Decision
 from app.tools import call_tool
-from app.tools.own_site import _published_by, find_website, label_of, own_reports, site_score
+from app.tools.own_site import _published_by, find_website, label_of, own_reports, site_score, year_tabs
 from app.tools.records import _covenant_named, dated_ratios, wrong_act
 from app.tools.services import SearchHit
 from app.tools.statements import adjusted_ebitda, statement_figures
@@ -175,6 +176,53 @@ def test_a_page_that_only_forwards_is_followed_and_a_refusing_site_is_left(store
     hits = [SearchHit("ANTA financial reports", f"{site}/reports/{number}", "", None) for number in range(9)]
     assert own_reports(make_context(store, case, search=FakeSearch(hits), web=web({}, seen))) == []
     assert len({url for url, *_ in seen if "robots" not in url}) <= 2
+
+
+LENOVO = Company(legal_name="Lenovo Group Limited", stock_code="0992.HK", place_of_registration="Hong Kong", listed_on_hkex=True, confirmed_by_user=True, website="https://investor.lenovo.com")
+FILES = "https://doc.irasia.com/listco/hk/lenovo"
+
+
+def year_tab_site(tab: str) -> dict:
+    """Like investor.lenovo.com: the list opens on a year whose annual report isn't out, and the annual results stand on the front page."""
+    site = LENOVO.website
+    tabs = "".join(f"<li><a href='reports.php?year={year}'>{year - 1}/{str(year)[2:]}</a></li>" for year in range(2027, 2000, -1))
+    other = "".join(f"<a href='/en/financial/page{number}.php'>Financial page {number}</a>" for number in range(30))
+    front = f"<a href='{FILES}/annual/2026/res.pdf'>FY2025/26 Annual Results Announcement</a><a href='{FILES}/interim/2027/intrep.pdf'>FY2026/27 Interim Report</a>{other}<a href='/en/publications/reports.php'>Annual/Interim Reports</a>"
+    return {site: httpx.Response(200, html=front), f"{site}/en/publications/reports.php": httpx.Response(200, html=tabs),
+            f"{site}/en/publications/reports.php?year=2026": httpx.Response(200, html=tabs + tab),
+            **{f"{site}/en/financial/page{number}.php": httpx.Response(200, html=other) for number in range(30)}}
+
+
+def test_the_annual_report_behind_a_year_tab_is_found(store):
+    case, seen = store.add_case(make_case(company=LENOVO, as_of=date(2027, 1, 2))), []
+    pages = year_tab_site(f"<p>Annual Report 2025/26 <a href='{FILES}/annual/2026/ar2026.pdf'>PDF (45.8 MB)</a></p>")
+    search = FakeSearch([])
+    found = own_reports(make_context(store, case, search=search, web=web(pages, seen)))
+    assert [(kind, year, address) for kind, year, address, _ in found] == [("annual", 2025, f"{FILES}/annual/2026/ar2026.pdf"), ("interim", 2026, f"{FILES}/interim/2027/intrep.pdf")]
+    assert not any("year=2024" in url or "year=2023" in url for url, *_ in seen)  # It stops at the newest one
+
+
+def test_annual_results_alone_do_not_end_the_search(store):
+    case = store.add_case(make_case(company=LENOVO, as_of=date(2027, 1, 2)))
+    hit = SearchHit("Lenovo annual report 2025", "https://investor.lenovo.com/files/ar2025.pdf", "", None)
+    found = own_reports(make_context(store, case, search=FakeSearch([hit]), web=web(year_tab_site(""))))
+    assert [(kind, year) for kind, year, *_ in found] == [("annual", 2025), ("interim", 2026)]
+    assert [kind for kind, *_ in own_reports(make_context(store, case, search=FakeSearch([]), web=web(year_tab_site(""))))] == ["results", "interim"]
+
+
+def test_year_tabs_are_only_read_on_a_page_that_lists_reports():
+    rows = [("https://x.com/reports?y=1", "2026/27"), ("https://x.com/reports?y=2", "FY2025/26"), ("https://x.com/reports?y=3", "2024"), ("https://x.com/reports?y=4", "2023"), ("https://x.com/a.pdf", "2026"), ("https://other.com/reports", "2026"), ("https://x.com/b", "News 2026")]
+    links = "".join(f"<li><a href='{address}'>{words}</a></li>" for address, words in rows).encode()
+    assert year_tabs(links, "https://x.com/reports", "x.com", date(2026, 12, 29)) == [("https://x.com/reports?y=1", 2026), ("https://x.com/reports?y=2", 2025), ("https://x.com/reports?y=3", None)]
+    assert year_tabs(links, "https://x.com/products", "x.com", AS_OF) == []
+
+
+@pytest.mark.parametrize("text, known", [("Lenovo Group Limited\nFY2025/26 ANNUAL RESULTS ANNOUNCEMENT\nfor the year ended March 31, 2026", True), ("Lenovo Group Limited\nANNUAL RESULTS ANNOUNCEMENT\nfor the year ended March 31, 2024", False)])
+def test_the_message_says_when_only_the_annual_results_are_here(store, text, known):
+    case = store.add_case(make_case(company=LENOVO, as_of=date(2027, 1, 2)))
+    store.add_document(case.id, title="Results announcement", kind="filing", document_type="results_announcement", tier="B", content=b"x", pages=[{"text": text}])
+    need = next(need for need in needs(store, case) if need.key == "annual_report")
+    assert ("We have the annual results for 2025" in need.reason) == known and ("Most ratios" in need.without) != known
 
 
 def test_the_website_is_found_only_if_it_names_the_company(store):
