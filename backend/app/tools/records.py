@@ -672,7 +672,9 @@ def save_claim(ctx: "Context", agent: str, args: SaveClaim) -> dict[str, Any]:
     if unknown := set(args.evidence_fact_ids) - set(facts):
         raise ToolProblem(f"Unknown fact IDs: {', '.join(sorted(unknown))}")
     _check_evidence(ctx, args.label, [facts[fact_id] for fact_id in args.evidence_fact_ids], args.text)
-    changes = {"label": args.label, "evidence_fact_ids": args.evidence_fact_ids, "reason": args.reason, "key": args.key}
+    # Without a reason, a live report had "Proven" beside a dash. The evidence then speaks in its own words
+    reason = args.reason or next((fact.text_value or f"The source says: “{' '.join(fact.quote.split())[:500]}”" for fact in (facts[fact_id] for fact_id in args.evidence_fact_ids)), None)
+    changes = {"label": args.label, "evidence_fact_ids": args.evidence_fact_ids, "reason": reason, "key": args.key}
     for claim in ctx.store.claims(ctx.case_id):
         if claim.text.casefold() == args.text.casefold():
             return {"claim_id": ctx.store.update_claim(ctx.case_id, claim.id, **changes).id, "updated": True}

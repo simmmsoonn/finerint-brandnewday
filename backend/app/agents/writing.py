@@ -406,7 +406,7 @@ def leave_out_unsupported(ctx: "Context") -> int:
     records = {fact.id: fact for fact in ctx.store.facts(ctx.case_id)}, {ratio.id: ratio for ratio in ctx.store.ratios(ctx.case_id)}, {conflict.id: conflict for conflict in ctx.store.conflicts(ctx.case_id)}
     named: list[str] = []
     for section in report.sections:
-        weak = [sentence for sentence in section.sentences if is_weak(sentence)]
+        weak = [sentence for sentence in section.sentences if is_weak(sentence) or (section.key == "price_events" and _no_event(sentence))]
         if not weak:
             continue
         kept = []
@@ -417,6 +417,8 @@ def leave_out_unsupported(ctx: "Context") -> int:
                 again = rebuilt(sentence, *records)
                 if sentence.cells.get("Part") == "Main risk" and not any(finding.source_id in {*sentence.fact_ids, *sentence.ratio_ids} for finding in ctx.store.findings(ctx.case_id) if finding.severity_after != "low"):
                     again = main_risk_instead(ctx, {name for other in kept for name in (*other.fact_ids, *other.ratio_ids)}) or again
+                if again and section.key == "risks_and_changes" and _no_risk(again, records[1]):
+                    continue
                 if again and not _repeats(again, kept):
                     kept.append(again)
                 elif again is None:
@@ -448,6 +450,16 @@ def _instead(ctx: "Context", key: str, kept: list[Sentence], lost: int) -> list[
     usable = [fact for fact in recent(facts, ctx.case.as_of_date) if same_company(fact.company, ctx.case.company.legal_name)]
     ranked = for_section(section, rank_facts(usable, documents, findings, ratios, changes), ctx.store.conflicts(ctx.case_id), changes, findings, ratios)
     return [_by_code(f"{fact.text_value.rstrip('. ')}.", [fact.id]) for fact in fallback(key, ranked, documents, report)[: min(short, lost)]]
+
+
+def _no_event(sentence: Sentence) -> bool:
+    """A row about what a page doesn't say. A live report listed "The page does not say whether an update has been published" as something that could move the price."""
+    return not re.search(r"\d", sentence.cells.get("Date", "")) and bool(re.search(r"\b(pages?|sources?|reports?|documents?|records?) (does not|doesn[’']t|do not|don[’']t) (say|state|show|give|mention|tell)\b", sentence.text, re.I))
+
+
+def _no_risk(row: Sentence, ratios: dict[str, Any]) -> bool:
+    """A row of nothing but healthy or neutral numbers, such as the value of one share."""
+    return bool(row.ratio_ids) and not row.fact_ids and not row.conflict_ids and not any(ratios[name].level in ("warning", "high") for name in row.ratio_ids if name in ratios)
 
 
 def _repeats(new: Sentence, others: list[Sentence]) -> bool:

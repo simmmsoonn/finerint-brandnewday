@@ -82,3 +82,28 @@ def test_a_result_that_waits_for_information_never_has_high_confidence(monkeypat
     waiting, whole = made.share("RMB"), made.share("RMB", ("HKD/RMB", "0.90"))
     assert waiting.allowed.missing_information and waiting.inputs.confidence == "medium" and "missing information" in waiting.inputs.confidence_reason
     assert not whole.allowed.missing_information and "missing information" not in whole.inputs.confidence_reason
+
+
+def test_a_row_about_nothing_isnt_an_event_and_a_price_isnt_a_risk():
+    from app.agents.writing import _no_event, _no_risk
+    from app.schemas import Ratio
+
+    assert _no_event(_row("The page does not say whether the full-year results have been published.", Date="No date known"))
+    assert not _no_event(_row("The company doesn't say why its chief executive left on 3 May 2026.", Date="3 May 2026"))
+    assert not _no_event(_row("The chief executive left.", Date="No date known"))
+    ratio = lambda name, level: Ratio(id=name, code=name, name=name, display="1", formula="-", level=level, result="ok")  # noqa: E731
+    ratios = {"DCF": ratio("DCF", None), "E1": ratio("E1", "warning")}
+    row = lambda *names: Sentence(id="sent_x", text="A ratio.", kind="fact", ratio_ids=list(names))  # noqa: E731
+    assert _no_risk(row("DCF"), ratios) and not _no_risk(row("DCF", "E1"), ratios) and not _no_risk(_row("A fact."), ratios)
+
+
+def test_a_proven_claim_shows_the_words_of_its_evidence(store):
+    from .test_overnight_report import keep, page_of
+
+    case = store.add_case(make_case(as_of=date(2027, 1, 2)))
+    store.set_questions(case.id, make_questions("lender"))
+    page = page_of(store, case, "All the borrowings of the Group are unsecured.")
+    fact = keep(store, case, page, "security_given", "All the borrowings of the Group are unsecured.", text_value="All the Group's borrowings are unsecured")
+    told = call_tool(make_context(store, case), "goal", "save_claim", {"question_id": "LEN-3", "page_id": page, "text": "All borrowings are unsecured", "quote": "All the borrowings of the Group are unsecured.", "label": "proven", "evidence_fact_ids": [fact.id]})
+    assert "claim_id" in told, told
+    assert next(iter(store.claims(case.id))).reason == "All the Group's borrowings are unsecured"
