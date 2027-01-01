@@ -294,6 +294,16 @@ Content and design are separate, as `OUTPUT_FORMAT_FIXES.md` asks.
 |---|---|
 | `GET /api/cases/{id}/report/document/pdf?design=nightline`, or `/docx` | The report, with the person's own edits, in that design |
 
+## The stock code
+
+The New case screen finds a company by its name or its Hong Kong stock code (`app/tools/companies.py`). GLEIF gives the legal name, and the stock code comes from the first of these that has it:
+
+1. **Our own checked list** of large companies, `config/hk_listed.yaml`.
+2. **The company's SEC filing.**
+3. **OpenFIGI** (`app/tools/openfigi.py`), a free service of Bloomberg that is open to automated use. Put `OPENFIGI_API_KEY` in `backend/.env`: https://www.openfigi.com/user/signup. It also works without a key, with 5 name searches a minute instead of 20.
+
+OpenFIGI shortens names and doesn't promise that they are right. So its code is only added to a company with the same name, never to a subsidiary, and the person confirms the company. Only the typed name or code is sent. HKEX's own sites are never read.
+
 ## The share price
 
 The app fills in the share price by itself, with its date and source. The person can always change it.

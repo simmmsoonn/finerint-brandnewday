@@ -1,4 +1,4 @@
-"""Finds companies in public records: GLEIF, SEC EDGAR, saved cases, and our own short list of large companies listed in Hong Kong.
+"""Finds companies in public records: GLEIF, SEC EDGAR, OpenFIGI, saved cases, and our own short list of large companies listed in Hong Kong.
 
 The find_company tool and the New case screen (GET /api/companies/lookup) both use this. Nothing here needs a case. Never HKEX's own sites.
 """
@@ -18,6 +18,7 @@ from ..data.reader import Unreadable, html_blocks
 from ..rules.figures import company_words
 from ..schemas import Company
 from ..settings import CONFIG, load_yaml
+from .openfigi import Listed
 from .services import sec_place_name
 
 if TYPE_CHECKING:
@@ -25,7 +26,7 @@ if TYPE_CHECKING:
 
 FORMS = "6-K,8-K,20-F,10-K"
 MOST = 5  # Matches shown on the New case screen
-SECONDS = 5.5  # For one whole lookup
+SECONDS = 8  # For one whole lookup. GLEIF and OpenFIGI can each need more than 5 seconds on a slow connection
 _SEC_COMPANIES = 3  # Looked up in detail for one name
 
 
@@ -173,15 +174,29 @@ def fits(typed: str, name: str) -> bool:
     return bool(core) and core <= company_words(name)
 
 
+_FORM = {"limited", "corporation", "incorporated", "company", "plc"}  # What OpenFIGI leaves out at the end of a name
+
+
+def printed_as(short: str, legal: str) -> bool:
+    """True if OpenFIGI's short name is this company's: "HAIDILAO INTERNATIONAL HOLDI" is Haidilao International Holding Ltd. Never another company of
+    the same group: "XIAOMI CORP" isn't Xiaomi Limited, and "TENCENT HOLDINGS LTD" isn't Tencent Limited."""
+    printed, words = _words(short), _words(legal)
+    if not printed or len(printed) > len(words) or printed[:-1] != words[:len(printed) - 1] or not set(words[len(printed):]) <= _FORM:
+        return False
+    last, whole = printed[-1], words[len(printed) - 1]
+    return last == whole or (len(printed) > 1 and len(short) >= 15 and whole.startswith(last))  # Only a long name is cut off in a word
+
+
 @dataclass
 class Found:
     company: Company
     sources: list[str] = field(default_factory=list)  # Plain names of the records, best first
     exchanges_known: bool = False  # Its SEC record was read, and its filings were searched for a Hong Kong listing
     listed_by: str | None = None  # The record that shows the Hong Kong listing
+    names: list[str] = field(default_factory=list)  # Every name that GLEIF has for it
 
 
-SEC, GLEIF, OURS, SAVED = "its SEC filing", "the GLEIF company register", "our own list of large Hong Kong companies", "your saved cases"
+SEC, GLEIF, FIGI, OURS, SAVED = "its SEC filing", "the GLEIF company register", "OpenFIGI", "our own list of large Hong Kong companies", "your saved cases"
 
 
 @dataclass
@@ -197,6 +212,16 @@ class _Board:
         self._lock = threading.Lock()
         self._found: dict[str, Found] = {}
         self._problems: list[str] = []
+        self._listed: dict[str, Listed] = {}  # Stock codes from OpenFIGI
+        self.resolved = False  # OpenFIGI knew the typed stock code, and GLEIF was asked about that company
+
+    def put_listed(self, listed: Listed) -> None:
+        with self._lock:
+            self._listed[listed.code] = listed
+
+    def listed(self) -> list[Listed]:
+        with self._lock:
+            return [*self._listed.values()]
 
     def put(self, key: str, found: Found) -> None:
         with self._lock:
@@ -239,6 +264,29 @@ def can_hold(company: Company, code: str) -> bool:
     """False if our own list gives this code to another company. A live run read on a web page that 0700.HK was Tencent Music, and the report then doubted that the company was Tencent Holdings."""
     owner = owner_of(code)
     return owner is None or company_words(company.legal_name) <= company_words(owner.legal_name)
+
+
+def with_codes(found: list[Found], listed: Iterable[Listed], name: str | None, code: str | None) -> list[Found]:
+    """Adds OpenFIGI's stock codes to the companies they belong to. A listed company that no register gave is a row of its own."""
+    found = list(found)
+    for each in listed:
+        if not can_hold(Company(legal_name=each.name), each.code):
+            continue
+        same = [index for index, item in enumerate(found) if any(printed_as(each.name, known) for known in (item.company.legal_name, *item.names))]
+        if any(found[index].company.stock_code for index in same):
+            continue  # Our own list or its SEC filing already has the code, and they are surer
+        placed = False
+        for source in {found[index].sources[0] for index in same}:
+            places = [index for index in same if found[index].sources[0] == source]
+            exact = [index for index in places if _words(each.name) == _words(found[index].company.legal_name)]
+            if len(exact or places) == 1:
+                index, placed = (exact or places)[0], True
+                item = found[index]
+                found[index] = replace(item, company=_listed(item.company, each.code, f"Listed on HKEX as {each.code}, stated by OpenFIGI"), sources=[*item.sources, FIGI], listed_by=FIGI)
+        if not placed and (each.code == code or (name and fits(name, each.name))):
+            shown = re.sub(r"\s+HOLD(?:IN?)?$", "", each.name)  # Cut off, so nobody can search for it
+            found.append(Found(_listed(Company(legal_name=shown), each.code, f"Listed on HKEX as {each.code}, stated by OpenFIGI"), [FIGI], listed_by=FIGI))
+    return found
 
 
 def _look_in_edgar(services: "Services", board: _Board, companies: list[tuple[int, str]], today: date) -> None:
@@ -310,7 +358,7 @@ def look_up(services: "Services", name: str | None, code: str | None, today: dat
         def run() -> None:
             for company, names in twice(lambda: find(wanted)):
                 if any(fits(wanted, each) for each in names):
-                    board.put(f"gleif {company.lei}", Found(company, [GLEIF]))
+                    board.put(f"gleif {company.lei}", Found(company, [GLEIF], names=names))
         return run
 
     def by_name() -> None:
@@ -319,28 +367,50 @@ def look_up(services: "Services", name: str | None, code: str | None, today: dat
     def by_code() -> None:
         _look_for_code(services, board, code, today)
 
-    tasks = [("GLEIF", gleif(services.gleif.suggest)), ("GLEIF", gleif(services.gleif.near_home)), ("SEC EDGAR", by_name)] if wanted else []
+    def figi_by_name() -> None:
+        for listed in twice(lambda: services.figi.named(wanted)):
+            board.put_listed(listed)
+
+    def figi_by_code() -> None:
+        listed = twice(lambda: services.figi.coded(code))
+        if listed is None:
+            return
+        board.put_listed(listed)
+        if not wanted:
+            try:
+                for company, names in twice(lambda: services.gleif.near_home(listed.name)):
+                    if any(printed_as(listed.name, each) for each in names):
+                        board.put(f"gleif {company.lei}", Found(company, [GLEIF], names=names))
+            except ServiceError:
+                board.problem("GLEIF didn't answer")
+        board.resolved = True
+
+    def answered() -> bool:
+        """Only one company has a stock code, so the rest needn't be waited for."""
+        return bool(code and not wanted and (board.has_code(code) or board.resolved))
+
+    tasks = [("GLEIF", gleif(services.gleif.suggest)), ("GLEIF", gleif(services.gleif.near_home)), ("SEC EDGAR", by_name), ("OpenFIGI", figi_by_name)] if wanted else []
     if code and not known_by_code:
-        tasks.append(("SEC EDGAR", by_code))
+        tasks += [("SEC EDGAR", by_code), ("OpenFIGI", figi_by_code)]
     waiting = [(source, threading.Thread(target=_together, args=([task], board, source), name="lookup", daemon=True)) for source, task in tasks]
     end = time.monotonic() + seconds
     for _, thread in waiting:
         thread.start()
-    while any(thread.is_alive() for _, thread in waiting) and time.monotonic() < end and not (code and not wanted and board.has_code(code)):
+    while any(thread.is_alive() for _, thread in waiting) and time.monotonic() < end and not answered():
         time.sleep(0.02)
     for source, thread in waiting:
-        if code and not wanted and board.has_code(code):
-            break  # Only one company has a stock code, so the rest needn't be waited for
+        if answered():
+            break
         if thread.is_alive():
             board.problem(f"{source} was too slow to answer")
     found, problems = board.take()
-    return LookupResult(join(found), problems)
+    return LookupResult(join(with_codes(found, board.listed(), name, code)), problems)
 
 
 def join(found: list[Found]) -> list[Found]:
     """One row for each company. If two registers disagree about its place or its identifiers, both rows stay."""
     joined: list[Found] = []
-    for one in sorted(found, key=lambda item: item.sources[0] == SEC):  # The SEC often has a name in capital letters
+    for one in sorted(found, key=lambda item: item.sources[0] in (SEC, FIGI)):  # These often have a name in capital letters
         def same(other: Found) -> bool:
             by_lei = bool(one.company.lei and one.company.lei == other.company.lei)
             by_code = bool(one.company.stock_code and one.company.stock_code == other.company.stock_code and company_words(one.company.legal_name) == company_words(other.company.legal_name))
