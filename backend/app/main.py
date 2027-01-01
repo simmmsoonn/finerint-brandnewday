@@ -9,7 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from .agents.context import Services
 from .agents.jobs import Jobs
-from .api import auth, cases, chat, companies, documents, editor, market, reports, runs
+from .api import auth, cases, chat, companies, documents, editor, reports, runs
 from .api.errors import add_error_handlers
 from .data.accounts import AccountStore
 from .data.google import GoogleUser, Nonces, verify_google
@@ -17,7 +17,6 @@ from .data.mail import ResetCodes, send_reset
 from .data.sessions import SessionStore
 from .observe import langfuse_sink
 from .settings import Secrets, config, secrets
-from .tools.board import Board
 
 
 def create_app(keys: Secrets | None = None, services: Services | None = None, verify: Callable[[str, str], GoogleUser] = verify_google, send: Callable[[Secrets, str, str], None] = send_reset) -> FastAPI:
@@ -37,11 +36,9 @@ def create_app(keys: Secrets | None = None, services: Services | None = None, ve
     app.state.keys, app.state.nonces, app.state.verify_google = keys, Nonces(), verify
     app.state.throttle, app.state.resets, app.state.send_reset = auth.Throttle(), ResetCodes(), send
     app.state.jobs = Jobs(app.state.sessions, services)
-    app.state.board = Board(app.state.jobs.services.market, keys.data_dir)
     app.add_middleware(CORSMiddleware, allow_origins=[keys.frontend_origin], allow_credentials=True, allow_methods=["*"], allow_headers=["*"], expose_headers=["Content-Disposition"])
     add_error_handlers(app)
     app.include_router(editor.looks)
-    app.include_router(market.router)
     for part in (auth, companies, cases, documents, runs, reports, editor, chat):
         app.include_router(part.router)
     app.include_router(auth.page)

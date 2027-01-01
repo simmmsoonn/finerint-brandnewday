@@ -303,4 +303,4 @@ With `MARKETSTACK_API_KEY` in `backend/.env`, the app fills in the last closing 
 1. Make a free account at https://marketstack.com/signup/free. The free plan covers the Hong Kong exchange, closing prices only, 100 requests a month, for non-commercial use (checked on 1 January 2027).
 2. Copy the access key into `backend/.env` and restart the backend.
 
-The app never reads prices from Yahoo Finance or StockAnalysis: their terms forbid automated collection. The market bar on "My cases" shows sample data and says so.
+The app never reads prices from Yahoo Finance or StockAnalysis: their terms forbid automated collection.

@@ -3,7 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { tidy } from "@/lib/report";
 import { api } from "./client";
-import type { Case, ChatMessage, ChatTurn, CompanyLookup, Design, FoundPrice, LoggedIn, MarketBoard, Need, NewCase, PageView, Plan, PlanEdit, ReportDocument, ReportView, Sheet, SourceDocument, UpdateForm, UpdateRequest, User } from "./types";
+import type { Case, ChatMessage, ChatTurn, CompanyLookup, Design, FoundPrice, LoggedIn, Need, NewCase, PageView, Plan, PlanEdit, ReportDocument, ReportView, Sheet, SourceDocument, UpdateForm, UpdateRequest, User } from "./types";
 
 export const keys = {
   me: ["me"] as const,
@@ -92,8 +92,6 @@ export function useChooseDesign(id: string) {
     onSuccess: ({ design }) => client.setQueryData<ReportDocument>(keys.document(id), (old) => old && { ...old, design }),
   });
 }
-/** The ten largest Hong Kong shares. The server looks for a new trading day by itself, so the page only asks again while it does, and every half hour. */
-export const useMarket = () => useQuery({ queryKey: ["market"], queryFn: () => api<MarketBoard>("/api/market"), retry: false, staleTime: 60_000, refetchInterval: (query) => (query.state.data?.updating ? 4_000 : 1_800_000) });
 /** The last closing price on or before a date, from a data service that allows it. Without one, the person types the price. */
 export const useSharePrice = (code: string, asOf: string, wanted: boolean) =>
   useQuery({ queryKey: ["price", code, asOf], queryFn: () => api<FoundPrice>(`/api/companies/price?${new URLSearchParams({ stock_code: code, as_of: asOf })}`), enabled: wanted && Boolean(code && asOf), staleTime: 3_600_000, retry: false, refetchOnWindowFocus: false });

@@ -8,7 +8,6 @@ import { Loading, Problem } from "@/components/Page";
 import { Shell } from "@/components/Shell";
 import { casePath, caseTitle, shortName } from "@/lib/words";
 import { DeleteCase } from "./cases/DeleteCase";
-import { MarketBar } from "./cases/MarketBar";
 import { caseLine, caseStatus, pickCases, readyWords, type Order } from "./cases/status";
 import "@/styles/cases.css";
 
@@ -16,7 +15,6 @@ export function Cases() {
   const cases = useCases();
   return (
     <Shell page="cases">
-      <MarketBar />
       {cases.data ? <List cases={cases.data} /> : cases.isError ? <Problem error={cases.error} retry={() => void cases.refetch()} /> : <Loading words="Opening your cases…" />}
     </Shell>
   );
