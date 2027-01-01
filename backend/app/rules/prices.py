@@ -5,7 +5,7 @@ from datetime import date, timedelta
 
 from ..settings import config
 
-YAHOO, MARKETSTACK = "Yahoo Finance, found automatically", "Marketstack closing price"
+YAHOO, MARKETSTACK = "Yahoo Finance (auto)", "Marketstack closing price"
 AUTOMATIC = {YAHOO: "Yahoo Finance", MARKETSTACK: "the market data service Marketstack"}  # The sources of a price that code fetched. Any other source was written by a person
 
 

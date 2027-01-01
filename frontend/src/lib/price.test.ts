@@ -31,7 +31,7 @@ it("shows what the whole company is worth at a price", () => {
 });
 
 describe("the price that fills itself in", () => {
-  const found = { available: true, price: "350.6", currency: "HKD", day: "2026-12-31", source: "Yahoo Finance, found automatically" };
+  const found = { available: true, price: "350.6", currency: "HKD", day: "2026-12-31", source: "Yahoo Finance (auto)" };
   const filled = { amount: "350.6", currency: "HKD", day: "2026-12-31", source: found.source };
   it("fills empty boxes", () => expect(filledPrice(NO_PRICE, found, false)).toEqual(filled));
   it("never replaces what the person typed, or emptied", () => {

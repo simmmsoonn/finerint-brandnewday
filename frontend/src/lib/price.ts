@@ -4,7 +4,7 @@ import { shownCode } from "./company";
 export type Price = { amount: string; currency: string; day: string; source: string };
 export const NO_PRICE: Price = { amount: "", currency: "HKD", day: "", source: "Yahoo Finance" };
 /** The sources of a price that the app fetched itself, and how to name them. The backend writes the same words: app/rules/prices.py. */
-const AUTOMATIC: Record<string, string> = { "Yahoo Finance, found automatically": "Yahoo Finance", "Marketstack closing price": "the market data service Marketstack" };
+const AUTOMATIC: Record<string, string> = { "Yahoo Finance (auto)": "Yahoo Finance", "Marketstack closing price": "the market data service Marketstack" };
 export const foundAt = (source: string | null | undefined): string | undefined => AUTOMATIC[source ?? ""];
 export const PRICE_CURRENCIES = ["HKD", "RMB", "USD"];
 
