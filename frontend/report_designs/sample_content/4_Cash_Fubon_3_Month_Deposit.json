@@ -1,0 +1,702 @@
+{
+ "title": "Fubon Bank 3-month HKD deposit",
+ "type": "Cash and deposits",
+ "date": "14 December 2026",
+ "decision": "Deposit with conditions",
+ "headline": "The best 3-month rate we found, but HK$200,000 would sit above the protection limit",
+ "metrics": [
+  [
+   "Yearly rate",
+   "3.35%",
+   "New money only, minimum HK$1,000,000"
+  ],
+  [
+   "Interest for 91 days",
+   "HK$8,352",
+   "On HK$1,000,000"
+  ],
+  [
+   "Not protected",
+   "20%",
+   "HK$200,000 above the limit"
+  ],
+  [
+   "Bank’s capital ratio",
+   "18.2%",
+   "30 June 2026. Legal minimum: 8%"
+  ]
+ ],
+ "status": "AI-generated report. Not reviewed by a person. Sample output. Real published rates, assumed depositor.",
+ "disclosure": "We prepared this report on a 3-month deposit at Fubon Bank (Hong Kong) Limited with our own AI agent, as an independent student project, using public information and any documents provided. It is not financial advice and is not an offer of a deposit. Rates change often and the figures may contain errors.",
+ "view": {
+  "verdict": "Deposit with conditions. Split the money between two banks, or accept in writing that HK$200,000 has no protection.",
+  "why": [
+   "**The term fits.** The money comes back in 91 days, when it is needed.",
+   "**The rate looks normal.** It is about 0.4 points above the middle of similar deposits. More than 1 point would need an explanation [1].",
+   "**The size is the problem.** Hong Kong protects up to HK$800,000 per person at each bank. This deposit is HK$1,000,000 [5]."
+  ],
+  "risk": "**The bank fails.** It is unlikely, but HK$200,000 and the interest would wait with other creditors.",
+  "change": [
+   "To Deposit: the money is split, and each part stays under the limit with interest included",
+   "To Don’t deposit: full protection is required and the money can’t be split, or it may be needed early"
+  ],
+  "rule": "A deposit above the protection limit: progress only with conditions (A2.6). The condition is to split it between banks.",
+  "confidence": [
+   "Medium",
+   "The rates come from one comparison page. Early withdrawal terms weren’t found"
+  ],
+  "facts": [
+   [
+    "Amount",
+    "HK$1,000,000"
+   ],
+   [
+    "Needed back",
+    "In 3 months"
+   ],
+   [
+    "Currency",
+    "Hong Kong dollars"
+   ],
+   [
+    "Ends about",
+    "15 March 2027"
+   ],
+   [
+    "Limit per bank",
+    "HK$800,000"
+   ],
+   [
+    "Cost of splitting",
+    "HK$623"
+   ],
+   [
+    "Bank’s CET1 ratio",
+    "16.9%"
+   ],
+   [
+    "Bank’s liquidity ratio",
+    "112.5%"
+   ],
+   [
+    "Early withdrawal",
+    "Not found"
+   ]
+  ]
+ },
+ "footer": "Draft recommendation. Not advice. A person decides.",
+ "body": [
+  [
+   "h",
+   "What was assumed"
+  ],
+  [
+   "p",
+   "One person has HK$1,000,000 in Hong Kong dollars and needs it back in three months. Full protection is preferred but not required. If it is required, this deposit fails."
+  ],
+  [
+   "h",
+   "Compare the choices"
+  ],
+  [
+   "tcap",
+   "Three ways to place HK$1,000,000 for 91 days"
+  ],
+  [
+   "t",
+   [
+    [
+     "Choice",
+     "Rate",
+     "Interest",
+     "Protected",
+     "Compared with A"
+    ],
+    [
+     "A. All at Fubon, new money",
+     "3.35%",
+     "HK$8,352",
+     "HK$800,000",
+     ""
+    ],
+    [
+     "B. HK$790,000 at Fubon (app) and HK$210,000 at ICBC (Asia)",
+     "3.10% at both",
+     "HK$7,729",
+     "All of it",
+     "HK$623 less"
+    ],
+    [
+     "C. Leave it at ZA Bank",
+     "0.51%",
+     "HK$1,272",
+     "HK$800,000",
+     "HK$7,080 less"
+    ]
+   ]
+  ],
+  [
+   "note",
+   "Rates from [1]. Below HK$1,000,000, Fubon pays 3.10% through its app, from HK$500,000. Putting HK$790,000 there leaves room for interest under the limit."
+  ],
+  [
+   "p",
+   "**The trade-off.** Choice B gives up HK$623 to protect the last HK$200,000. Only the depositor can decide if that is worth it."
+  ],
+  [
+   "figure",
+   {
+    "caption": "Fubon pays the most for 3 months",
+    "figure": {
+     "kind": "rows",
+     "groups": [
+      "Fubon, new funds",
+      "China CITIC*",
+      "ICBC (Asia)",
+      "Bank of East Asia",
+      "WeLab Bank",
+      "Nanyang Commercial",
+      "HSBC One",
+      "Mox Bank",
+      "Fusion Bank",
+      "Hang Seng",
+      "ZA Bank"
+     ],
+     "values": [
+      3.35,
+      3.25,
+      3.2,
+      3.15,
+      3.15,
+      3.1,
+      3.0,
+      2.8,
+      2.5,
+      2.4,
+      0.51
+     ],
+     "labels": [
+      "3.35%",
+      "3.25%",
+      "3.20%",
+      "3.15%",
+      "3.15%",
+      "3.10%",
+      "3.00%",
+      "2.80%",
+      "2.50%",
+      "2.40%",
+      "0.51%"
+     ],
+     "tones": [
+      "main",
+      "light",
+      "light",
+      "light",
+      "light",
+      "light",
+      "light",
+      "light",
+      "light",
+      "light",
+      "light"
+     ]
+    }
+   }
+  ],
+  [
+   "note",
+   "Best 3-month HKD rate at each bank for up to HK$1,000,000, selected banks [1]. *China CITIC: see section 6."
+  ],
+  [
+   "h",
+   "Checks"
+  ],
+  [
+   "t",
+   [
+    [
+     "Check",
+     "Result",
+     "Level",
+     "What it means"
+    ],
+    [
+     "C1 Rate above similar deposits",
+     "0.4 points",
+     "Healthy",
+     "More than 1 point would need an explanation"
+    ],
+    [
+     "C2 Above the protection limit",
+     "20% of the balance",
+     "Warning",
+     "More than half would be High"
+    ],
+    [
+     "C3 Rate below similar deposits",
+     "No",
+     "Healthy",
+     "ZA Bank’s 0.51% would be flagged"
+    ]
+   ]
+  ],
+  [
+   "note",
+   "Similar deposits: the middle rate across 14 traditional banks is about 3.0%, for 3 months and up to HK$1,000,000 [1]."
+  ],
+  [
+   "h",
+   "How strong is the bank?"
+  ],
+  [
+   "tcap",
+   "Fubon Bank (Hong Kong), main safety ratios"
+  ],
+  [
+   "t",
+   [
+    [
+     "Ratio",
+     "30 Jun 2025",
+     "31 Dec 2025",
+     "30 Jun 2026",
+     "Legal minimum"
+    ],
+    [
+     "Total capital",
+     "19.8%",
+     "19.1%",
+     "18.2%",
+     "8%"
+    ],
+    [
+     "CET1 (strongest capital)",
+     "18.3%",
+     "17.6%",
+     "16.9%",
+     "4.5%"
+    ],
+    [
+     "Liquidity maintenance",
+     "106.5%",
+     "116.9%",
+     "112.5%",
+     "25%"
+    ]
+   ]
+  ],
+  [
+   "note",
+   "Sources: the bank’s regulatory disclosures [2], minimums from [5]. Minimums are before extra buffers."
+  ],
+  [
+   "t",
+   [
+    [
+     "Check",
+     "Result",
+     "Level",
+     "What it means"
+    ],
+    [
+     "K1 CET1 above its requirement",
+     "9.4 points above",
+     "Healthy",
+     "16.9% against 7.5% with buffers. 2 points or more is healthy"
+    ],
+    [
+     "K4 Bad loans",
+     "0.76%",
+     "Healthy",
+     "2% or less is healthy"
+    ],
+    [
+     "K7 Profit",
+     "Up 24%",
+     "Healthy",
+     "HK$887m for the half year, from HK$714m"
+    ]
+   ]
+  ],
+  [
+   "note",
+   "Sources: [2, 3]. K7 also looks at deposits leaving in a quarter, which we didn’t check."
+  ],
+  [
+   "p",
+   "**Strong, but slowly weaker.** Every ratio is far above its minimum. The two capital ratios fell over the year because the bank’s risk-weighted assets grew 16%, faster than its capital. This doesn’t replace protection on the HK$200,000."
+  ],
+  [
+   "h",
+   "What early withdrawal could cost"
+  ],
+  [
+   "p",
+   "We didn’t find Fubon’s own terms. Other banks show what to expect. At Hang Seng, the bank decides whether to allow it, may pay no interest and may charge a handling fee [4]."
+  ],
+  [
+   "tcap",
+   "If all HK$1,000,000 is taken out early"
+  ],
+  [
+   "t",
+   [
+    [
+     "Case",
+     "Interest lost",
+     "Extra charge"
+    ],
+    [
+     "Bank pays no interest",
+     "HK$8,352",
+     "Not found for Fubon"
+    ],
+    [
+     "Bank refuses",
+     "None, but the money stays locked until March",
+     "None"
+    ]
+   ]
+  ],
+  [
+   "h",
+   "What doesn’t match"
+  ],
+  [
+   "t",
+   [
+    [
+     "Figure A",
+     "Figure B",
+     "Likely reason",
+     "What settles it"
+    ],
+    [
+     "China CITIC Bank pays 3.25% from HK$10,000, in the table [1]",
+     "It pays 1.90%, in the text of the same page [1]",
+     "One is out of date, or needs new money",
+     "The bank’s own rate page. We didn’t use this rate in the choices"
+    ]
+   ]
+  ],
+  [
+   "h",
+   "Main risks"
+  ],
+  [
+   "t",
+   [
+    [
+     "Risk",
+     "Likelihood",
+     "Impact",
+     "When"
+    ],
+    [
+     "The bank fails. Money above the limit waits with other creditors",
+     "Low",
+     "Up to HK$200,000, plus interest",
+     "Any time"
+    ],
+    [
+     "The money is needed early",
+     "Low",
+     "HK$8,352 of interest, and perhaps a charge",
+     "Before maturity"
+    ],
+    [
+     "Rates fall before renewal",
+     "Medium",
+     "Lower income",
+     "March 2027"
+    ]
+   ]
+  ],
+  [
+   "note",
+   "Likelihood and impact are the agent’s judgement. They don’t change the decision."
+  ],
+  [
+   "h",
+   "What to do next"
+  ],
+  [
+   "t",
+   [
+    [
+     "What",
+     "Why",
+     "Who",
+     "When"
+    ],
+    [
+     "**Condition:** choose B, or write down that the unprotected HK$200,000 is accepted",
+     "It decides how much is protected",
+     "Depositor",
+     "Before placing"
+    ],
+    [
+     "Check the rate on the bank’s page or by phone",
+     "Offers change daily",
+     "Depositor",
+     "On the day"
+    ],
+    [
+     "Ask what happens on early withdrawal",
+     "Fubon’s terms weren’t found",
+     "Depositor",
+     "Before placing"
+    ],
+    [
+     "Set a reminder for the end date",
+     "Many deposits renew at a much lower rate",
+     "Depositor",
+     "1 week before"
+    ]
+   ]
+  ],
+  [
+   "h",
+   "What we couldn’t confirm"
+  ],
+  [
+   "t",
+   [
+    [
+     "Missing",
+     "Why",
+     "What would settle it"
+    ],
+    [
+     "Cost of early withdrawal",
+     "We didn’t find Fubon’s deposit terms",
+     "The bank’s terms and list of charges"
+    ],
+    [
+     "Rates on each bank’s own page",
+     "Only one comparison page was read",
+     "A call to Fubon and ICBC (Asia)"
+    ],
+    [
+     "If the app rate needs new money",
+     "The page doesn’t say",
+     "The offer terms in the app"
+    ]
+   ]
+  ],
+  [
+   "h",
+   "Sources"
+  ],
+  [
+   "t",
+   [
+    [
+     "No.",
+     "Document",
+     "Date",
+     "Link"
+    ],
+    [
+     "1",
+     "StashAway, best HKD time deposit rates",
+     "14 Dec 2026",
+     "@stashaway.hk|https://www.stashaway.hk/r/best-hkd-time-deposit-interest-rates-and-offers"
+    ],
+    [
+     "2",
+     "Fubon Bank (Hong Kong), regulatory disclosures at 30 June 2026",
+     "2026",
+     "@hkma.gov.hk|https://vpr.hkma.gov.hk/statics/assets/doc/100138/fd_int/fd_int_0626_pt01_eng.pdf"
+    ],
+    [
+     "3",
+     "Fubon Bank (Hong Kong), interim report 2026",
+     "2026",
+     "@hkma.gov.hk|https://vpr.hkma.gov.hk/statics/assets/doc/100138/fd_int/fd_int_0626.pdf"
+    ],
+    [
+     "4",
+     "Hang Seng Bank, time deposit questions",
+     "Read 1 Jan 2027",
+     "@hangseng.com|https://www.hangseng.com/en-hk/personal/banking/time-deposits/"
+    ],
+    [
+     "5",
+     "Team finance reference, sections A2.6, A4.9 and A6 (limits and rules)",
+     "30 Dec 2026",
+     "Team repository"
+    ]
+   ]
+  ],
+  [
+   "appendix",
+   "Appendix: full record"
+  ],
+  [
+   "tcap",
+   "Facts by topic"
+  ],
+  [
+   "t",
+   [
+    [
+     "Topic",
+     "Fact",
+     "Date",
+     "Source"
+    ],
+    [
+     "Rate",
+     "Fubon 3.35% for 3 months, new money, from HK$1,000,000",
+     "14 Dec 2026",
+     "1"
+    ],
+    [
+     "Rate",
+     "Fubon 3.10% for 3 months, app, from HK$500,000",
+     "14 Dec 2026",
+     "1"
+    ],
+    [
+     "Rate",
+     "ICBC (Asia) 3.10%, from HK$50,000. ZA Bank 0.51%",
+     "14 Dec 2026",
+     "1"
+    ],
+    [
+     "Protection",
+     "HK$800,000 per person at each bank",
+     "Since 1 Oct 2024",
+     "1, 5"
+    ],
+    [
+     "Bank",
+     "Risk-weighted assets HK$96,896m, from HK$83,304m",
+     "30 Jun 2026",
+     "2"
+    ],
+    [
+     "Bank",
+     "Profit HK$886.8m, from HK$713.6m",
+     "Six months to 30 Jun 2026",
+     "3"
+    ],
+    [
+     "Bank",
+     "Impaired loan ratio 0.76%",
+     "30 Jun 2026",
+     "3"
+    ]
+   ]
+  ],
+  [
+   "tcap",
+   "How each figure was worked out"
+  ],
+  [
+   "t",
+   [
+    [
+     "Figure",
+     "Formula",
+     "Inputs",
+     "Result"
+    ],
+    [
+     "Interest, choice A",
+     "Amount × rate × days / 365",
+     "1,000,000 × 3.35% × 91/365",
+     "HK$8,352"
+    ],
+    [
+     "Interest, choice B",
+     "The same, for both parts",
+     "1,000,000 × 3.10% × 91/365",
+     "HK$7,729"
+    ],
+    [
+     "Interest, choice C",
+     "The same",
+     "1,000,000 × 0.51% × 91/365",
+     "HK$1,272"
+    ],
+    [
+     "Fubon part of B at the end",
+     "Amount + interest",
+     "790,000 + 6,106",
+     "HK$796,106"
+    ],
+    [
+     "C1",
+     "Rate − middle rate of 14 banks",
+     "3.35 − 2.97",
+     "0.4 points"
+    ],
+    [
+     "C2",
+     "Amount above the limit / amount",
+     "200,000 / 1,000,000",
+     "20%"
+    ],
+    [
+     "K1",
+     "CET1 ratio − its requirement",
+     "16.86 − 7.50",
+     "9.4 points"
+    ],
+    [
+     "Asset growth",
+     "Risk-weighted assets / last year − 1",
+     "96,896 / 83,304 − 1",
+     "16%"
+    ]
+   ]
+  ],
+  [
+   "tcap",
+   "Every question and its status"
+  ],
+  [
+   "t",
+   [
+    [
+     "No.",
+     "Question",
+     "Status"
+    ],
+    [
+     "1",
+     "Who holds the money?",
+     "Answered: Fubon Bank (Hong Kong) Limited"
+    ],
+    [
+     "2",
+     "Is it protected, and up to how much?",
+     "Answered: HK$800,000 of HK$1,000,000"
+    ],
+    [
+     "3",
+     "When can it be taken out?",
+     "Answered: after 91 days. Open: the cost of taking it out early"
+    ],
+    [
+     "4",
+     "Is the rate unusually high?",
+     "Answered: No"
+    ],
+    [
+     "5",
+     "Is the bank sound?",
+     "Answered: Yes, on its June 2026 figures"
+    ],
+    [
+     "6",
+     "Is full protection required?",
+     "Open: assumed to be preferred, not required"
+    ]
+   ]
+  ]
+ ]
+}

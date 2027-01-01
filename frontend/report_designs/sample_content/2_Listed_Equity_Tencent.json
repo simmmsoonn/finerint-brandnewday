@@ -1,0 +1,1166 @@
+{
+ "title": "Tencent Holdings (0700.HK)",
+ "type": "Equity research",
+ "date": "20 March 2024",
+ "decision": "Hold",
+ "headline": "Worth more than its price on cash flow, but the second check isn’t complete",
+ "metrics": [
+  [
+   "Current price",
+   "HK$288.90",
+   "20 March 2024"
+  ],
+  [
+   "Estimated value",
+   "HK$326",
+   "13% above the price"
+  ],
+  [
+   "Expected return",
+   "14% a year",
+   "Required: 10% a year"
+  ],
+  [
+   "Market value",
+   "HK$2,776bn",
+   "Diluted shares"
+  ]
+ ],
+ "status": "AI-generated report. Not reviewed by a person. Sample output. Back-test: uses only what was known on 20 March 2024.",
+ "disclosure": "We prepared this report on Tencent Holdings Limited with our own AI agent, as an independent student project, using public information and any documents provided. It is not investment advice and is not a recommendation to buy or sell any security. Prices are delayed and the figures may contain errors.",
+ "view": {
+  "verdict": "Hold. The shares look worth more than their price, but a second method must agree before this can be a Buy, and the peer check is only half done.",
+  "why": [
+   "**The cash flow value is higher than the price.** Our weighted value is HK$326 against HK$288.90. That is about 14% a year, above the 10% we require.",
+   "**Core profit is growing.** In 2023 adjusted profit rose 36% to RMB157.7bn, and gross margin rose from 43% to 48% [1].",
+   "**The second method isn’t complete.** Peer P/E points to HK$331, but EV/EBITDA could be confirmed for only three peers. The rule needs four."
+  ],
+  "risk": "**Growth slows.** With no growth in the first year, the value is HK$216, or 25% below the price.",
+  "change": [
+   "To Buy: EV/EBITDA for four or more peers that also points above the price, with no High finding",
+   "To Sell: an expected return below 0% a year. With our model, that means a value below about HK$218"
+  ],
+  "rule": "Fewer than two valuation methods: watch, until a second method agrees (A2.4). P/E and EV/EBITDA count together as one method (A4.4).",
+  "confidence": [
+   "Medium",
+   "One valuation method is complete. The peer result depends on which companies are chosen"
+  ],
+  "facts": [
+   [
+    "P/E, reported",
+    "22.4x"
+   ],
+   [
+    "P/E, adjusted",
+    "16.3x"
+   ],
+   [
+    "Free cash flow yield",
+    "6.5%"
+   ],
+   [
+    "Dividend yield",
+    "1.2%"
+   ],
+   [
+    "Revenue growth, 2023",
+    "+10%"
+   ],
+   [
+    "Net cash, Dec 2023",
+    "RMB54.7bn"
+   ],
+   [
+    "Bear case",
+    "HK$263"
+   ],
+   [
+    "Base case",
+    "HK$323"
+   ],
+   [
+    "Bull case",
+    "HK$394"
+   ],
+   [
+    "Target price",
+    "None yet"
+   ]
+  ]
+ },
+ "footer": "Draft recommendation. Not advice. A person decides.",
+ "body": [
+  [
+   "h",
+   "Key facts"
+  ],
+  [
+   "t",
+   [
+    [
+     "Item",
+     "Detail"
+    ],
+    [
+     "Stock code",
+     "0700.HK (HK dollar counter) and 80700 (RMB counter)"
+    ],
+    [
+     "Price",
+     "HK$288.90 at the close on 20 March 2024 [2]"
+    ],
+    [
+     "Market value",
+     "HK$2,776bn, using 9,610 million diluted shares"
+    ],
+    [
+     "Largest shareholder",
+     "MIH Internet Holdings (Naspers and Prosus): 25.59% at 30 June 2023 [3]"
+    ],
+    [
+     "Founder",
+     "Ma Huateng, through Advance Data Services: 8.41% at 30 June 2023 [3]"
+    ],
+    [
+     "Dividend for 2023",
+     "HK$3.40 a share proposed, up 42% from HK$2.40 [1]"
+    ]
+   ]
+  ],
+  [
+   "note",
+   "The shareholder figures come from the 2023 interim report, the newest one published by the report date."
+  ],
+  [
+   "h",
+   "The business"
+  ],
+  [
+   "p",
+   "Tencent runs Weixin and WeChat, with 1,343 million monthly users, plus games, online advertising, payments and cloud services [1]. All three main businesses grew in 2023. Advertising was the fastest, up 23%."
+  ],
+  [
+   "figure",
+   {
+    "caption": "Growth came mostly from advertising and FinTech",
+    "figure": {
+     "kind": "bars",
+     "groups": [
+      "Value-added\nservices",
+      "Online\nadvertising",
+      "FinTech and\nbusiness services",
+      "Others"
+     ],
+     "names": [
+      "2022",
+      "2023"
+     ],
+     "series": [
+      [
+       288,
+       83,
+       177,
+       7
+      ],
+      [
+       298,
+       102,
+       204,
+       5
+      ]
+     ]
+    }
+   }
+  ],
+  [
+   "note",
+   "Revenue by business, RMB billion, years to 31 December. Source: 2023 results [1]."
+  ],
+  [
+   "h",
+   "Latest results"
+  ],
+  [
+   "p",
+   "Revenue grew 7% in the quarter and gross profit grew 25%, helped by higher-margin sales such as video advertising. Reported profit fell, because the same quarter of 2022 held large investment gains."
+  ],
+  [
+   "tcap",
+   "Latest quarter, three months, not audited"
+  ],
+  [
+   "t",
+   [
+    [
+     "RMB billion",
+     "Oct to Dec 2022",
+     "Jul to Sep 2023",
+     "Oct to Dec 2023",
+     "Change in a year"
+    ],
+    [
+     "Revenue",
+     "145.0",
+     "154.6",
+     "155.2",
+     "+7%"
+    ],
+    [
+     "Gross margin",
+     "43%",
+     "49%",
+     "50%",
+     "+7 points"
+    ],
+    [
+     "Operating profit",
+     "29.2",
+     "44.3",
+     "41.4",
+     "+42%"
+    ],
+    [
+     "Profit to shareholders, reported",
+     "106.3",
+     "36.2",
+     "27.0",
+     "−75%"
+    ],
+    [
+     "Profit to shareholders, adjusted",
+     "29.7",
+     "44.9",
+     "42.7",
+     "+44%"
+    ]
+   ]
+  ],
+  [
+   "note",
+   "Source: 2023 results [1]."
+  ],
+  [
+   "h",
+   "Results over time"
+  ],
+  [
+   "tcap",
+   "Full years to 31 December"
+  ],
+  [
+   "t",
+   [
+    [
+     "RMB billion",
+     "2021",
+     "2022",
+     "2023",
+     "Change, 2023"
+    ],
+    [
+     "Revenue",
+     "560.1",
+     "554.6",
+     "609.0",
+     "+10%"
+    ],
+    [
+     "Gross margin",
+     "44%",
+     "43%",
+     "48%",
+     "+5 points"
+    ],
+    [
+     "Operating profit",
+     "Not found",
+     "110.8",
+     "160.1",
+     "+44%"
+    ],
+    [
+     "Profit to shareholders, reported",
+     "224.8",
+     "188.2",
+     "115.2",
+     "−39%"
+    ],
+    [
+     "Profit to shareholders, adjusted",
+     "123.8",
+     "115.6",
+     "157.7",
+     "+36%"
+    ],
+    [
+     "Diluted earnings per share, reported (RMB)",
+     "23.16",
+     "19.34",
+     "11.89",
+     "−39%"
+    ],
+    [
+     "Free cash flow",
+     "108.1",
+     "88.4",
+     "167.0",
+     "+89%"
+    ],
+    [
+     "Net cash (debt)",
+     "(20.2)",
+     "(14.8)",
+     "54.7",
+     "Now net cash"
+    ]
+   ]
+  ],
+  [
+   "note",
+   "Sources: 2023 and 2022 results [1, 4], 2021 results and free cash flow [2, 5]. In 2023 the company moved some items out of operating profit and restated 2022, but not 2021. On the old basis, 2021 was 271.6, which can’t be compared. Free cash flow is the company’s own figure."
+  ],
+  [
+   "h",
+   "Financial check"
+  ],
+  [
+   "t",
+   [
+    [
+     "Check",
+     "Result",
+     "Level",
+     "What it means"
+    ],
+    [
+     "E1 Cash quality",
+     "1.93x",
+     "Healthy",
+     "Cash was higher than reported profit in 2023. It was 0.78x in 2021 and 2022, when investment gains lifted profit"
+    ],
+    [
+     "E2 Receivables gap",
+     "−7 points",
+     "Healthy",
+     "Money owed by customers rose 3%, slower than revenue"
+    ],
+    [
+     "E3 One-off share",
+     "3%",
+     "Healthy",
+     "Other gains of RMB4.7bn, against RMB161.3bn of profit before tax"
+    ],
+    [
+     "E4 Dividend cover",
+     "3.8x",
+     "Healthy",
+     "The proposed HK$3.40 dividend is well covered"
+    ],
+    [
+     "E6 Dilution",
+     "−1%",
+     "Healthy",
+     "Diluted shares fell, because the company bought back its own shares"
+    ]
+   ]
+  ],
+  [
+   "p",
+   "**Not found:** E7 Goodwill and E8 Pledged shares. We didn’t work out E9 Return on capital, because we couldn’t confirm the cost of capital. The full annual report, due by the end of April, should help with all three."
+  ],
+  [
+   "h",
+   "Peers"
+  ],
+  [
+   "p",
+   "We chose five companies that earn money the same way: two in games and search in China, one in short video, and two global advertising groups."
+  ],
+  [
+   "tcap",
+   "Similar companies, prices on 20 March 2024 and 2023 results"
+  ],
+  [
+   "t",
+   [
+    [
+     "Company",
+     "Why it is similar",
+     "P/E",
+     "EV / EBITDA"
+    ],
+    [
+     "Meta (US)",
+     "Social apps paid for by advertising",
+     "34.0x",
+     "22.1x"
+    ],
+    [
+     "Kuaishou (Hong Kong)",
+     "Short video and advertising",
+     "33.5x",
+     "11.3x"
+    ],
+    [
+     "Alphabet (US)",
+     "Advertising, video and cloud",
+     "25.6x",
+     "Not found"
+    ],
+    [
+     "NetEase (US and Hong Kong)",
+     "Online games in China",
+     "17.1x",
+     "13.0x"
+    ],
+    [
+     "Baidu (US and Hong Kong)",
+     "Advertising and cloud in China",
+     "13.6x",
+     "Not found"
+    ],
+    [
+     "**Median of peers**",
+     "",
+     "**25.6x**",
+     "**Not used**"
+    ],
+    [
+     "**Tencent**",
+     "",
+     "**22.4x**",
+     "**10.8x**"
+    ]
+   ]
+  ],
+  [
+   "note",
+   "P/E is the price divided by reported diluted earnings per share. Sources: [6] to [11]. EV/EBITDA is missing for two companies, because we couldn’t open their balance sheets. Three are left, and the rule needs four."
+  ],
+  [
+   "p",
+   "**The P/E result isn’t firm.** At the median of 25.6x, a share would be worth HK$331. Without the two US companies, the median falls to 17.1x and the value to HK$220, below the price. This is why we don’t count the peers as a second method yet."
+  ],
+  [
+   "h",
+   "Valuation"
+  ],
+  [
+   "figure",
+   {
+    "caption": "The cash flow value is above the price, but the range is wide",
+    "figure": {
+     "kind": "range",
+     "price": 288.9,
+     "price_label": "Price HK$288.90, 20 March 2024",
+     "bars": [
+      [
+       "Cash flow method",
+       263,
+       326,
+       394,
+       true
+      ],
+      [
+       "Similar companies, P/E\n(not complete)",
+       220,
+       331,
+       431,
+       false
+      ]
+     ],
+     "alt": "Cash flow method: 263 low, 326 middle, 394 high. Similar companies on P/E, not complete: 220 low, 331 middle, 431 high. Price HK$288.90."
+    }
+   }
+  ],
+  [
+   "note",
+   "HK$ per share. The dark mark is the middle value: the weighted value for cash flow, and the median for peers. Peers run from the lower to the upper quartile. The striped bar doesn’t count towards the decision."
+  ],
+  [
+   "p",
+   "**In one sentence:** the price of HK$288.90 sits near the low end of the cash flow range of HK$263 to HK$394, and below the middle of both bars."
+  ],
+  [
+   "tcap",
+   "Cash flow method, and what HK$288.90 could become"
+  ],
+  [
+   "t",
+   [
+    [
+     "Case",
+     "First-year growth",
+     "Weight",
+     "Value today",
+     "Yearly return",
+     "After 1 year",
+     "After 2 years",
+     "After 3 years"
+    ],
+    [
+     "Bear",
+     "4.8%",
+     "25%",
+     "HK$263",
+     "6.6%",
+     "HK$308",
+     "HK$328",
+     "HK$350"
+    ],
+    [
+     "Base",
+     "9.8%",
+     "50%",
+     "HK$323",
+     "14.0%",
+     "HK$330",
+     "HK$376",
+     "HK$429"
+    ],
+    [
+     "Bull",
+     "14.8%",
+     "25%",
+     "HK$394",
+     "21.9%",
+     "HK$352",
+     "HK$429",
+     "HK$523"
+    ],
+    [
+     "**Weighted**",
+     "",
+     "",
+     "**HK$326**",
+     "**14.4%**",
+     "**HK$330**",
+     "**HK$378**",
+     "**HK$433**"
+    ]
+   ]
+  ],
+  [
+   "note",
+   "**An illustration based on our assumptions, not a forecast.** It assumes that the price takes three years to reach the value, and that the value grows 10% a year while you wait. Costs of 0.217% are taken off."
+  ],
+  [
+   "p",
+   "**Is it worth more than the price?** Yes. After costs, the weighted value is HK$325, or 12% above the price. More than 5% counts as Yes. In the bear case the answer is No, because HK$263 is below the price. It can still show a positive return, because the value keeps growing for three years."
+  ],
+  [
+   "p",
+   "**What the price expects.** Today’s price needs about 7% growth in the first year. Revenue grew 10% in 2023."
+  ],
+  [
+   "tcap",
+   "What happens if the main assumptions change"
+  ],
+  [
+   "t",
+   [
+    [
+     "Change",
+     "Weighted value",
+     "Yearly return"
+    ],
+    [
+     "Discount rate 9%",
+     "HK$382",
+     "20%"
+    ],
+    [
+     "Discount rate 10% (used)",
+     "HK$326",
+     "14%"
+    ],
+    [
+     "Discount rate 11%",
+     "HK$283",
+     "10%"
+    ],
+    [
+     "No growth in the first year, 10% rate",
+     "HK$216",
+     "0%"
+    ]
+   ]
+  ],
+  [
+   "p",
+   "**Left out on purpose.** Stakes in other companies, about RMB888bn, aren’t in the value. They are a possible upside, not something the result depends on [1]."
+  ],
+  [
+   "h",
+   "What could move the price"
+  ],
+  [
+   "t",
+   [
+    [
+     "Date",
+     "Event",
+     "Good or bad",
+     "Why it matters"
+    ],
+    [
+     "During 2024",
+     "Share buybacks of over HK$100bn, from HK$49bn in 2023 [1]",
+     "Good",
+     "Fewer shares lift the value of each one"
+    ],
+    [
+     "14 May 2024",
+     "Yearly shareholder meeting [1]",
+     "Neutral",
+     "Votes on the dividend"
+    ],
+    [
+     "31 May 2024",
+     "Dividend of HK$3.40 paid, if approved [1]",
+     "Good",
+     "Holders on 22 May receive it"
+    ],
+    [
+     "Date not announced",
+     "Results for January to March 2024",
+     "Either",
+     "Shows if advertising and margins are still growing"
+    ],
+    [
+     "Date not known",
+     "New game rules in mainland China. A draft with spending limits was taken off the regulator’s website in January 2024 [12]",
+     "Bad",
+     "A new version could slow games revenue"
+    ]
+   ]
+  ],
+  [
+   "h",
+   "What doesn’t match"
+  ],
+  [
+   "t",
+   [
+    [
+     "Figure A",
+     "Figure B",
+     "Likely reason",
+     "What settles it"
+    ],
+    [
+     "Reported profit fell 39%, to RMB115.2bn [1]",
+     "Adjusted profit rose 36%, to RMB157.7bn [1]",
+     "Reported profit includes gains on investments, which were unusually large in 2022",
+     "The company’s table linking the two figures, in the results announcement [1]"
+    ],
+    [
+     "Closing price HK$288.90 [2]",
+     "Closing price HK$288.80 [6]",
+     "Two data sources. The gap is 0.03% and doesn’t change any result",
+     "The exchange’s daily quotation sheet"
+    ],
+    [
+     "P/E of 22.4x, used here",
+     "P/E of 21.9x, team reference [2]",
+     "We use diluted earnings per share, as the rule says. The other figure uses basic",
+     "Rule A4.4"
+    ]
+   ]
+  ],
+  [
+   "h",
+   "Main risks"
+  ],
+  [
+   "t",
+   [
+    [
+     "Risk",
+     "Likelihood",
+     "Impact",
+     "When"
+    ],
+    [
+     "Growth slows. At 0% first-year growth the value is HK$216",
+     "Medium",
+     "−25% to price",
+     "Each quarterly result"
+    ],
+    [
+     "New rules for games or payments in mainland China",
+     "Medium",
+     "Lower growth and P/E",
+     "No date known"
+    ],
+    [
+     "Investments lose value. Reported profit swings with them",
+     "Medium",
+     "Profit, not cash",
+     "Each quarterly result"
+    ],
+    [
+     "The second method disagrees. Without the two US companies, the P/E value is HK$220",
+     "Medium",
+     "No Buy. The decision stays Hold",
+     "When the peers are agreed"
+    ]
+   ]
+  ],
+  [
+   "note",
+   "Likelihood and impact are the agent’s judgement. They don’t change the decision."
+  ],
+  [
+   "h",
+   "What to do next"
+  ],
+  [
+   "t",
+   [
+    [
+     "What",
+     "Why",
+     "Who",
+     "When"
+    ],
+    [
+     "Confirm EV/EBITDA for Alphabet and Baidu",
+     "It completes the second method and could change Hold to Buy",
+     "Analyst",
+     "Before any purchase"
+    ],
+    [
+     "Agree which peers to use",
+     "The P/E value is HK$331 with US companies and HK$220 without them",
+     "Finance lead",
+     "Before any purchase"
+    ],
+    [
+     "Read the full annual report: audit opinion, goodwill and share pledges",
+     "We didn’t find them in the results announcement",
+     "Analyst",
+     "When published"
+    ],
+    [
+     "Check buybacks against the plan of over HK$100bn",
+     "They lift the value per share",
+     "Analyst",
+     "Next quarterly result"
+    ]
+   ]
+  ],
+  [
+   "h",
+   "What we couldn’t confirm"
+  ],
+  [
+   "t",
+   [
+    [
+     "Missing",
+     "Why",
+     "What would settle it"
+    ],
+    [
+     "EV/EBITDA for a fourth peer",
+     "The balance sheets of Alphabet and Baidu couldn’t be opened",
+     "Their 2023 results, balance sheet page"
+    ],
+    [
+     "12-month target price",
+     "The rule needs two complete methods (A4.7)",
+     "The peer check above"
+    ],
+    [
+     "Goodwill and pledged shares",
+     "We didn’t find them in the results announcement",
+     "The 2023 annual report"
+    ],
+    [
+     "Return on capital against its cost",
+     "The cost of capital isn’t confirmed",
+     "An agreed cost of capital, and the 2023 annual report"
+    ],
+    [
+     "2021 operating profit on the new basis",
+     "The company didn’t restate it",
+     "Only the company can supply it"
+    ],
+    [
+     "Shareholders at the end of 2023",
+     "The newest list published is from 30 June 2023",
+     "The 2023 annual report"
+    ]
+   ]
+  ],
+  [
+   "h",
+   "Sources"
+  ],
+  [
+   "t",
+   [
+    [
+     "No.",
+     "Document",
+     "Date",
+     "Link"
+    ],
+    [
+     "1",
+     "Tencent, 2023 results",
+     "20 Mar 2024",
+     "@tencent.com|https://static.www.tencent.com/uploads/2024/03/20/24a000d9b92e5f16ce75c7df13a3aee4.pdf"
+    ],
+    [
+     "2",
+     "Team finance reference, section A13.8 (price, exchange rate, working capital, 2021 free cash flow)",
+     "30 Dec 2026",
+     "Team repository"
+    ],
+    [
+     "3",
+     "Tencent, 2023 interim report, page 114",
+     "29 Aug 2023",
+     "@hkexnews.hk|https://www1.hkexnews.hk/listedco/listconews/sehk/2023/0829/2023082900464.pdf"
+    ],
+    [
+     "4",
+     "Tencent, 2022 results",
+     "22 Mar 2023",
+     "@tencent.com|https://static.www.tencent.com/uploads/2023/03/22/353102f62813d629d9136362ff86c8e1.PDF"
+    ],
+    [
+     "5",
+     "Tencent, 2021 results (extract only)",
+     "23 Mar 2022",
+     "@tencent.com|https://static.www.tencent.com/uploads/2022/03/23/08030c33af5d5ae19d4978a0c4cb2c25.PDF"
+    ],
+    [
+     "6",
+     "Yahoo Finance, closing prices and exchange rates",
+     "20 Mar 2024",
+     "@finance.yahoo.com|https://finance.yahoo.com"
+    ],
+    [
+     "7",
+     "Meta, 2023 results",
+     "1 Feb 2024",
+     "@Meta results (PDF)|https://s21.q4cdn.com/399680738/files/doc_financials/2023/q4/Meta-12-31-2023-Exhibit-99-1-FINAL.pdf"
+    ],
+    [
+     "8",
+     "Alphabet, 2023 results (extract only)",
+     "30 Jan 2024",
+     "@sec.gov|https://sec.gov/Archives/edgar/data/1652044/000165204424000014/googexhibit991q42023.htm"
+    ],
+    [
+     "9",
+     "NetEase, 2023 results",
+     "29 Feb 2024",
+     "@netease.gcs-web.com|https://netease.gcs-web.com/news-releases/news-release-details/netease-announces-fourth-quarter-and-fiscal-year-2023-unaudited"
+    ],
+    [
+     "10",
+     "Baidu, 2023 results (extract only)",
+     "28 Feb 2024",
+     "@baidu.gcs-web.com|https://baidu.gcs-web.com"
+    ],
+    [
+     "11",
+     "Kuaishou, 2023 results",
+     "20 Mar 2024",
+     "@hkexnews.hk|https://www1.hkexnews.hk/listedco/listconews/sehk/2024/0320/2024032000398.pdf"
+    ],
+    [
+     "12",
+     "Yahoo Finance, draft game rules removed (extract only)",
+     "23 Jan 2024",
+     "@sg.finance.yahoo.com|https://sg.finance.yahoo.com/news/china-regulator-removes-draft-video-031516436.html"
+    ]
+   ]
+  ],
+  [
+   "appendix",
+   "Appendix: full record"
+  ],
+  [
+   "tcap",
+   "Facts by topic"
+  ],
+  [
+   "t",
+   [
+    [
+     "Topic",
+     "Fact",
+     "Date",
+     "Source"
+    ],
+    [
+     "Results",
+     "Revenue RMB609,015m, gross profit RMB293,109m",
+     "Year to 31 Dec 2023",
+     "1"
+    ],
+    [
+     "Results",
+     "Reported profit RMB115,216m, adjusted profit RMB157,688m",
+     "Year to 31 Dec 2023",
+     "1"
+    ],
+    [
+     "Results",
+     "Diluted earnings per share RMB11.887 reported, RMB16.320 adjusted",
+     "Year to 31 Dec 2023",
+     "1"
+    ],
+    [
+     "Results",
+     "EBITDA RMB214,381m",
+     "Year to 31 Dec 2023",
+     "1"
+    ],
+    [
+     "Cash",
+     "Operating cash flow RMB221,962m",
+     "Year to 31 Dec 2023",
+     "1"
+    ],
+    [
+     "Cash",
+     "Free cash flow RMB167.0bn. RMB19.2bn of it came from working capital",
+     "Year to 31 Dec 2023",
+     "2"
+    ],
+    [
+     "Cash",
+     "Cash and deposits RMB403,358m, borrowings and notes RMB348,618m",
+     "31 Dec 2023",
+     "1"
+    ],
+    [
+     "Balance sheet",
+     "Minority interests RMB65,090m, associates RMB253,696m",
+     "31 Dec 2023",
+     "1"
+    ],
+    [
+     "Investments",
+     "Listed RMB550.7bn at market value, unlisted RMB337.3bn at carrying amount",
+     "31 Dec 2023",
+     "1"
+    ],
+    [
+     "Shares",
+     "9,610 million diluted shares",
+     "Average, 2023",
+     "1"
+    ],
+    [
+     "Business",
+     "Value-added services RMB298.4bn, advertising RMB101.5bn, FinTech and business RMB203.8bn, others RMB5.4bn",
+     "Year to 31 Dec 2023",
+     "1"
+    ],
+    [
+     "Exchange rate",
+     "RMB0.922 per HK$",
+     "20 Mar 2024",
+     "2"
+    ]
+   ]
+  ],
+  [
+   "tcap",
+   "How each figure was worked out"
+  ],
+  [
+   "t",
+   [
+    [
+     "Figure",
+     "Formula",
+     "Inputs",
+     "Result"
+    ],
+    [
+     "P/E, reported",
+     "Price in RMB / diluted earnings per share",
+     "288.90 × 0.922 / 11.887",
+     "22.4x"
+    ],
+    [
+     "P/E, adjusted",
+     "Price in RMB / adjusted diluted earnings per share",
+     "288.90 × 0.922 / 16.320",
+     "16.3x"
+    ],
+    [
+     "Market value",
+     "Price × diluted shares",
+     "288.90 × 9.610bn",
+     "HK$2,776bn"
+    ],
+    [
+     "Free cash flow yield",
+     "Free cash flow / market value in RMB",
+     "167.0 / 2,559.8",
+     "6.5%"
+    ],
+    [
+     "Dividend yield",
+     "Dividend / price",
+     "3.40 / 288.90",
+     "1.2%"
+    ],
+    [
+     "E1",
+     "Operating cash flow / reported profit",
+     "222.0 / 115.2",
+     "1.93x"
+    ],
+    [
+     "E2",
+     "Receivables growth − revenue growth",
+     "2.5% − 9.8%",
+     "−7 points"
+    ],
+    [
+     "E3",
+     "One-off gains / profit before tax",
+     "4.7 / 161.3",
+     "3%"
+    ],
+    [
+     "E4",
+     "Diluted earnings per share / dividend per share",
+     "11.887 / (3.40 × 0.922)",
+     "3.8x"
+    ],
+    [
+     "E6",
+     "Change in diluted shares",
+     "9,610 / 9,695 − 1",
+     "−1%"
+    ],
+    [
+     "Starting cash flow",
+     "Free cash flow − working capital",
+     "167.0 − 19.2",
+     "RMB147.8bn"
+    ],
+    [
+     "Tencent EV/EBITDA",
+     "(Market value − net cash + minorities − associates) / EBITDA",
+     "(2,559.8 − 54.7 + 65.1 − 253.7) / 214.4",
+     "10.8x"
+    ],
+    [
+     "Peer value",
+     "Median P/E × earnings per share in HK$",
+     "25.64 × 11.887 / 0.922",
+     "HK$331"
+    ],
+    [
+     "Yearly return",
+     "(Value × 0.99783 / price)^(1/3) × 1.10 − 1",
+     "(326 × 0.99783 / 288.90)^(1/3) × 1.10 − 1",
+     "14.4%"
+    ]
+   ]
+  ],
+  [
+   "note",
+   "Cash flow method: growth fades in a straight line to 3% by year 10, then stays at 3%. Discount rate 10%. Net cash is added and minority interests are taken off. First-year growth, weights and rate follow rule A4.7."
+  ],
+  [
+   "tcap",
+   "How each peer figure was worked out"
+  ],
+  [
+   "t",
+   [
+    [
+     "Peer",
+     "P/E: price / earnings per share",
+     "EV/EBITDA: company value / EBITDA"
+    ],
+    [
+     "Meta",
+     "US$505.52 / US$14.87",
+     "US$1,282.0bn / US$57.93bn"
+    ],
+    [
+     "Kuaishou",
+     "HK$52.25 × 0.922 / RMB1.44",
+     "RMB156.3bn / RMB13.85bn"
+    ],
+    [
+     "Alphabet",
+     "US$148.74 / US$5.80",
+     "Not found"
+    ],
+    [
+     "NetEase",
+     "US$107.41 × 7.198 / RMB45.23",
+     "RMB398.5bn / RMB30.76bn"
+    ],
+    [
+     "Baidu",
+     "US$103.89 × 7.198 / RMB55.08",
+     "Not found"
+    ]
+   ]
+  ],
+  [
+   "note",
+   "Company value is market value plus loans and minority interests, less cash, time deposits and short-term investments. Leases and restricted cash are left out. EBITDA is after share-based pay. RMB7.198 per US$."
+  ],
+  [
+   "tcap",
+   "Every question and its status"
+  ],
+  [
+   "t",
+   [
+    [
+     "No.",
+     "Question",
+     "Status"
+    ],
+    [
+     "1",
+     "Is the value above the price?",
+     "Answered: Yes on cash flow. Peers not complete"
+    ],
+    [
+     "2",
+     "Does profit turn into cash?",
+     "Answered: Yes in 2023"
+    ],
+    [
+     "3",
+     "Is debt a problem?",
+     "Answered: No. The company has net cash"
+    ],
+    [
+     "4",
+     "Is the dividend covered?",
+     "Answered: Yes, 3.8x"
+    ],
+    [
+     "5",
+     "Do similar companies support the value?",
+     "Open: EV/EBITDA is missing for two peers"
+    ],
+    [
+     "6",
+     "Are any large holdings pledged?",
+     "Open: needs the annual report"
+    ]
+   ]
+  ]
+ ]
+}
