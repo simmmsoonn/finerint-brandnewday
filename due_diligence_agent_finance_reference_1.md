@@ -1,20 +1,22 @@
 # Finance Reference for the Goal-Based Due Diligence Agent
 
-**Hong Kong market · 31 December 2026 · Companion to PRD version 1.11**
+**Hong Kong market · 1 January 2027 · Companion to PRD version 1.11**
 
 This file joins the investment workflow, the ratios, the warning levels and the Hong Kong rules. It covers the three version 1 goals and five later instruments.
+
+> **Rule version 13, 1 January 2027.** It adds changes 141 to 147, listed at the end of C1. None of them changes a ratio's formula, a warning level or a decision table. **Hans approved them on 1 January 2027,** from a summary, and asked for them to be added to this file. **Dixon approved them too,** as Hans told us on 1 January 2027. Version 13 hasn't been through a test round. In the app's own rule tests, removing or adding trend warnings (141) and dating the user's price (143) changed 0 of 287 results. The paragraph "Rule version 12" below describes the last version that was tested in full.
 
 > **Two files work together.** The [PRD](PRD_Goal_Based_Due_Diligence_Agent.md) says what to build. This file holds every formula, warning level and rule. Section numbers start with **A** or **C** so the PRD can point to them. "PRD section 8" or "R9" means the PRD.
 
 > **Not signed off yet.** An AI assistant compared the levels and rules with professional sources. No qualified person has approved them. Reviewers sign in part C. **Section C4 shows how well each part has been checked.**
 
-> **Rule version 12, 31 December 2026.** It adds four changes after round 9 (C1). Dixon told the AI assistant to go ahead without asking for each approval, and hasn't read the wording yet. **Hans approved changes 124 to 140 and the changes to C5 on 31 December 2026, before round 10,** from a short summary, not the exact wording. Frozen means no formula, level or decision rule changes during a test round. It doesn't mean a qualified person has signed it off. Section C5 has the terms, including the standard for passing a test round. Rounds 1 to 9 ran 262 tests under older versions, and none passed. **Round 10 tested version 12 on 30 cases and did not pass: 25 of 30, against a target of 27.** **Hans chose version 12 as the final version for the submission on 3 January 2027.** Final means that no rule changes before the submission. It doesn't mean that the rules passed or are signed off.
+> **Rule version 12, 31 December 2026.** It adds four changes after round 9 (C1). Dixon told the AI assistant to go ahead without asking for each approval, and hasn't read the wording yet. **Hans approved changes 124 to 140 and the changes to C5 on 31 December 2026, before round 10,** from a short summary, not the exact wording. Frozen means no formula, level or decision rule changes during a test round. It doesn't mean a qualified person has signed it off. Section C5 has the terms, including the standard for passing a test round. Rounds 1 to 9 ran 262 tests under older versions, and none passed. **Round 10 tested version 12 on 30 cases and did not pass: 25 of 30, against a target of 27.** **On 31 December 2026, Hans chose version 12 as the final version for the submission on 3 January 2027.** On 1 January 2027 he had version 13 added. Final means that no rule changes before the submission. It doesn't mean that the rules passed or are signed off.
 
 **What this file is ready for**
 
 | Use | Ready? | What is missing |
 |---|---|---|
-| **Building the calculator and agent** | Yes, but keep every level easy to change | The PRD, specification, build plan and backend must match version 12 of this file |
+| **Building the calculator and agent** | Yes, but keep every level easy to change | The PRD, specification, build plan and backend must match version 13 of this file. They were built for version 12, so changes 141 to 147 still need checking |
 | **Internal testing and a labelled demo** | Yes | Say that the rules aren't signed off |
 | **Real lending or investment decisions** | **No** | **1.** Two passed test rounds under the standard in C5: **zero** passed after round 10. **2.** Two qualified people's signatures (C2): two AI reviews are recorded, but no person has signed. **3.** The Listing Rules check by a person (C3): not started |
 
@@ -102,6 +104,14 @@ Numbers in brackets, like [A4], point to section A15.
 | **7** | Pitch decks, blogs, social media | Claims to test, never proof | D |
 | **Any** | User upload | Anything the agent can't access | By document type |
 
+**Share price entered by the user (D).**
+- Accept it if the user gives the **price, currency, date and source**, such as Yahoo Finance. Treat it like a price from licensed data (tier C). It doesn't lower confidence just because the user typed it in.
+- **Use the newest closing price on or before the test date.** Never use a price dated after the test date.
+- **If it is older than the last trading day,** show its date and a warning. This includes suspended shares, which get no target price (A4.7).
+- **Show price x number of shares beside it,** so that the user can spot a typing mistake.
+- **If there is no price,** never guess one. The valuation can't be completed, and the existing rules decide.
+- The app shows a link to the price page, but doesn't collect prices from a website whose terms forbid it.
+
 **HKEX websites are not accessed automatically**, and mirror sites aren't used. Listed companies must also publish announcements on their own websites (Rule 2.07C) (P) [A15].
 
 ### A1.3 Hong Kong facts used in every run
@@ -119,12 +129,32 @@ Numbers in brackets, like [A4], point to section A15.
 
 A purchase and a sale cost **HK$217 (0.217%)** before broker and settlement charges. ETFs pay **no stamp duty** (V) [A11].
 
+### A1.4 Crucial documents to ask for (D)
+
+If one of these is still missing after the search, the app pauses and asks the user for it, with a link to the right page where there is one.
+
+| Goal | Pause and ask for |
+|---|---|
+| **Listed equity** | Latest annual report, any newer interim report or results, the share price (A1.2), and the exchange rate if the accounts use another currency |
+| **Lender, SME** | Latest audited accounts, or 6 months of bank statements if there are none. A list of existing debts. The loan amount and purpose |
+| **Lender, large company** | Latest audited group accounts, any newer interim report or results, debt due dates, and the loan amount and purpose |
+| **Lender, bank or insurer** | Latest annual report, and the newest published capital or solvency figures |
+| **Start-up** | Cash balance with its date, monthly spending, proof of signed and invoiced revenue, and the terms of this round |
+
+- **Pausing never changes a result.** If the user can't give a document, the run continues, the item is "not found", and the existing rules decide (A2.3, A2.4, A3.11).
+- **"None" is an answer.** A borrower without debts or a start-up without revenue can say so. Record it as the company's own claim.
+- **If nobody has asked for a loan,** don't ask for its amount or purpose (A2.3).
+- **The other papers** in A3.11 and A5 are still asked for, but they don't pause the run.
+
 ## A2. Calculation, severity and decision rules
 
 ### A2.1 Calculation rules
 
 1. **Source:** every input keeps its value, unit, currency, period and page.
 2. **Period:** use the last 12 months: latest full year + latest half-year - same half-year last year. Don't simply double a half-year for a seasonal business.
+   - **First-quarter and nine-month results** can take the place of the half-year in this formula only if they are complete: income statement, cash flow statement and balance sheet, plus the same period of the year before.
+   - **If they aren't complete,** use the newest period that is: the half-year, or else the full year. Never add an incomplete part-year figure to a full-year one. Show the newer figures beside the ratios, with their date, and say that they aren't included. If the newer balance sheet was found, also show L8 and L9 at that date, beside the main result. List a new loss or negative free cash flow as a risk.
+   - **Rules that ask for newer figures still apply as written:** the one-loss rule (A2.2), the bank rules (A4.9), and the start-up ratios and public offers (A5).
 3. **Averages:** ratios that mix a flow with a balance use the average of opening and closing balances. Leverage uses the closing balance.
 4. **Currency:** use the average rate for income and cash flow, and the closing rate for the balance sheet.
 5. **One-offs:** show reported and adjusted figures side by side, and list every adjustment. **For lending, the adjusted figure decides.** Leave out one-off gains, such as released provisions and sales of subsidiaries. Take out a one-off loss only if it used no cash and a source shows that it won't repeat. Take impairments of fixed assets, land use rights and goodwill out of EBITDA and list them, because they work like depreciation. Inventory write-downs stay in (A3.2). Banks and insurers follow A4.9.
@@ -226,6 +256,11 @@ It counts as **one** family, however many of these are found. **One fact counts 
 A High with another cause still counts by itself, such as L3 or L4 when there are loans, L5, L8, L9, L17, E5, S1, S2, S8, falling deposits, or a news event. For loans to banks, the older rule in A4.9 stays.
 
 **Trend flag (D).** Compare each ratio with the year before and with three years ago. Raise a Warning\* if it got worse by 25% or more in one year, or worse in each of the last three years, even if it is still Healthy. Example: interest cover falling from 8.0x to 3.1x. No professional benchmark was found for the 25%.
+
+**Compare like with like (D).** For a ratio that uses debt, the trend flag needs the **same kinds of debt** in every year compared, such as loans, bonds, notes payable and leases.
+- **If a kind of debt is missing from one year because it wasn't found,** look for it first. If it still isn't found, show both years, give no percentage and no trend flag, and list it as an open point.
+- **If the accounts show that it was zero, the debt is new.** The comparison is fair and the trend flag applies. A real rise in debt must never be hidden.
+- This changes only the trend flag. The ratio and its level always use all the debt found for the latest year.
 
 ### A2.3 Confidence (D)
 
@@ -721,7 +756,7 @@ Other Hong Kong tests of an "SME" serve other purposes. Don't use them to pick t
 | **Company papers** | Certificate of incorporation or business registration [A105] | Constitutional documents of the borrower and every guarantor [A115] |
 | **Identity** | ID and recent address proof of owners, directors and guarantors [A114] | Identity checks on the company, directors and main owners |
 | **Approval to borrow** | Form signed by an authorised director and all guarantors [A114] | Board resolution of the borrower and each guarantor [A115] |
-| **Accounts** | Latest **audited accounts**. Ask the borrower, because a private company with share capital doesn't file them publicly [A118] | 3 to 5 years of audited **group** accounts, plus guarantors' accounts. A large private group must also be asked for them |
+| **Accounts** | Latest **audited accounts**. Ask the borrower, because a private company with share capital doesn't file them publicly [A118]. Also ask for the two years before, if they exist. **Having fewer years never lowers the result by itself** | 3 to 5 years of audited **group** accounts, plus guarantors' accounts. A large private group must also be asked for them |
 | **Bank statements** | **Last 6 months** [A114] | Only if something needs checking |
 | **Tax papers** | Latest profits tax papers | Only if something needs checking |
 | **Existing debt** | Loan letters from all other banks [A114] | Full debt list with dates, main loan agreements, and proof that borrowing limits won't be broken [A115] |
@@ -984,6 +1019,25 @@ $$\text{Target price} = \text{Current price} \times (1 + \text{Expected yearly r
 8. Show the date of the price, and the target's difference from it in %. **A target is an estimate, not a forecast that we have proved.** Bank of Communications is the warning: its value of HK$18.76 would have given a target of about HK$10.50 before dividends, and the lower peer value about HK$7.70. The price a year later was HK$7.04 (test log, round 5).
 
 **Example (invented).** Price HK$10.00, lower value HK$12.60, required return 9%, dividend HK$0.40. Expected yearly return = (12.60 x 0.99783 / 10.00)^(1/3) x 1.09 - 1 = 17.6%. Target = 10.00 x 1.176 - 0.40 = **HK$11.36**, or 13.6% above the price.
+
+**What the return means each year (display only, D).** Show this table beside the target price. **It never changes the decision.**
+
+$$\text{Worth after } n \text{ years} = \text{Current price} \times (1 + \text{Expected yearly return})^n \qquad n = 1, 2, 3$$
+
+Same example, with invented low and high values:
+
+| Case | Value today | Worth more than the price? | Yearly return | Year 1 | Year 2 | Year 3 |
+|---|---|---|---|---|---|---|
+| **Bear** | HK$10.20 | Too close to call | 9.6% | 10.96 | 12.02 | 13.18 |
+| **Middle** | HK$12.60 | Yes | 17.6% | 11.76 | 13.84 | 16.28 |
+| **Bull** | HK$15.00 | Yes | 24.7% | 12.47 | 15.55 | 19.38 |
+
+- **"Worth more than the price?"** uses the 5% test above: **Yes** if the value after costs is more than 5% above the price, **Too close to call** from the price up to that line, and **No** below the price.
+- It is one average return, not a forecast for each year. Stop at year 3, because the method goes no further.
+- The yearly amounts include dividends. The target price takes them off, so year 1 is higher than the target.
+- **A value below the price can still give a return above 0%,** because the value is expected to grow during the three years. Explain this when it happens. The decision table above still applies.
+- If the methods disagree, show a table for each. Leave the table out if there is no usable price or value, at a public offer, during a suspension, or if the user gave target prices of their own.
+- Label it: "An illustration based on our assumptions, not a forecast."
 
 **Cases and decision**
 
@@ -1574,13 +1628,13 @@ Every value below comes from a real published document. Demo cases are in Append
 | **L3**, adjusted | 33,218.1 / 5,403.5 | 6.15x | General: High. Long contracts: Warning |
 | **L3**, unadjusted | 33,218.1 / (-55.8 + 3,459.3) | 9.76x | High in both |
 | **L4**, adjusted | (46,210.5 + 1,313.6) / 5,403.5 | 8.80x | High in both |
-| **L5**, cash only | 14,306.0 / (3,648.9 + 110.1) | 3.81x | Healthy |
+| **L5**, cash only | 14,306.0 / 3,648.9 | 3.92x | Healthy |
 | **L6** | 18,547.5 / 7,128.4 | 2.60x | Healthy |
 | **L8** | 33,218.1 / 26,680.4 | 124.5% | High |
 | **L9**, plain ratio, advances not taken off | 52,261.4 / 79,998.5 | 65.3% | Warning |
 | **L13**, adjusted | 5,403.5 / 1,634.9 | 3.31x | Healthy |
 | **L16** | (5,403.5 - 469.7 - 3,459.3) / 1,634.9 | 0.90x | High |
-| **L17**, no undrawn lines collected | (14,306.0 + 3,298.9) / (3,759.0 + 4,610.6) | 2.10x | Healthy |
+| **L17**, no undrawn lines collected | (14,306.0 + 3,298.9) / (3,648.9 + 4,610.6) | 2.13x | Healthy |
 | **E1**, reported | 3,365.3 / 959.4 | 3.51x | Healthy |
 | **E3** | 2,364.1 / (959.4 + 469.7) | 165% | Above 30%\*, so capped at Warning |
 | **E1**, without the gain and the impairment | 3,365.3 / (959.4 - 2,364.1 + 1,561.2) | 21.50x | Healthy, but underlying profit is small |
@@ -1590,7 +1644,8 @@ Every value below comes from a real published document. Demo cases are in Append
 
 **What this shows**
 - **Three families are High:** Repayment (L1), Interest cover (L2, L16) and Debt load (L3, L4, L8). Debt load counts once, not three times.
-- **Short-term cash is Healthy.** L16 is 0.90x but L17 is 2.10x, so only one core test fails. Under section A2.4 the result is **"send with conditions"**, not "do not progress".
+- **Short-term cash is Healthy.** L16 is 0.90x but L17 is 2.13x, so only one core test fails. Under section A2.4 the result is **"send with conditions"**, not "do not progress".
+- **L5 and L17 leave out the operating leases due (110.1),** because under US rules their rent is already taken off EBITDA (A3.3).
 - **What is approximate:** L1 uses tax expense, not tax paid. It uses all depreciation and amortisation as maintenance capex, and total short-term debt as scheduled principal. L3 and L4 may be slightly high, because only part of the operating lease cost could be added back to EBITDA.
 - **The RMB 2,364.1 million gain** is from removing subsidiaries from the accounts. The company also reports a RMB 1,561.2 million impairment. Both are one-offs.
 
@@ -1667,12 +1722,12 @@ HK$ million for New World Development (17.HK, year to 30 June 2024) [A81] and CL
 | **L1** | 0.05x, High | 0.64x, Warning by the exception | 0.28x, High |
 | **L13** | 1.38x, High | 10.28x, Healthy | 3.31x, Healthy |
 | **L3** | 17.6x, High | 2.6x, Healthy | 6.15x, High |
-| **L5** with lines | 1.07x, Healthy | 2.25x, Healthy | 3.81x, Healthy |
+| **L5** with lines | 1.07x, Healthy | 2.25x, Healthy | 3.92x, Healthy |
 | **L8** as reported / perpetuals as debt | 59.4% / 90.0%, Warning | 55.5% / 55.5%, Healthy | 124.5%, High |
 | **L9**, plain ratio, advances not taken off | 49.5%, Healthy | 52.9%, Healthy | 65.3%, Warning |
 | **L16** base / Downside | 0.40x / 0.10x | 5.17x / 2.41x | 0.90x / 0.19x |
-| **L17** base / Downside | 0.74x / 0.70x | 1.22x / 1.10x | 2.10x / 1.92x |
-| **L17** without bank lines | 0.44x | 0.53x | 2.10x |
+| **L17** base / Downside | 0.74x / 0.70x | 1.22x / 1.10x | 2.13x / 1.94x |
+| **L17** without bank lines | 0.44x | 0.53x | 2.13x |
 | **Suggested step** | **Do not progress** | **Send with conditions:** prove the bank lines are committed. Then send to approver | **Send with conditions:** only one core ratio is below 1.00x. Was "do not progress" under version 2 |
 | **Decision (A2.7)** | **No lend** | **Lend with conditions** | **Lend with conditions** |
 
@@ -1758,7 +1813,7 @@ Expected results under version 7. HSBC's uninsured deposits (K9) weren't checked
 - [ ] Approve the loan periods and T1 to T4 (A3.10), mainly the 3 years for start-ups and 20 years for property
 - [ ] Approve the SME and corporate rules (A3.11), mainly the HK$500 million group sales line and the bank statement estimate
 - [ ] Approve the Rules and governance family (A2.2), and the lender rule for N3 (A4.9)
-- [ ] Approve the changes of versions 6 to 12 and the details listed with them (C1), mainly L18, L19, the quarterly loss test in K7, the changes to T3 and the target price
+- [ ] Approve the changes of versions 6 to 13 and the details listed with them (C1), mainly L18, L19, the quarterly loss test in K7, the changes to T3 and the target price
 - [ ] Approve the strong borrower exception (A2.2) and Basel's default and loss rates for B1 (A7)
 - [x] Tencent (A13.8) recalculated with cash flow before working capital. Still Hold, now only because a second method is missing
 - [x] Tencent's 2021 free cash flow and 2023 diluted share count confirmed in its own results documents
@@ -2327,6 +2382,18 @@ On the same day Hans confirmed the version 6 fixes, the version 7 changes and th
 
 **Not changed, because only one company shows the problem:** CK Asset (stakes left out of the DCF, and E1 and E9 for property groups), and Studio City (T3 ignores planned building). They stay known limits.
 
+**Version 13: 7 changes (1 January 2027). Approved by Hans on 1 January 2027, from a summary, and by Dixon, as Hans told us the same day**
+
+| # | Change | Where | Companies that showed the problem | Can it loosen a decision? |
+|---|---|---|---|---|
+| **141** | The trend flag compares the same kinds of debt in each year | A2.2 | Tencent | No. The trend flag never counts towards a decision |
+| **142** | First-quarter and nine-month results are used only if complete. If not, they are shown beside the ratios | A2.1 | Tencent, Hinge Health, New Oriental | No change found in the test log, but New Oriental wasn't recalculated. It can move a ratio if someone used partial quarterly figures before |
+| **143** | How to use a share price entered by the user | A1.2 | Tencent | No, for the same price |
+| **144** | Crucial documents that pause the run | A1.4 | Tencent | No. Pausing never changes a result |
+| **145** | Ask an SME for two earlier years of accounts, if they exist | A3.11 | None. Found while comparing with the planned report | No |
+| **146** | GDS example: L5 is 3.92x, L17 is 2.13x, and 1.94x in the Downside case | A13.1, A13.7 | GDS | No. Every level stays the same |
+| **147** | A table of what the return means after 1, 2 and 3 years | A4.7 | None. Asked for by Hans | No. Display only |
+
 ## C2. Finance reviewer sign-off
 
 Decide each group: approve, change or remove. **The [review pack](finance_review_pack.md) has a recommendation, the evidence and the weak points for each group.** **Hans and Dixon approve the rules as the project team.** That isn't a signature by a qualified finance professional.
@@ -2537,3 +2604,4 @@ A smaller bank's own liquidity ratios take the place of K2 and K3. A check that 
 | 31 December 2026 | **Version 11:** changes 131 to 136 | Dixon's general go-ahead. Hans approved on 31 December 2026, before round 10. Made between rounds, after round 8 |
 | 31 December 2026 | **Version 12:** changes 137 to 140 | Dixon's general go-ahead. Hans approved on 31 December 2026, before round 10. Made between rounds, after round 9 |
 | 31 December 2026 | **Version 12 is final for the submission on 3 January 2027.** No rule changes | Chosen by Hans after round 10, which did not pass |
+| 1 January 2027 | **Version 13:** changes 141 to 147, added to this file before the submission | Approved by Hans, from a summary, and by Dixon, as Hans told us. Not tested in a round |
