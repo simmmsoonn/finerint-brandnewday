@@ -1,10 +1,11 @@
 /** Remembers where a person was in the report, so that "Close" on a source brings them back to the same place. */
 const key = (id: string) => `report-place:${id}`;
-type Place = { top: number; open: string[]; tab: string };
+type Place = { top: number; panels?: number[]; open: string[]; tab: string };
+const panels = () => [...document.querySelectorAll(".work>.panel")]; // Each scrolls by itself. On a small screen the page does
 
 export function rememberPlace(id: string, tab: string) {
   const open = [...document.querySelectorAll<HTMLDetailsElement>("details[id][open]")].map((item) => item.id);
-  sessionStorage.setItem(key(id), JSON.stringify({ top: window.scrollY, open, tab } satisfies Place));
+  sessionStorage.setItem(key(id), JSON.stringify({ top: window.scrollY, panels: panels().map((panel) => panel.scrollTop), open, tab } satisfies Place));
 }
 
 /** The report's address, with the tab that was open. */
@@ -25,5 +26,6 @@ export function restorePlace(id: string) {
     const place = JSON.parse(saved) as Place;
     for (const name of place.open) document.getElementById(name)?.setAttribute("open", "");
     window.scrollTo(0, place.top);
+    panels().forEach((panel, index) => panel.scrollTo(0, place.panels?.[index] ?? 0));
   }
 }

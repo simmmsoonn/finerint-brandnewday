@@ -374,7 +374,7 @@ class _Builder:
         figures = self._figures()
         side = f'<p>Confidence</p><p class="num">{_e(verdict.confidence.capitalize())}</p><p>{_e(verdict.confidence_reason)}</p>' + (f"<p>{_e(verdict.settled_because)}</p>" if verdict.settled_because else "") + (f"<hr>{figures}" if figures else "")
         rule = f'<p class="rule"><b>Rule behind the decision</b><br>{_e(" ".join(_stop(item) for item in [verdict.rule_used, *verdict.rule_reasons]))}</p>'
-        return Sheet(id="view", title="Our view", html=clean(f'<h1>Our view</h1><p class="call">{_e(f"{_stop(name)} {_stop(more)}")}</p><div class="side"><div>{left}</div><aside>{side}</aside></div>{rule}<p>{_e(verdict.disclosure)}</p>'))
+        return Sheet(id="view", title="Our view", html=clean(f'<h1>Our view</h1><p class="call">{_e(f"{_stop(name)} {_stop(more)}")}</p><div class="side"><div>{left}</div><aside>{side}</aside></div>{rule}'))
 
     def summing_up(self) -> Sheet | None:
         """The checked summary of the report, sentence by sentence. Our view already shows it if the decision has no reasons."""

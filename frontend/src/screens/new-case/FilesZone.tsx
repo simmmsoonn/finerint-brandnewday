@@ -7,11 +7,11 @@ import { fileKind } from "@/lib/words";
 import { publishedProblem } from "./form";
 import type { Picked } from "./useMakePlan";
 
-type Props = { goal: Goal; files: Picked[]; setFiles: (change: (old: Picked[]) => Picked[]) => void; remove: (item: Picked) => void; asOf: string; today: string; busy: boolean; checked: boolean };
+type Props = { goal: Goal; files: Picked[]; setFiles: (change: (old: Picked[]) => Picked[]) => void; remove: (item: Picked) => void; asOf: string; today: string; busy: boolean; /** The files are on their way, one after the other. */ sending: boolean; checked: boolean };
 
 export const typeOf = (item: Picked, goal: Goal) => (FILE_TYPES[goal].some((type) => type.value === item.type) ? item.type : "");
 
-export function FilesZone({ goal, files, setFiles, remove, asOf, today, busy, checked }: Props) {
+export function FilesZone({ goal, files, setFiles, remove, asOf, today, busy, sending, checked }: Props) {
   const chooser = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
   const [refused, setRefused] = useState<string[]>([]);
@@ -82,13 +82,13 @@ export function FilesZone({ goal, files, setFiles, remove, asOf, today, busy, ch
         </div>
       )}
       {files.map((item) => (
-        <Row key={item.key} item={item} goal={goal} asOf={asOf} today={today} busy={busy} checked={checked} remove={() => remove(item)} set={(changes) => setFiles((old) => old.map((one) => (one.key === item.key ? { ...one, ...changes } : one)))} />
+        <Row key={item.key} item={item} goal={goal} asOf={asOf} today={today} busy={busy} sending={sending} checked={checked} remove={() => remove(item)} set={(changes) => setFiles((old) => old.map((one) => (one.key === item.key ? { ...one, ...changes } : one)))} />
       ))}
     </section>
   );
 }
 
-function Row({ item, goal, asOf, today, busy, checked, set, remove }: { item: Picked; goal: Goal; asOf: string; today: string; busy: boolean; checked: boolean; set: (changes: Partial<Picked>) => void; remove: () => void }) {
+function Row({ item, goal, asOf, today, busy, sending, checked, set, remove }: { item: Picked; goal: Goal; asOf: string; today: string; busy: boolean; sending: boolean; checked: boolean; set: (changes: Partial<Picked>) => void; remove: () => void }) {
   const id = useId();
   const type = typeOf(item, goal);
   const noType = checked && !type;
@@ -98,7 +98,7 @@ function Row({ item, goal, asOf, today, busy, checked, set, remove }: { item: Pi
   return (
     <div className="frow pick">
       <span className="fbox">
-        <FileIcon kind={fileKind({ title: item.file.name, kind: "upload" })} />
+        <FileIcon kind={fileKind({ title: item.file.name, kind: "upload" })} loading={item.state === "sending" || (sending && item.state === "new")} />
         <span className="fname">{item.file.name}</span>
         <span className="fullname" role="tooltip">
           {item.file.name}

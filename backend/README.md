@@ -226,7 +226,7 @@ All 74 changes of the [finance team's list](../RULES_CODE_CHANGES.md) are built.
 | **Banks** | Uninsured deposits count towards three Warnings. Mainland banks have a 5% legal minimum. Smaller banks use their own liquidity ratios |
 | **Events** | Fines, investigations, waivers and renewals have their own codes. Code applies the size test for fines and the test for ended waivers |
 | **Sector levels** | Decide only if a stored document shows the sector case |
-| **The report** | "Model result:" stands before the decision, with a disclosure note close to it. "With conditions" always names a condition with a figure and a date |
+| **The report** | "Model result:" stands before the decision, and each page ends with a short note. "With conditions" always names a condition with a figure and a date |
 
 - **`tests/test_v12_rules.py`** checks every example of the finance team's list, and each change by its number. `tests/test_v6_rules.py` keeps the real cases of the [test log](../test_log.md).
 - **Loosening rules need proof.** If a figure that they rest on isn't found, such as the money paid into joint ventures, the stricter first result stands.

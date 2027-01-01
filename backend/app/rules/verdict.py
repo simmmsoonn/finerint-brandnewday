@@ -338,12 +338,6 @@ def headline(goal: str, verdict: str, *, loan_request: bool) -> str:
     return f"{words['model_result']}: {label(goal, verdict)}" + ("" if goal != "lender" or loan_request else f" ({words['borrower_only']})")
 
 
-def disclosure(goal: str, company: str, *, target: bool = False) -> str:
-    """The note that stands close to the decision in every report (A2.7). target: whether the report shows a target price."""
-    words = config()["labels"]
-    return " ".join([words["disclosure_start"].format(company=company), words["disclosure_loan"] if goal == "lender" else words["disclosure_security"], *([words["disclosure_target"]] if target and goal != "lender" else [])])
-
-
 def step(goal: str, verdict: str, missing: bool = False) -> str:
     """The step of A2.4 behind a decision. A Hold for missing information isn't the same step as "Watch"."""
     return config()["step_if_information_is_missing"][goal] if missing else config()["steps"][goal][verdict]

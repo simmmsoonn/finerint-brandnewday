@@ -1,0 +1,69 @@
+/* The report designs in the editor. The PDF draws the same ones: backend/app/export/designs.py and covers.py. House Style is editor.css itself.
+   .sheet is one page, .cover the first and .first the one after it ("Our view"). */
+.pg-editor {
+  .d-nightline .sheet{--d-ink:#0b1526;--d-soft:#56617a;--d-accent:#0b1526;--d-strong:#cc3a20;--d-title:#0b1526;--d-line:#d3d9e3;--d-shade:#eff2f7;--d-rule:#d63f24;--d-head:none;--d-head-ink:#0b1526}
+  .d-broadsheet .sheet{--d-ink:#1e1a17;--d-soft:#6a5e54;--d-accent:#1e1a17;--d-strong:#9b1b30;--d-title:#1e1a17;--d-line:#d9c9b6;--d-shade:#f8e9d9;--d-paper:#fff5ea;--d-rule:#9b1b30;--d-head:none;--d-head-ink:#1e1a17}
+  .d-mosaic .sheet{--d-ink:#0c2b2a;--d-soft:#4c6462;--d-accent:#0b7d70;--d-strong:#0b6b62;--d-title:#0c3b3a;--d-line:#cfddd8;--d-shade:#e9f2ee;--d-rule:#0c3b3a;--d-head:#0c3b3a}
+  .d-gallery .sheet{--d-ink:#2b1b22;--d-soft:#6f5b62;--d-accent:#4a1631;--d-strong:#b14e14;--d-title:#4a1631;--d-line:#ddd2cf;--d-shade:#f8f1ec;--d-rule:#4a1631;--d-head:none;--d-head-ink:#2b1b22}
+  .d-panorama .sheet{--d-ink:#15231f;--d-soft:#53645e;--d-accent:#0f4d43;--d-strong:#0f6b5b;--d-title:#0f4d43;--d-line:#d2ddd8;--d-shade:#f0f5f2;--d-rule:#0f4d43;--d-head:#e3eee9;--d-head-ink:#15231f}
+  .d-orbit .sheet{--d-ink:#1a2420;--d-soft:#5d665f;--d-accent:#c8982e;--d-strong:#8a6410;--d-title:#12372a;--d-line:#d9d6c8;--d-shade:#f5f2e7;--d-rule:#12372a;--d-head:none;--d-head-ink:#1a2420}
+  /* letters */
+  .sheets:is(.d-nightline,.d-mosaic,.d-gallery,.d-panorama) .sheet{--d-serif:Helvetica,Arial,sans-serif}
+  .sheets:is(.d-broadsheet,.d-orbit) .sheet{--d-serif:'Times New Roman',Times,serif;--d-sans:Helvetica,Arial,sans-serif}
+  .sheets:is(.d-broadsheet,.d-orbit) :is(h3,.lead,.call,.num,.stamp b){font-family:var(--d-serif)}
+  /* light words on a dark page */
+  :is(.d-nightline,.d-mosaic,.d-gallery,.d-orbit) .cover,.d-nightline .first{--d-ink:#fff;--d-title:#fff;--d-soft:#d6dceb;--d-head:none;--d-head-ink:#fff;--d-line:#7a8399}
+  .d-nightline :is(.cover,.first){--d-paper:#0b1526;--d-shade:#16233a;--d-strong:#ff8b70}.d-nightline .cover{--d-accent:#fff}.d-nightline .first{--d-accent:#56617a}
+  .d-mosaic .cover{--d-paper:#0c3b3a;--d-shade:#0c3b3a;--d-accent:#f6b31b;--d-strong:#f6b31b;--d-soft:#d6eee9}
+  .d-gallery .cover{--d-paper:#4a1631;--d-shade:#4a1631;--d-accent:#d96b2b;--d-strong:#ffb27a;--d-soft:#e9d3dc}
+  .d-orbit .cover{--d-paper:#12372a;--d-shade:#12372a;--d-strong:#e9c36a;--d-soft:#cfddd4}
+  .sheets:is(.d-nightline,.d-mosaic,.d-gallery,.d-orbit) .cover .pbody a,.d-nightline .first .pbody a{color:#fff}
+  .pbody :is(mark,.hl,span[style*=background-color]:not(.sv)){color:#1a1d22}
+  /* tables with a line under the heading instead of a fill */
+  .sheets:is(.d-nightline,.d-broadsheet,.d-gallery,.d-orbit) .dt thead th{border-bottom:2px solid var(--d-ink)}
+  .d-mosaic .dt tbody tr:nth-child(even){background:#f1f6f3}
+  /* the top of each page */
+  .sheets:is(.d-nightline,.d-broadsheet) .sheet:not(.cover){border-top:0}.sheets:is(.d-nightline,.d-broadsheet) .phead{margin:0 64px;padding-inline:0;border-bottom:2px solid var(--d-ink)}
+  .d-mosaic .sheet:not(.cover){border-top:0;background:linear-gradient(90deg,#0c3b3a 66.6%,#0b7d70 0 83.3%,#f6b31b 0) 0 0/100% 12px no-repeat var(--d-paper)}
+  .d-gallery .sheet:not(.cover){border-top:0;border-left:28px solid #d96b2b}
+  .d-orbit .sheet:not(.cover){border-top:0;background:radial-gradient(circle at calc(100% - 14px) 7px,transparent 47px,#c8982e 48px 50px,transparent 51px 64px,#d8b869 65px 66px,transparent 67px 81px,#ead9ab 82px 83px,transparent 84px) var(--d-paper)}.d-orbit .phead{padding-right:150px}
+  /* the number of a part */
+  .d-mosaic .pbody h2 span{display:inline-grid;place-items:center;min-width:36px;height:36px;color:#0c2b2a;background:#f6b31b}
+  /* covers */
+  .d-nightline .cover{background:url(/designs/nightline.jpg) 50% 100%/cover var(--d-paper)}
+  .d-nightline .sky{height:560px}.d-nightline .stamp{bottom:0}
+  .d-orbit .cover{background:url(/designs/orbit.jpg) 50% 0/100% auto no-repeat var(--d-paper)}
+  .d-orbit .sky{height:672px}
+  .d-mosaic .sky{height:520px;background:url(/designs/mosaic.jpg) 0 0/66.67% 100% no-repeat,linear-gradient(#f6b31b 50%,#0b7d70 0) 100% 0/33.34% 100% no-repeat}
+  .d-gallery .cover{display:grid;grid-template:auto 1fr auto/44% 56%;min-height:1075px;background:url(/designs/gallery.jpg) 100% 50%/56% 100% no-repeat var(--d-paper)}.d-gallery .cover>*{grid-column:1}
+  .d-gallery .sky{height:auto;padding:136px 0 0}
+  .d-panorama .sheet{max-width:1075px;min-height:760px}
+  .d-panorama .sky{height:350px;background:url(/designs/panorama.jpg) 50% 50%/cover;border-bottom:5px solid #f0a830}
+  .d-broadsheet .sky{display:flex;flex-direction:column;height:auto;padding:44px 64px 0}
+  .d-broadsheet .sky::after{content:'';order:2;height:312px;background:url(/designs/broadsheet.jpg) 50% 50%/cover}
+  @media(min-width:901px){
+    .app .d-panorama .sheet:not(.cover,.first) .pbody{columns:2;column-gap:36px}.app .d-panorama .pbody h2:first-child{margin-top:0}
+    .d-panorama .cover .pbody{width:56%;padding-right:20px}
+    .d-gallery .cover .pbody,.d-gallery .cover .pfoot{padding-inline:36px 24px}
+    .d-broadsheet .cover .pbody{margin:18px 64px 18px 264px;padding:0 0 0 20px;border-left:1px solid var(--d-ink)}
+  }
+  .app .d-gallery .cover .two2{grid-template-columns:minmax(0,1fr);gap:14px}
+  /* the names and the decision on the covers */
+  .app .sheets:where(:not(.d-house)) .cover .pbody h1{margin-top:18px;font-size:38px}.app .sheets.d-gallery .cover .pbody h1{font-size:30px}.app .sheets:is(.d-broadsheet,.d-panorama) .cover .pbody h1{margin-top:0;font-size:33px}
+  .app .d-nightline .stamp{bottom:0;background:#d63f24}
+  .app .d-orbit .stamp{bottom:12px;color:#12372a;background:#c8982e}.d-orbit .stamp small{color:#12372a}
+  .app .d-panorama .stamp{bottom:-90px;left:56%;max-width:calc(44% - 64px);background:#0f4d43}
+  .app .d-mosaic .stamp{top:16px;right:0;bottom:auto;left:66.67%;max-width:33.33%;padding:16px 20px;color:#0c2b2a;background:none}.d-mosaic .stamp small{color:#0c2b2a}.app .d-mosaic .stamp b{font-size:23px}
+  .app .d-mosaic .skytop{top:50%;right:0;bottom:0;left:66.67%;flex-direction:column;padding:20px}
+  .app .d-gallery .skytop{top:44px;left:36px;right:20px;flex-direction:column;gap:6px;justify-content:flex-start}
+  .app .d-gallery .stamp{position:relative;bottom:auto;left:0;width:calc(100% + 60px);max-width:none;padding:20px 36px;background:#b14e14}.app .d-gallery .stamp b{font-size:24px}
+  .app .d-broadsheet .skytop{position:static;flex-wrap:wrap;gap:4px 16px;align-items:end;margin-bottom:14px;padding:6px 0;color:var(--d-ink);border-top:4px solid var(--d-ink);border-bottom:1px solid var(--d-ink)}.d-broadsheet .skytop b{font:700 46px/1.15 var(--d-serif);color:var(--d-strong)}
+  .app .d-broadsheet .stamp{top:calc(100% + 18px);bottom:auto;width:186px;max-width:none;padding:0;color:var(--d-strong);background:none}.d-broadsheet .stamp small{color:var(--d-strong)}.app .d-broadsheet .stamp b{font-size:26px}
+  @media(max-width:900px){
+    .d-nightline .sky{height:300px}.d-orbit .sky{height:min(78vw,560px)}.d-mosaic .sky{height:auto;padding-top:220px;background:url(/designs/mosaic.jpg) 50% 0/100% 220px no-repeat #0b7d70}.app .d-mosaic :is(.skytop,.stamp){position:static;max-width:none;padding:16px 24px}.app .d-mosaic .skytop{flex-direction:row}.app .d-mosaic .stamp{background:#f6b31b}
+    .app .sheets:where(:not(.d-house)) .cover .pbody h1{font-size:30px}.app .sheets.d-gallery .cover .pbody h1{font-size:25px}
+    .d-gallery .cover{grid-template-columns:70% 30%;background-size:30% 100%}.app .d-gallery .skytop{left:24px}
+    .d-broadsheet .sky{padding-inline:24px}.d-broadsheet .sky::after{height:200px}.d-broadsheet .skytop b{font-size:30px}.app .d-broadsheet .stamp{position:static;order:3;width:auto;margin-top:14px}
+    .app .d-panorama .stamp{bottom:16px;left:24px;max-width:calc(100% - 48px)}.sheets:is(.d-nightline,.d-broadsheet) .phead{margin-inline:24px}
+  }
+}

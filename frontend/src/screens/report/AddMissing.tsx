@@ -105,7 +105,7 @@ function Fields({ current, form, close }: { current: Case; form: UpdateForm; clo
             </p>
           </section>
         )}
-        <FilesZone goal={current.goal} files={files.files} setFiles={files.setFiles} remove={(item) => void files.remove(item)} asOf={asOf} today={today} busy={busy} checked={checked} />
+        <FilesZone goal={current.goal} files={files.files} setFiles={files.setFiles} remove={(item) => void files.remove(item)} asOf={asOf} today={today} busy={busy} sending={files.step !== null} checked={checked} />
       </fieldset>
       {nothing && (
         <p className="note" role="alert">

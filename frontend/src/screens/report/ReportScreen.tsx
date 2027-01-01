@@ -10,6 +10,7 @@ import { casePath } from "@/lib/words";
 import { ChatPanel } from "@/screens/chat/ChatPanel";
 import "@/styles/report.css";
 import { Analysis } from "./Analysis";
+import { BackToTop } from "./BackToTop";
 import { Decision } from "./Decision";
 import { ReportData } from "./parts";
 import { rememberPlace, restorePlace } from "./returning";
@@ -57,7 +58,7 @@ function Loaded({ view }: { view: ReportView }) {
     <ReportData value={data}>
       <main className="work" onClickCapture={(event) => (event.target as Element).closest("a[href*='/source/'],button.file") && rememberPlace(id, tab)}>
         <Sources />
-        <article className="panel stack">
+        <article className={tab === "chat" ? "panel stack chatting" : "panel stack"}>
           <div className="tabs" role="tablist" aria-label="Report views" onKeyDown={arrows}>
             {TABS.map(([name, words]) => (
               <button key={name} id={`tab-${name}`} type="button" role="tab" aria-selected={tab === name} aria-controls={`view-${name}`} tabIndex={tab === name ? 0 : -1} onClick={() => show(name)}>
@@ -73,6 +74,7 @@ function Loaded({ view }: { view: ReportView }) {
           </div>
         </article>
         <Decision />
+        <BackToTop />
       </main>
     </ReportData>
   );
