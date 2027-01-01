@@ -176,6 +176,7 @@ def fill_statements(ctx: "Context") -> int:
     sources = page_sources(ctx)
     mine = [fact for fact in ctx.store.facts(ctx.case_id) if fact.value is not None and fact.period_end and same_company(fact.company, case.company.legal_name) and fact.scope == "group" and sources[fact.page_id][0].tier in ("A", "B")]
     good = {(fact.item, fact.period_end, _months(fact.period_start, fact.period_end)) for fact in mine}
+    summed_up = {(fact.item, fact.period_end, _months(fact.period_start, fact.period_end)) for fact in mine if fact.saved_by == "code"}
     december = not any((fact.period_end.month, fact.period_end.day) != (12, 31) and 350 <= (fact.period_end - fact.period_start).days <= 380 for fact in mine if fact.period_start)
     for document_id, pages in sorted(_own_documents(ctx).items(), key=lambda item: ranks[item[0]]):
         printed = statement_figures(pages)
@@ -185,6 +186,9 @@ def fill_statements(ctx: "Context") -> int:
         lines += share_earnings(pages, lines)
         for line in lines:
             key = (line.item, line.end, _months(line.start, line.end))
+            if line.item == "capital_spending" and line.sum and key not in summed_up:  # Also beside what somebody saved before: this is the figure the rules ask for (A4.7)
+                good.discard(key)
+                summed_up.add(key)
             if line.item not in homes or key in good or line.end > case.as_of_date or (case.as_of_date - line.end).days > 1200:
                 continue
             if line.sum:  # The total isn't printed, so the tool would refuse it. The rows and the sum are kept with it

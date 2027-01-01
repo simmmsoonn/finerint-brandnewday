@@ -17,7 +17,7 @@ _DAY = rf"(?:(?P<m1>{'|'.join(_MONTHS)})\s+(?P<d1>\d{{1,2}})|(?P<d2>\d{{1,2}})\s
 _KINDS = (("income", r"statements?\s+of\s+(?:profit\s+(?:or|and)\s+loss|comprehensive\s+income|income|operations)|income\s+statements?"), ("balance", r"statements?\s+of\s+financial\s+position|balance\s+sheets?"), ("cash", r"statements?\s+of\s+cash\s+flows?|cash\s+flow\s+statements?"))
 _MONEY = re.compile(r"(?P<currency>HK\$|US\$|RMB|HKD|USD|CNY)\s*(?:[’'‘`]\s*000|[’'‘`(]?\s*(?P<word>thousands?|millions?|billions?|m\b|mn\b)|in\s+(?P<later>thousands?|millions?))", re.I)
 _CURRENCY = {"HK$": "HKD", "US$": "USD", "CNY": "RMB"}
-_NUMBER = r"\(?\d{1,3}(?:,\d{3})+\)?|\(?\d+(?:\.\d+)?\)?|[–—-]"
+_NUMBER = r"\(?\d{1,3}(?:,\d{3})+(?:\.\d+)?\)?|\(?\d+(?:\.\d+)?\)?|[–—-]"
 _ROW = re.compile(rf"^(?P<label>[^\d]*?[A-Za-z)][^\d]*?)\s+(?:(?:\d{{1,2}}(?:\([a-z]+\))?(?:\s*(?:,|and|&)\s*\d{{1,2}})?)\s+)?(?P<now>{_NUMBER})\s+(?P<before>{_NUMBER})$")
 
 # (statement, section or None, pattern of the label, figure name). The first that fits wins.
@@ -26,7 +26,7 @@ _LINES: tuple[tuple[str, str | None, str, str], ...] = (
     ("income", None, r"cost of (sales|revenues?|goods sold|services)", "cost_of_sales"),
     ("income", None, r"(operating (profit|loss|\(loss\)/profit|profit/\(loss\))|(profit|loss|\(loss\)/profit|profit/\(loss\)) from operations)", "operating_profit"),
     ("income", None, r"depreciation and amorti[sz]ation", "depreciation_amortisation"),
-    ("income", None, r"finance (costs?|expenses?)|interest expenses?", "interest_expense"),
+    ("income", None, r"financ(e|ing) (costs?|expenses?)|interest expenses?", "interest_expense"),
     ("income", None, r"(profit|loss|\(loss\)/profit|profit/\(loss\)) before (income )?tax(ation)?", "pre_tax_profit"),
     ("income", None, r"(income tax( expense| charge)?|taxation( charge)?|tax (expense|charge))", "income_tax_expense"),
     ("income", None, r"(net )?(profit|loss|\(loss\)/profit|profit/\(loss\)) for the (year|period)", "net_profit"),
@@ -35,13 +35,13 @@ _LINES: tuple[tuple[str, str | None, str, str], ...] = (
     ("balance", None, r"total liabilities", "total_liabilities"), ("balance", None, r"total equity|net assets|equity attributable to (owners|shareholders) of the company and total equity", "total_equity"), ("balance", None, r"inventories", "inventory"), ("balance", None, r"(trade|accounts) receivables?(, net)?", "receivables"),
     ("balance", None, r"trade payables", "payables"), ("balance", None, r"goodwill", "goodwill"),
     ("balance", None, r"(bank balances and cash|cash and cash equivalents|cash and bank balances|bank and cash balances|bank balances, deposits and cash)", "cash_unrestricted"),
-    ("balance", "current liabilities", r"((bank|interest-bearing|bank and other|other|unsecured|secured)?\s*borrowings?|bank loans( and other borrowings)?|interest-bearing bank (and other )?borrowings)", "short_term_borrowings"),
-    ("balance", "non-current liabilities", r"((bank|interest-bearing|bank and other|other|unsecured|secured)?\s*borrowings?|bank loans( and other borrowings)?|interest-bearing bank (and other )?borrowings)", "long_term_borrowings"),
+    ("balance", "current liabilities", r"((bank|interest-bearing|bank and other|other|unsecured|secured)?\s*borrowings?|bank loans( and other borrowings)?|interest-bearing bank (and other )?borrowings|short[- ]term (bank )?borrowings)", "short_term_borrowings"),
+    ("balance", "non-current liabilities", r"((bank|interest-bearing|bank and other|other|unsecured|secured)?\s*borrowings?|bank loans( and other borrowings)?|interest-bearing bank (and other )?borrowings|long[- ]term (bank )?borrowings)", "long_term_borrowings"),
     ("balance", None, r"(un)?secured (bank )?(borrowings|loans)\W+due within one year", "short_term_borrowings"), ("balance", None, r"(un)?secured (bank )?(borrowings|loans)\W+due after one year", "long_term_borrowings"),
     ("balance", "current liabilities", r"lease liabilities", "lease_liabilities_due_12m"), ("balance", "non-current liabilities", r"lease liabilities", "lease_liabilities_noncurrent"),
     ("cash", None, r"net cash (generated |inflow |provided )?(from|by) operating activities|net cash (generated from|from)/\(used in\) operating activities|net cash (in)?flows? (generated |provided )?(from|by) operating activities", "operating_cash_flow"),
     ("cash", "operating activities", r"(finance costs?|interest expenses?)", "interest_expense"),
-    ("cash", None, r"(income |profits )?tax(es)? paid|income tax paid.*", "cash_tax"), ("cash", None, r"dividends? paid( to .*)?", "dividends_paid"),
+    ("cash", None, r"(income |profits )?tax(es)? paid|income tax paid.*", "cash_tax"), ("cash", None, r"dividends? paid( to (?!.*(non-controlling|minorit)).*)?", "dividends_paid"),
     ("cash", None, r"dividends? received from (associates|joint ventures|an associate|a joint venture|associates and joint ventures).*", "associate_dividends_received"),
     ("cash", "operating activities", r"interest paid", "interest_paid"), ("cash", "operating activities", r"interest received", "interest_received"),
     ("cash", None, r"(payments? of|repayments? of|principal (portion|elements?) of) lease (liabilities|payments).*", "lease_payments"),
@@ -50,10 +50,10 @@ _LINES: tuple[tuple[str, str | None, str, str], ...] = (
 _PARTS: tuple[tuple[str, str, str], ...] = (
     ("financing activities", r"(interim |final |special )?(dividends?|distributions?) (paid|made)?.*(?<!received)", "dividends_and_distributions"),
     ("operating activities", r"(?!.*\b(costs?|fees?|grants?|income|discounts?|premiums?|subsid\w+)\b)(depreciation|amorti[sz]ation)\b.*", "depreciation_amortisation"),
-    ("investing activities", r"((purchases?|additions?|payments?|acquisitions?|prepayments?) (of|to|for|on)( the)?( (purchases?|acquisitions?|additions?) (of|to))?( obtaining)? (?!.*(subsidiar|associate|joint venture|business|financial|investments?\b))(.*(property|plant|equipment|construction in progress|intangible|land use|leasehold land|right-of-use|software|investment propert)).*|capital expenditures?( paid)?)", "capital_spending"),
+    ("investing activities", r"((refunds? (of|from)\s*/\s*)?\(?(purchases?|additions?|payments?|acquisitions?|prepayments?) (of|to|for|on)(\s*(/|and)\s*\(?(purchases?|additions?|payments?|acquisitions?|prepayments?|deposits?) (of|to|for|on))*\)?( the)?( (purchases?|acquisitions?|additions?) (of|to))?( obtaining)? (?!.*(subsidiar|associate|joint venture|business|financial|investments?\b(?! propert)))(.*(property|plant|equipment|construction in progress|intangible|land use|leasehold land|right-of-use|software|investment propert)).*|capital expenditures?( paid)?)", "capital_spending"),
 )
 # Debt that stands in several rows of a balance sheet: bank loans, and bonds or notes beside them. Together they are the company's short-term or long-term debt.
-_LOANS = r"(((bank|interest-bearing|bank and other|other|unsecured|secured)?\s*borrowings?)|bank loans( and other borrowings)?|interest-bearing bank (and other )?borrowings)"
+_LOANS = r"(((bank|interest-bearing|bank and other|other|unsecured|secured)?\s*borrowings?)|bank loans( and other borrowings)?|interest-bearing bank (and other )?borrowings|(current (portion|maturities|part) of )?(long|short)[- ]term (bank )?(borrowings|loans))"
 _BONDS = r"((senior|medium[- ]term|convertible|exchangeable|guaranteed|unsecured|corporate)\s+)*(notes|bonds|debentures)( payable)?|bonds and notes( payable)?|notes and bonds( payable)?|debt securities( issued)?"
 _POSITIVE = {"cost_of_sales", "interest_expense", "depreciation_amortisation", "capital_spending", "cash_tax", "dividends_paid", "interest_paid", "interest_received", "lease_payments", "associate_dividends_received"}
 _SECTION = re.compile(r"^(non-current liabilities|current liabilities|non-current assets|current assets|(?:cash flows? from )?operating activities|(?:cash flows? from )?investing activities|(?:cash flows? from )?financing activities|equity|capital and reserves)$", re.I)
@@ -151,6 +151,12 @@ def _two_columns(rows: list[str], *, quarter: bool = False) -> list[str] | None:
     return short
 
 
+def _as_sum(printed: list[str]) -> str:
+    """Such as "87,482 + 25,399 - 6": a figure on the other side of zero comes off."""
+    whole = sum(_amount(text) for text in printed)
+    return "".join(f"{'' if not place else ' + ' if (_amount(text) < 0) == (whole < 0) else ' - '}{text.strip('()')}" for place, text in enumerate(printed))
+
+
 def _read(page_id: str, text: str, carried: tuple[str, list, tuple[str, str], str, bool] | None) -> tuple[list[Line], tuple | None]:
     """The lines of one page. carried: the statement of the page before, which often goes on."""
     printed_rows = [" ".join(row.split()) for row in text.split("\n") if row.strip()]
@@ -167,7 +173,7 @@ def _read(page_id: str, text: str, carried: tuple[str, list, tuple[str, str], st
     made: list[Line] = []
     debt: dict[str, list[tuple[str, str, tuple[str, str]]]] = {}
     waiting = ""
-    parts: dict[str, list[tuple[int, str, tuple[str, str]]]] = {}
+    parts: dict[str, list[tuple[int, str, tuple[str, str], int]]] = {}  # (first line, label, both figures, last line)
     for place, row in enumerate(rows):
         if heading := _SECTION.match(row.rstrip(":").strip()):
             section, waiting = heading.group(1).lower().removeprefix("cash flows from ").removeprefix("cash flow from "), ""
@@ -180,8 +186,11 @@ def _read(page_id: str, text: str, carried: tuple[str, list, tuple[str, str], st
         header = all(re.fullmatch(r"(19|20)\d\d", match[name]) for name in ("now", "before"))  # "Notes 2025 2024" above the columns isn't RMB 2,025 million of notes
         if not header and kind == "balance" and section in ("current liabilities", "non-current liabilities") and (re.fullmatch(_LOANS, label) or re.fullmatch(_BONDS, label)):
             debt.setdefault(section, []).append((label, row, (match["now"], match["before"])))
-        if kind == "cash" and (part := next((name for where, pattern, name in _PARTS if where == section and re.fullmatch(pattern, label)), None)):
-            parts.setdefault(part, []).append((place, label, (match["now"], match["before"])))
+        long_label = f"{waiting} {label}".casefold() if waiting else None  # A label can run over two lines
+        part = next((name for words in (label, long_label) if words and kind == "cash" for where, pattern, name in _PARTS if where == section and re.fullmatch(pattern, words)), None)
+        if part:
+            alone = any(name == part and where == section and re.fullmatch(pattern, label) for where, pattern, name in _PARTS)
+            parts.setdefault(part, []).append((place if alone else place - 1, label, (match["now"], match["before"]), place))
             if part != "dividends_and_distributions":  # The row is also a figure of its own: dividends_paid
                 waiting = ""
                 continue
@@ -205,20 +214,20 @@ def _read(page_id: str, text: str, carried: tuple[str, list, tuple[str, str], st
         for column, (start, end) in enumerate(columns):
             printed = [entry[2][column] for entry in used if _amount(entry[2][column]) is not None]
             if printed:
-                total = sum(abs(_amount(text)) for text in printed)
-                made.append(Line(item, printed[0] if len(printed) == 1 else str(total), total, *money, start, end, page_id, "\n".join(rows[used[0][0]: used[-1][0] + 1]), " + ".join(text.strip("()") for text in printed) if len(printed) > 1 else None))
+                total = abs(sum(_amount(text) for text in printed))  # A refund among the payments comes off
+                made.append(Line(item, printed[0] if len(printed) == 1 else str(total), total, *money, start, end, page_id, "\n".join(rows[used[0][0]: used[-1][3] + 1]), _as_sum(printed) if len(printed) > 1 else None))
     return made, (kind, columns, money, section, long_notes)
 
 
 def _debt_totals(debt: dict[str, list[tuple[str, str, tuple[str, str]]]], columns: list, money: tuple[str, str], page_id: str, long_notes: bool) -> list[Line]:
-    """Loans and bonds of one section added up, for both dates, so that no year leaves its bonds out. Nothing if there are only loans: those have their own line.
+    """Loans and bonds of one section added up, for both dates, so that no year leaves its bonds out. Nothing for a single row of loans, which has its own line.
 
     "Notes payable" among the current liabilities can also be a trade bill. It counts as debt only if the company has long-term notes too (long_notes), which can stand on the page before.
     """
     made = []
     for section, item in (("current liabilities", "short_term_debt"), ("non-current liabilities", "long_term_debt")):
         held = [entry for entry in debt.get(section, []) if re.fullmatch(_LOANS, entry[0]) or entry[0] not in ("notes payable", "notes") or long_notes]
-        if not any(re.fullmatch(_BONDS, label) for label, _, _ in held):
+        if len(held) < 2 and not any(re.fullmatch(_BONDS, label) for label, _, _ in held):
             continue
         for column, (start, end) in enumerate(columns):
             printed = [entry[2][column] for entry in held if _amount(entry[2][column]) is not None]

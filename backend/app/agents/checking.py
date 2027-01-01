@@ -60,8 +60,13 @@ def confirm_events(ctx: "Context") -> None:
 
     Researchers sometimes tag a risk factor, or "no breach was reported", with the event's code.
     """
-    rules = event_rules()
-    tagged = [fact for fact in ctx.store.facts(ctx.case_id) if fact.event_rule and fact.id not in ctx.checked_events]
+    rules, price_day, tagged = event_rules(), ctx.case.intake.share_price_date, []
+    for fact in ctx.store.facts(ctx.case_id):
+        if fact.event_rule in ("13.24A", "13.50") and price_day and fact.period_end and price_day > fact.period_end:  # The shares have a price from after it, so they trade again
+            ctx.store.clear_event(ctx.case_id, fact.id)
+            ctx.say("cross_checker", f"Not counted as an event: {rules[fact.event_rule]['text']}. The shares traded again by {price_day}")
+        elif fact.event_rule and fact.id not in ctx.checked_events:
+            tagged.append(fact)
 
     def check(fact: Fact) -> None:
         text = ctx.store.page(ctx.case_id, fact.page_id).text

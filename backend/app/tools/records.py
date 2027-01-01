@@ -12,7 +12,7 @@ from ..data.quotes import find_quote, in_percentage_row, is_percentage, number_i
 from ..data.store import NotFound, new_id
 from ..rules.compare import compare, compare_words
 from ..rules.engine import about_a_loan
-from ..rules.figures import NET_INVESTING, company_words, fact_amount, forward_multiple, is_trailing, own_label, same_company
+from ..rules.figures import NET_INVESTING, SCALES, company_words, fact_amount, forward_multiple, is_trailing, own_label, same_company
 from ..schemas import Action, BorrowerType, Company, CompanyType, Decision, Fact, Judgement, Question, Scale, Section, SectionKey, Sentence
 from ..settings import checklist, config, event_rules, figure_names
 from .base import Arguments, ToolProblem, clipped, tool
@@ -26,6 +26,35 @@ _CURRENCIES = {"CNY": "RMB", "RMB": "RMB", "¥": "RMB", "US$": "USD", "$": "USD"
 # Shown in brackets as money going out, but kept as positive amounts.
 _POSITIVE = {"capital_spending", "maintenance_capex", "impairment_losses", "one_off_losses", "lease_payments", "dividends_paid", "dividends_and_distributions", "cost_of_sales", "interest_expense", "cash_tax",
              "depreciation_amortisation", "short_term_debt", "long_term_debt", "total_debt_reported", "short_term_borrowings", "long_term_borrowings", "total_liabilities", "current_liabilities", "interest_capitalised", "unrealised_bond_losses", "interest_paid", "interest_received", "debt_due_by_year", "principal_due_12m", "debt_repayable_on_demand", "on_demand_due_after_12m", "one_off_gains_after_tax", "latest_quarter_one_off_gains"}
+
+
+_UNITS = {"million": r"(?:HK\$|US\$|RMB|HKD|USD|CNY|人民币|人民幣|港币|港幣|\$)\s*(?:['’]?million|mn?\b)|\bin\s+(?:\w+\s+){0,4}millions?\b|百[万萬]元", "thousand": r"['’]000\b|\bin\s+(?:\w+\s+){0,4}thousands?\b|千元", "billion": r"(?:HK\$|US\$|RMB|HKD|USD|CNY)\s*['’]?billion|\bin\s+(?:\w+\s+){0,4}billions?\b"}
+
+
+_SAYS = {"million": r"million|\dmn?\b|百[万萬]", "thousand": r"thousand|['’]000|千", "billion": r"billion|\dbn\b|十[亿億]"}  # A sentence such as "RMB69.1 billion" names its own unit
+
+
+def _text_of(ctx: "Context", page_id: str) -> str:
+    """The page's words. Nothing for an ID that isn't stored, which the store itself refuses with a clear message."""
+    try:
+        return ctx.store.page(ctx.case_id, page_id).text
+    except NotFound:
+        return ""
+
+
+def page_scales(text: str) -> set[str]:
+    """The units that a page names for its money. A page can name more than one, and then nothing is concluded from it."""
+    return {scale for scale, words in _UNITS.items() if re.search(words, text, re.I)}
+
+
+def _added_up(ctx: "Context", args: "SaveFact", value: str) -> str | None:
+    """What code added up for the same figure and period, if the agent's figure is another one."""
+    months = lambda start, end: round((end - start).days / 30.4) if start and end else 0  # noqa: E731
+    given = Decimal(value) * SCALES[args.scale]
+    for fact in ctx.store.facts(ctx.case_id):
+        if fact.item == args.item and fact.saved_by == "code" and fact.value and fact.period_end == args.period_end and months(fact.period_start, fact.period_end) == months(args.period_start, args.period_end) and abs(abs(given) - fact_amount(fact)) > abs(given) / 100:
+            return f"{fact.currency} {fact.value} {fact.scale}"
+    return None
 
 
 def clean_number(value: Any) -> Any:
@@ -155,7 +184,7 @@ def save_fact(ctx: "Context", agent: str, args: SaveFact) -> dict[str, Any]:
     kinds, value, unit, currency = figure_names(), args.value, args.unit, args.currency
     if args.item not in kinds and args.period_end and (stem := _EARLIER.sub("", _BEFORE.sub("", args.item))) in kinds:
         args = args.model_copy(update={"item": stem})  # An earlier period has the same name (TECH_SPEC 6), and its own date
-    known = kinds.get(args.item)
+    known, kept_as = kinds.get(args.item), None
     if known and known["kind"] != "text" and args.company and not args.item.startswith("peer_") and _is_longer_name(args.company, ctx.case.company.legal_name):
         raise ToolProblem(f"{args.company} seems to be another company or a subsidiary of {ctx.case.company.legal_name}. Save the group's own figure. For a peer use the names that start with peer_, and for anything else save a fact in words")
     if args.event_rule and args.event_rule not in event_rules():
@@ -198,6 +227,9 @@ def save_fact(ctx: "Context", agent: str, args: SaveFact) -> dict[str, Any]:
             raise ToolProblem(f"The number {value} isn't in the quote. Give the number as printed on the page, and set scale to match the page")
         if args.item == "capital_spending" and any(NET_INVESTING.search(row) and number_in_quote(value, row) for row in args.quote.split("\n")):
             raise ToolProblem("Net cash used in investing activities isn't capital spending, because sales and other investments are taken off it. Save the payments for property, equipment, land and intangibles instead")
+        if args.item == "capital_spending" and (summed := _added_up(ctx, args, value)):
+            args = args.model_copy(update={"item": "capital_spending_stated", "text_value": args.text_value or "The company's own measure of capital spending"})
+            known, kept_as = None, f"Saved as capital_spending_stated. Code has already added up all cash paid for property, land and intangibles in the cash flow statement ({summed}), and the calculator uses that (A4.7)"
         percentage = is_percentage(value, args.quote)
         if known and known["kind"] == "rate" and (percentage or in_percentage_row(value, args.quote) or abs(Decimal(value)) > known.get("highest_as_ratio", Decimal("Infinity"))):
             unit = "percent"
@@ -229,13 +261,17 @@ def save_fact(ctx: "Context", agent: str, args: SaveFact) -> dict[str, Any]:
         # The question is part of the comparison: one passage can answer two questions.
         if (fact.question_id, fact.item, fact.value, fact.text_value, fact.page_id, fact.period_end, fact.company, fact.event_rule) == (args.question_id, args.item, value, args.text_value, args.page_id, args.period_end, company, args.event_rule):
             return {"fact_id": fact.id, "already_saved": True}
+        if (fact.item, fact.value, fact.page_id, fact.period_end, fact.company, fact.currency) == (args.item, value, args.page_id, args.period_end, company, currency) and value and currency and fact.scale != args.scale:
+            raise ToolProblem(f"The same figure of this page is stored in {fact.currency} {fact.scale}, and now you say {args.scale}. A page has one unit: read it at the top of the table. If {fact.scale} is right, leave this one out")
+    if value and currency and known and known["kind"] in ("flow", "balance") and (units := page_scales(_text_of(ctx, args.page_id))) and args.scale not in units and len(units) == 1 and not re.search(_SAYS.get(args.scale, r"(?!)"), args.quote, re.I):
+        raise ToolProblem(f"This page gives its figures in {next(iter(units))}s, not in {args.scale}{'s' if args.scale != 'one' else ''}. Set scale to {next(iter(units))}")
     fact = ctx.store.add_fact(ctx.case_id, question_id=args.question_id, company=company, scope=args.scope, item=args.item, value=value, text_value=args.text_value, unit=unit, currency=currency, scale=args.scale,
                               period_start=args.period_start, period_end=args.period_end, event_rule=args.event_rule, page_id=args.page_id, quote=args.quote, saved_by=f"researcher_{agent}", restated=args.restated)
     document = ctx.store.document(ctx.case_id, ctx.store.page(ctx.case_id, args.page_id).document_id)
-    saved = {"fact_id": fact.id, "tier": document.tier}
+    saved = {"fact_id": fact.id, "tier": document.tier, **({"hint": kept_as} if kept_as else {})}
     if args.item == "adjusted_ebitda" and _note_reconciliation(ctx, fact):
         saved["also_saved"] = "ebitda_adjustments_published, because this document reconciles adjusted EBITDA to net income"
-    if known is None and value is not None and (near := _close_names(args.item)):
+    if known is None and kept_as is None and value is not None and (near := _close_names(args.item)):
         saved["hint"] = f"The calculator doesn't use '{args.item}'. If this is one of these figures, save it again under that name: {', '.join(near)}"
     return saved
 

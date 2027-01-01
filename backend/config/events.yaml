@@ -12,7 +12,7 @@ events:
   "13.25": {severity: critical, words: "wind(ing)?[- ]?up|wound up|receiver|liquidat|bankrupt|insolven|administrat(or|ion)|清盘|清盤|清算|破产|破產|接管", text: "Winding-up petition, receiver or similar for the company, its holding company or a major subsidiary"}
   "13.50": {severity: critical, words: "suspen|halt|停牌", text: "Trading suspended because results are late"}
   13.50A: {severity: critical, words: "adverse|disclaim|否定意见|否定意見|无法表示|無法表示", text: "Disclaimer or adverse audit opinion, not only about going concern"}
-  13.24A: {severity: critical, words: "suspen|halt|停牌", text: "Trading is suspended"}
+  13.24A: {severity: critical, words: "suspen|(?<!短暫)(?<!短暂)停牌", text: "Trading is suspended, and hasn't started again. A trading halt of a day or two before an announcement isn't a suspension"}
   float_significant_shortfall: {severity: critical, words: "float|public hands|公众|公眾", text: "Significant shortfall in the public float (A11.4)"}
   accounts_misstated: {severity: critical, words: "misstat|restat|false|fraud|inflat|虚假|虛假|错报|錯報|造假|舞弊", text: "Regulator or court found that audited accounts were materially misstated"}
   13.49-1: {severity: high, family: rules_governance, text: "Annual results later than 3 months after the year end"}

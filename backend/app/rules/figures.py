@@ -207,6 +207,17 @@ _RIGHT_ROW = {"long_term_borrowings": re.compile(r"exclud\w* (the )?current|non-
 NET_INVESTING = re.compile(r"net cash[^|\n]*invest", re.I)
 
 
+_PAYMENTS = re.compile(r"\b(purchases?|payments?|prepayments?|additions?|acquisitions?)\b[^\n|]{0,30}\b(of|for|to|on)\b", re.I)
+
+
+def _measure(fact: Fact) -> int:
+    """Capital spending is all cash paid, from the cash flow statement (A4.7): first what code added up there, then a payment row, then the company's own measure.
+
+    Tencent's own measure leaves out what it pays for content. One run used that, and the next one only the payments for property.
+    """
+    return 0 if fact.item != "capital_spending" or fact.saved_by == "code" else 1 if _PAYMENTS.search(fact.quote) else 2
+
+
 def _wrong_row(fact: Fact) -> bool:
     if fact.item == "capital_spending":
         return bool(NET_INVESTING.search(fact.quote))  # Sales and other investments are netted in it
@@ -216,7 +227,7 @@ def _wrong_row(fact: Fact) -> bool:
 def _rank(fact: Fact, sources: dict[str, SourceInfo], prefer: frozenset[str]) -> tuple:
     source = sources.get(fact.id, SourceInfo("D"))
     newest = -(source.published_on.toordinal() if source.published_on else 0)
-    return (fact.id not in prefer, {"group": 0, "company": 1, "segment": 2}[fact.scope], _wrong_row(fact), TIER_ORDER[source.tier], not fact.restated, newest, not _own_label(fact), _caution(fact), fact.id)
+    return (fact.id not in prefer, {"group": 0, "company": 1, "segment": 2}[fact.scope], _wrong_row(fact), TIER_ORDER[source.tier], _measure(fact), not fact.restated, newest, not _own_label(fact), _caution(fact), fact.id)
 
 
 _FORWARD = re.compile(r"\b(forward|fwd|forecast\w*|estimate[ds]?|projected|prospective|consensus|ntm|next[- ](twelve|12|year)\w*|expected earnings|one-year ahead)\b|\b(20[2-9]\d|fy\s?\d\d)\s?[ef]\b|预测|預測|预期|預期|动态市盈率|動態市盈率", re.I)

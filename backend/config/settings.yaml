@@ -139,6 +139,8 @@ search_depth: advanced
 
 # Price sites whose terms forbid automated collection (checked on 1 January 2027). Agents never open them. The price box alone asks Yahoo for a price: see market_data.
 no_automated_reading: [finance.yahoo.com, stockanalysis.com]
+# Pages of search engines are no source. When the search credits ran out, agents opened DuckDuckGo's result pages instead and stored them.
+search_engines: [duckduckgo.com, google.com, google.com.hk, bing.com, baidu.com, search.yahoo.com, search.brave.com, yandex.com, sogou.com, startpage.com, ecosia.org]
 # The share price. Yahoo Finance is asked first. The project owner decided this on 1 January 2027, although Yahoo's terms forbid it. It needs no key, and can stop at any time.
 # The backup is Marketstack, with MARKETSTACK_API_KEY in backend/.env. Its free plan has codes such as 0700.HK and 100 requests a month, for non-commercial use. Without both, the person types the price.
 # keep_new_seconds: how long a price of today, or a failure, is kept. rest_seconds: how long a service isn't asked after "too many requests".

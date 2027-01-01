@@ -699,3 +699,112 @@ def test_the_cross_checker_gets_every_fact_and_each_source_once(store):
     assert {fact["fact_id"] for fact in given["facts"]} == {one.id, two.id, said.id} and "facts_not_shown" not in given  # What is in doubt, or in words, comes whole
     assert fine.id in given["figures_that_agree"]["EQ-1"]["operating_profit, RMB million"] and "241562" in given["figures_that_agree"]["EQ-1"]["operating_profit, RMB million"]
     assert len(given["sources"]) == 1 and given["sources"]["S1"]["document_id"] and all(fact["source"].startswith("S1, page") and fact["quote"] for fact in given["facts"])
+
+
+# ------------------------------------------------------------------ capital spending (A4.7): "all cash paid … take the figures from the cash flow statement"
+INVESTING = """CONSOLIDATED STATEMENT OF CASH FLOWS
+For the year ended 31 December 2025
+2025 2024
+RMB’Million RMB’Million
+Cash flows from operating activities
+Cash generated from operations 347,751 304,705
+Income tax paid (44,699) (46,184)
+Net cash flows generated from operating activities 303,052 258,521
+Cash flows from investing activities
+Payments for business combinations, net of cash acquired (11,541) (7,847)
+Purchase of/prepayments for property, plant and equipment,
+construction in progress and investment properties (87,482) (62,927)
+Proceeds from disposal of property, plant and equipment 152 203
+Purchase of/prepayments for intangible assets (25,399) (26,394)
+Refund from/(payments for) land use rights 6 (6,727)
+Payments for acquisition of investments in associates (24,637) (1,967)
+Payments for acquisition of financial assets at fair value through
+other comprehensive income (73,517) (14,022)
+Interest received 14,534 14,913
+Dividends received 6,500 3,521
+Net cash flows used in investing activities (205,732) (122,187)"""
+
+
+def test_capital_spending_is_every_payment_in_the_cash_flow_statement(store):
+    """Two runs on Tencent gave HKD 796 and HKD 756 a share, because one used the company's own measure and the other only what it paid for property."""
+    from app.tools import call_tool
+    found = {line.end.year: (int(line.amount), line.sum) for line in statement_figures([("p", INVESTING)]) if line.item == "capital_spending"}
+    assert found == {2025: (112875, "87,482 + 25,399 - 6"), 2024: (96048, "62,927 + 26,394 + 6,727")}
+    ctx, case = tencent(store, SALES, INVESTING + "\n\f", "Capital expenditures (d) 79,198 76,760\nRMB million")
+    pages = store.pages(case.id)
+    fill_statements(ctx)
+    own = call_tool(ctx, "financial", "save_fact", {"question_id": "EQ-2", "item": "capital_spending", "value": "79,198", "unit": "currency", "currency": "RMB", "scale": "million", "period_start": "2025-01-01", "period_end": "2025-12-31", "page_id": pages[-1].id, "quote": "Capital expenditures (d) 79,198 76,760"})
+    assert "already added up all cash paid" in own["hint"]
+    held = [(fact.item, fact.value) for fact in store.facts(case.id) if fact.item.startswith("capital_spending") and fact.period_end.year == 2025]
+    assert sorted(held) == [("capital_spending", "112875"), ("capital_spending_stated", "79198")]
+
+
+def test_what_code_added_up_comes_before_the_companys_own_measure():
+    from app.rules.figures import _measure
+    row = lambda quote, by: SimpleNamespace(item="capital_spending", quote=quote, saved_by=by)  # noqa: E731
+    assert [_measure(row("Purchase of property (87,482)", "code")), _measure(row("Purchase of property, plant and equipment (87,482)", "researcher_goal")), _measure(row("Capital expenditures (d) 79,198", "researcher_goal"))] == [0, 1, 2]
+
+
+# ------------------------------------------------------------------ found with a struggling company
+NWD_SHEET = """Consolidated Statement of Financial Position
+As at 30 June 2026
+2026 2025
+Note HK$m HK$m
+Equity
+Share capital 33 78,382.1 78,382.1
+Total equity 184,816.4 206,736.9
+Liabilities
+Non-current liabilities
+Long-term borrowings 36 124,078.4 143,942.1
+Lease liabilities 37 1,565.1 3,415.1
+131,333.9 155,882.0
+Current liabilities
+Creditors, accrued charges and contract liabilities 39 37,401.8 40,173.9
+Current portion of long-term borrowings 36 23,856.0 6,520.0
+Short-term borrowings 36 652.8 474.0
+Lease liabilities 37 555.2 655.8
+Total liabilities 206,880.6 213,528.1
+Total equity and liabilities 391,697.0 420,265.0"""
+
+
+def test_accounts_in_millions_with_a_decimal_are_read():
+    """Code read nothing at all from New World's accounts, because "19,992.2" wasn't a number to it."""
+    found = {line.item: (line.value, line.scale, line.sum) for line in statement_figures([("p", NWD_SHEET)]) if line.end.year == 2026}
+    assert found["total_equity"][:2] == ("184,816.4", "million") and found["long_term_borrowings"][0] == "124,078.4" and found["total_liabilities"][0] == "206,880.6"
+    assert found["short_term_debt"][0] == "24508.8" and "23,856.0" in found["short_term_debt"][2] and "652.8" in found["short_term_debt"][2]
+    from app.tools.statements import _LINES
+    import re as regex
+    paid = next(pattern for where, _, pattern, name in _LINES if name == "dividends_paid")
+    assert regex.fullmatch(paid, "dividends paid to the company’s shareholders") and not regex.fullmatch(paid, "dividends paid to non-controlling shareholders")
+
+
+def test_one_page_has_one_unit(store):
+    """A live run saved total assets in thousands beside equity in millions, and liabilities came to -47,083% of assets, "Healthy"."""
+    from app.tools import call_tool
+    ctx, case = tencent(store, "Financial Highlights\nFY2026 HK$m | FY2025 HK$m\nTotal assets | 391,697.0 | 420,265.0\nRevenues | 19,992.2 | 27,680.5\nCapital expenditure amounted to HK$11.8 billion in the year.")
+    page = store.pages(case.id)[0]
+    save = lambda item, value, scale, quote, start=None: call_tool(ctx, "goal", "save_fact", {"question_id": "EQ-1", "item": item, "value": value, "unit": "currency", "currency": "HKD", "scale": scale, "period_start": start, "period_end": "2026-06-30", "page_id": page.id, "quote": quote})  # noqa: E731
+    assert "in millions, not in thousands" in save("total_assets", "391,697.0", "thousand", "Total assets | 391,697.0 | 420,265.0")["error"]
+    assert "fact_id" in save("total_assets", "391,697.0", "million", "Total assets | 391,697.0 | 420,265.0")
+    assert "fact_id" in save("capital_spending", "11.8", "billion", "Capital expenditure amounted to HK$11.8 billion", "2025-07-01")
+
+
+def test_a_short_trading_halt_isnt_a_suspension(store):
+    """A one-day halt before a rights issue was counted as a suspension, which is critical, and that alone made the decision "Sell"."""
+    from app.agents.checking import confirm_events
+    from app.tools import call_tool
+    ctx, case = tencent(store, "13 Nov 2026 Trading Halt\nTrading in the shares has been suspended since 2 March 2026 and remains suspended.", share_price="2.5", share_price_currency="HKD", share_price_date=date(2026, 12, 31))
+    page = store.pages(case.id)[0]
+    save = lambda quote, day: call_tool(ctx, "legal", "save_fact", {"question_id": "COM-4", "item": "trading_suspended", "text_value": "Trading in the shares was suspended", "event_rule": "13.24A", "period_end": day, "page_id": page.id, "quote": quote})  # noqa: E731
+    assert "doesn't say that this happened" in save("13 Nov 2026 Trading Halt", "2026-11-13")["error"]
+    store.update_case(case.id, intake=case.intake.model_copy(update={"share_price": "2.5", "share_price_currency": "HKD", "share_price_date": date(2026, 12, 31)}))
+    assert "fact_id" in save("Trading in the shares has been suspended since 2 March 2026", "2026-03-02")
+    confirm_events(ctx)
+    assert not any(fact.event_rule for fact in store.facts(case.id))  # There is a price of 31 December, so they trade again
+
+
+def test_a_search_engines_page_is_no_source(store):
+    from app.tools import call_tool
+    ctx, case = tencent(store, INCOME)
+    answer = call_tool(ctx, "business", "fetch_page", {"url": "https://html.duckduckgo.com/html/?q=Good+Company+news"})
+    assert "isn't a source" in answer["error"] and len(store.documents(case.id)) == 1

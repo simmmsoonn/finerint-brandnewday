@@ -219,6 +219,8 @@ def _fetch(ctx: "Context", args: FetchPage) -> dict[str, Any]:
     for document in ctx.store.documents(ctx.case_id):
         if document.url == args.url or (document.kind == "filing" and document.url and _file_key(document.url) == _file_key(args.url)):
             return _stored(ctx, document.id, "This page is already stored")
+    if on_site((urlsplit(args.url).hostname or "").lower(), config()["search_engines"]) and not sends_on(args.url):
+        raise ToolProblem("A search engine's page isn't a source. Use web_search. If its credits are used up, work with the stored documents, open a page whose address you know, or report a gap")
     if _by_hand_only(args.url):
         raise ToolProblem("This site doesn't allow automated collection. Use another source. The share price comes from the user")
     site = (urlsplit(args.url).hostname or "").lower()
