@@ -16,6 +16,7 @@ from ..rules.engine import about_a_loan
 from ..rules.figures import code as currency_code
 from ..rules.figures import company_words
 from ..rules.prices import price_problem, say
+from ..rules.sources import home_of
 from ..schemas import Case
 from ..settings import config
 from ..tools.market import NoPrice
@@ -290,7 +291,11 @@ def tried_before(store: OwnerStore, case: Case) -> dict[str, Any] | None:
     """What the early look found out, if it was for the company that the case is about now."""
     run = store.latest_run(case.id)
     tried = (run or {}).get("state", {}).get("own_reports") if run else None
-    return tried if tried and tried.get("company") == company_key(case) else None
+    if not tried or tried.get("company") != company_key(case):
+        return None
+    # The website can be new: without search credits nobody finds it, and the person gives it on the approval screen. Then the reports are looked for again
+    fresh_site = "website" in tried and not tried.get("stored") and home_of(case.company.website) and home_of(case.company.website) != home_of(tried["website"])
+    return None if fresh_site else tried
 
 
 def started_without(store: OwnerStore, case: Case, *, looked: bool = True) -> list[str]:

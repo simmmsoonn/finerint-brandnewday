@@ -4,7 +4,7 @@ from __future__ import annotations
 import copy
 import threading
 import time
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -108,6 +108,8 @@ class Context:
         self.inbox: dict[str, Any] = {}  # Results handed in by submit_decision, for one agent at a time
         self.working_on: list[str] = []  # The questions of the researcher who has this context
         self.search_hits: dict[str, SearchHit] = {}
+        self.missing_pages: Counter[str] = Counter()  # Addresses that didn't exist, by site. Agents guess them, and one live run tried 85
+        self.known_links: set[str] = set()  # Links that a page of the company gave
         self.refused_sites: set[str] = set()  # Sites that turned the app away. They aren't tried again in this run
         self.own_files: set[str] = set()  # Addresses outside the company's site that its own site sent us to, such as its investor relations file server
         self.wrapping_up = False  # True once the research is over. The time limit ends the research, never the report

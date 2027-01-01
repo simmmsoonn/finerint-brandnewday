@@ -59,6 +59,7 @@ limits:
   update_minutes: 3
   cross_checker_steps: 16
   facts_for_cross_checker: 320  # It saw 140 before, and then spent three turns listing the others
+  missing_pages_per_site: 5  # After so many addresses that don't exist, only links from a page or a search are opened on that site
   lookups_at_once: 4  # Searches and pages that one agent asks for in one answer
   intake_steps: 14
   decision_runs: 3

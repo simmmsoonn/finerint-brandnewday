@@ -224,6 +224,8 @@ def _fetch(ctx: "Context", args: FetchPage) -> dict[str, Any]:
     if _by_hand_only(args.url):
         raise ToolProblem("This site doesn't allow automated collection. Use another source. The share price comes from the user")
     site = (urlsplit(args.url).hostname or "").lower()
+    if ctx.missing_pages[site] >= config()["limits"]["missing_pages_per_site"] and hit is None and args.url not in ctx.known_links and urlsplit(args.url).path.strip("/"):
+        raise ToolProblem(f"{ctx.missing_pages[site]} addresses on {site} didn't exist, so don't guess any more there. Open its home page or a link that a page gave you, use another source, or report a gap")
     try:
         if site in ctx.refused_sites:
             raise Blocked("This site has already refused automatic access in this run")
@@ -231,6 +233,8 @@ def _fetch(ctx: "Context", args: FetchPage) -> dict[str, Any]:
     except (Blocked, ServiceError) as error:
         if _closed_to_us(error):
             ctx.refused_sites.add(site)
+        if "doesn't exist" in str(error):
+            ctx.missing_pages[site] += 1
         address = args.url if not sends_on(args.url) else getattr(error, "address", args.url)  # Where a search service's link led, even if that page doesn't let us in
         if sends_on(address):
             raise ToolProblem("This is a temporary link of a search service, and the page behind it couldn't be found. Use another source with its own address") from error
@@ -273,6 +277,7 @@ def _fetch(ctx: "Context", args: FetchPage) -> dict[str, Any]:
         if both:
             answer["search_extract_page_id"] = ctx.store.page_ids(ctx.case_id, answer["document_id"])[-1]
             answer["search_extract"] = seen[:1500]
+    ctx.known_links.update(link["url"] for link in links)
     return {**answer, "links_on_this_page": links} if links else answer
 
 
@@ -356,7 +361,8 @@ def is_annual_report(pages: list[str]) -> bool:
     """
     front = " ".join(pages[:12]).casefold()
     announced = re.search(r"(annual|interim|final|quarterly) results(\s+announcement)?", " ".join(pages[:2]).casefold())
-    return "annual report" in front and not announced and any(_AUDIT_REPORT.search(page) for page in pages)
+    cover = len(pages[0]) < 700 and "annual report" in pages[0].casefold() if pages else False  # A calendar behind the cover can name the interim results
+    return "annual report" in front and (cover or not announced) and any(_AUDIT_REPORT.search(page) for page in pages)
 
 
 def _store_file(ctx: "Context", url: str, title: str, content: bytes, result: Any, kind: str, published: date | None) -> dict[str, Any]:

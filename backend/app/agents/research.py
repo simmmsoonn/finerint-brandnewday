@@ -117,7 +117,7 @@ def bring_own_reports(ctx: "Context") -> None:
             ctx.say("financial", f"The site that holds {' and '.join(entry['words'] for entry in unread)} doesn't allow automatic reading")
         if ctx.run_id:
             state = ctx.store.latest_run(ctx.case_id)["state"]
-            ctx.store.save_run(ctx.run_id, state={**state, "own_reports": {"company": company_key(ctx.case), "stored": [document.id for document in stored], "unread": unread}})
+            ctx.store.save_run(ctx.run_id, state={**state, "own_reports": {"company": company_key(ctx.case), "website": ctx.case.company.website, "stored": [document.id for document in stored], "unread": unread}})
     except Stopped:
         raise
     except Exception as error:  # Only a head start. The researchers look for themselves too

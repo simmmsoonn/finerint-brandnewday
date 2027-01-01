@@ -837,3 +837,38 @@ def test_what_matters_most_stands_first_in_what_we_couldnt_confirm():
     made = builder([], gaps=[gap("A page of www.example.com", "EQ-3", "error"), gap("Market shares", "COM-3"), gap("The cost of equity", "EQ-3")], coverage=[SimpleNamespace(id="EQ-3", critical=True), SimpleNamespace(id="COM-3", critical=False)])
     made.said = lambda *keys: []
     assert [row[0] for row in made.unconfirmed()[0].rows] == ["The cost of equity", "Market shares", "A page of www.example.com"]
+
+
+# ------------------------------------------------------------------ without search credits
+def test_reports_are_looked_for_again_when_the_person_gives_the_website(store):
+    """Without search credits nobody finds the company's website. The person then gives it on the approval screen, and the bank's reports were never looked for."""
+    from app.agents.crucial import company_key, tried_before
+    ctx, case = tencent(store, INCOME)
+    case = store.update_case(case.id, company=case.company.model_copy(update={"website": None}))
+    run = store.start_run(case.id, {}, {}, {"own_reports": {"company": company_key(case), "website": None, "stored": [], "unread": []}})
+    assert tried_before(store, case)
+    case = store.update_case(case.id, company=case.company.model_copy(update={"website": "www.goodcompany.com"}))
+    assert tried_before(store, case) is None
+    store.save_run(run, state={"own_reports": {"company": company_key(case), "website": "https://goodcompany.com/ir", "stored": [], "unread": []}})
+    assert tried_before(store, case)  # The same site was already looked at
+
+
+def test_an_annual_report_with_a_calendar_behind_its_cover_is_one():
+    from app.tools.research import is_annual_report
+    audit = "Independent Auditor's Report to the Members of Good Bank"
+    assert is_annual_report(["Celebrating 105 years\nAnnual Report\nGood Bank", "Financial calendar. 2024 interim results announced 22 August 2024", audit])
+    assert not is_annual_report(["Announcement of annual results for the year. " * 20 + "The annual report will be sent to the shareholders", "x", audit])
+
+
+def test_an_agent_cant_guess_addresses_for_ever(store):
+    from app.data.net import Blocked
+    from app.tools import call_tool
+    ctx, case = tencent(store, INCOME)
+
+    def missing(url):
+        raise Blocked("This page doesn't exist")
+    ctx.services.web = SimpleNamespace(fetch=missing)
+    errors = [call_tool(ctx, "business", "fetch_page", {"url": f"https://www.example.com/report{number}.pdf"})["error"] for number in range(7)]
+    assert [error.startswith("This page doesn't exist") for error in errors] == [True] * 5 + [False] * 2 and "don't guess any more" in errors[-1]
+    ctx.known_links.add("https://www.example.com/real.pdf")
+    assert "doesn't exist" in call_tool(ctx, "business", "fetch_page", {"url": "https://www.example.com/real.pdf"})["error"]  # A link from a page is still tried
