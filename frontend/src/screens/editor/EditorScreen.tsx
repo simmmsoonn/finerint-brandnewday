@@ -24,7 +24,7 @@ export function EditorScreen({ id }: { id: string }) {
   const failed = current.error ?? (notReady ? null : report.error);
   if (current.data && report.data && !notReady)
     return (
-      <Shell page="editor" current={current.data} step="report" className="edapp">
+      <Shell page="editor" current={current.data} step="report" className="edapp" bare>
         <Editor current={current.data} data={report.data} />
       </Shell>
     );

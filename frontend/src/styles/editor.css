@@ -5,7 +5,7 @@
   .app .bul{padding-left:36px;list-style:disc}.bul li{padding:3px 0;list-style:disc}
   .app.edapp{height:100vh;min-height:0}
   .ed{display:flex;flex:1;flex-direction:column;min-height:0}
-  .edbar{padding:4px 20px 12px;border-bottom:1px solid var(--line)}
+  .edbar{padding:12px 20px;border-bottom:1px solid var(--line)}
   .app .edbar h1{font-size:22px}
   .modes{display:flex;padding:3px;background:var(--raised);border-radius:8px}
   .modes button{min-height:38px;padding:4px 16px;color:var(--soft);background:none;border:0;border-radius:6px;cursor:pointer}
@@ -51,7 +51,7 @@
   @media(min-width:901px){.phead>span:last-child{flex:none} }
   @media(max-width:900px){
     .app.edapp{height:auto;min-height:100vh}
-    .edbar{display:contents}.edbar>.row{padding:4px 20px 0}.app .edbar .note{margin:12px 20px 0}
+    .edbar{display:contents}.edbar>.row{padding:12px 20px 0}.app .edbar .note{margin:12px 20px 0}
     .tools{position:sticky;top:6px;z-index:5;flex:none;flex-wrap:nowrap;margin:12px 8px;overflow-x:auto;box-shadow:0 2px 8px rgb(22 20 15/12%)}.tools>*{flex:none}
     .sheets{padding-inline:8px}.sheet{min-height:0}.sky{height:300px}
     .app .skytop{right:24px;left:24px}.app .stamp{left:24px;max-width:calc(100% - 48px);padding:18px 20px}
