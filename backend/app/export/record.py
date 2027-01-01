@@ -876,7 +876,9 @@ class Builder:
     def unconfirmed(self) -> list[Item]:
         """What matters to the decision first. The rest is counted, and stands in the appendix."""
         most = report_formats()["shared"]["unconfirmed"]["most"]
+        critical = {question.id for question in self.data.coverage if question.critical}
         gaps = list({gap.item.casefold(): gap for gap in self.data.gaps}.values())
+        gaps.sort(key=lambda gap: 2 if gap.reason == "error" and gap.item.startswith(("A page of", "An answer of", "fetch_page")) else gap.question_id not in critical and gap.reason != "error")  # One page that didn't open matters least
         rows = [[plain(gap.item).rstrip("."), _WHY[gap.reason], plain(gap.request)] for gap in gaps]
         made = [_table("", [("Missing", 36), ("Why", 26), ("What would settle it", 38)], rows[:most])] if rows else [_p("No gap is on record.")]
         if len(rows) > most:

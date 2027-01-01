@@ -819,3 +819,21 @@ def test_y10_the_newest_report_gives_the_segments(store):
     fill_statements(ctx)
     found = {(fact.text_value, fact.period_end.year): fact.value for fact in store.facts(case.id) if fact.item == "segment_revenue"}
     assert found["Marketing Services", 2025] == "144973" and found["Marketing Services", 2024] == "121374" and len(found) == 8
+
+
+def test_the_report_never_talks_about_our_own_records(store):
+    """A loan report explained a contradiction with an "extraction unit error", and listed "fetch_page failed" as missing information."""
+    from app.tools.base import _record_gap
+    from app.tools.records import _RECORD_KEEPING
+    assert all(_RECORD_KEEPING.search(text) for text in ("Extraction unit error plus different scope", "the gap comes from a recording-unit error", "the stored figure itself is unusable"))
+    assert not any(_RECORD_KEEPING.search(text) for text in ("The bank counts pledged deposits, and the company doesn't", "The unit holders approved it", "A restated figure replaces the old one"))
+    ctx, case = tencent(store, INCOME)
+    _record_gap(ctx, "goal", "fetch_page", {"url": "https://www.example.com/news/1"}, "The page didn't answer")
+    assert [gap.item for gap in store.gaps(case.id)] == ["A page of www.example.com"]
+
+
+def test_what_matters_most_stands_first_in_what_we_couldnt_confirm():
+    gap = lambda item, question, reason="not_found": SimpleNamespace(item=item, question_id=question, reason=reason, request="Ask for it", tried=[])  # noqa: E731
+    made = builder([], gaps=[gap("A page of www.example.com", "EQ-3", "error"), gap("Market shares", "COM-3"), gap("The cost of equity", "EQ-3")], coverage=[SimpleNamespace(id="EQ-3", critical=True), SimpleNamespace(id="COM-3", critical=False)])
+    made.said = lambda *keys: []
+    assert [row[0] for row in made.unconfirmed()[0].rows] == ["The cost of equity", "Market shares", "A page of www.example.com"]

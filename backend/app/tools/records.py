@@ -725,7 +725,7 @@ def compare_facts(ctx: "Context", agent: str, args: CompareFacts) -> dict[str, A
 
 
 # In a live run, "these bonds are filed under what the bank owes" was logged, and the report then explained it to the reader.
-_RECORD_KEEPING = re.compile(r"\b(filed|label(l)?ed|saved|stored|tagged|placed|recorded|classified) (under|as|in)\b[^.]{0,60}\b(LEN|COM|EQ|STA|USER)-\d|\bfact(s)? label(l)?ed\b|\bfact_[0-9a-f]{6}|\bquestion (LEN|COM|EQ|STA)-\d", re.I)
+_RECORD_KEEPING = re.compile(r"\b(filed|label(l)?ed|saved|stored|tagged|placed|recorded|classified) (under|as|in)\b[^.]{0,60}\b(LEN|COM|EQ|STA|USER)-\d|\bfact(s)? label(l)?ed\b|\bfact_[0-9a-f]{6}|\bquestion (LEN|COM|EQ|STA)-\d|\b(extraction|recording|transcription|data[- ]entry|unit|scale)([- ]unit)? (error|mistake)\b|\bstored (figure|value|amount|unit|scale)\b|\b(wrongly|incorrectly) (stored|saved|recorded)\b", re.I)
 
 
 _SECURITY = r"(bonds?|notes?|debentures?|shares|securities)"
