@@ -39,6 +39,13 @@ def test_older_amounts_become_those_of_the_ratio(mgm):
     assert said(mgm, "L8", "Borrowings of 18.96 billion against equity of 3.25 billion are high.") == "Borrowings of 17.95 billion against equity of 3.82 billion are high (figures at 30 June 2026)."
 
 
+def test_a_second_look_changes_nothing(mgm):
+    for code, text in (("L7", "Stripping 240 million of stock from HK$6,240 million leaves 0.49x."), ("L8", "Borrowings of HK$18,956 million are high."), ("L7", "It is thin. Operating cash flow of HK$8,738 million helps.")):
+        once = said(mgm, code, text)
+        assert said(mgm, code, once) == once
+    assert said(mgm, "L8", "At 30 June 2026 borrowings of HK$17,953 million were high.") == "At 30 June 2026 borrowings of HK$17,953 million were high."
+
+
 def test_right_amounts_and_words_without_amounts_stay(mgm):
     for text in ("No benchmark is available, so it stays capped at Warning.", "At 30 June 2026 current liabilities were HK$11,464 million.", "The ratio of 0.49x is well below 1.00x, and 49% is low."):
         assert said(mgm, "L7", text) == text

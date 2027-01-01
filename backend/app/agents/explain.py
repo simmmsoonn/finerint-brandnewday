@@ -140,7 +140,7 @@ class Amounts:
                 sure = bool(only and fits and all(fact.item in only for fact in fits)) or len(str(figure.value).replace(".", "").strip("0")) >= 3  # "240 million" fits many facts, but only one of this ratio
                 change = bool(_CHANGED.search(part[:match.start()]))
                 current = [held for held in self.now.values() if _is(held.amount, held.currency, figure)]
-                named = any(_names_period(part, fact.period_start, fact.period_end) for fact in fits)
+                named = any(_names_period(part, fact.period_start, fact.period_end) for fact in fits) or any(_names_period(part, None, held.end) for held in current)
                 newer = {} if change or named or current or not sure else {(held.item, held.end): held for fact in fits if (held := self._newer(fact))}
                 targets = {held.amount.value for held in newer.values()}
                 stop = match.start() + len(match.group(0).rstrip(" ,"))
