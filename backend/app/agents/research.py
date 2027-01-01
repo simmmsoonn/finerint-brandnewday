@@ -172,7 +172,8 @@ def fill_statements(ctx: "Context") -> int:
     case, added = ctx.case, 0
     if case.company_type != "ordinary" or case.company.cik:
         return 0
-    homes, ranks = _homes(ctx), {document.id: document.tier for document in ctx.store.documents(ctx.case_id)}
+    homes = _homes(ctx)
+    ranks = {document.id: (document.tier, -(document.published_on.toordinal() if document.published_on else 0)) for document in ctx.store.documents(ctx.case_id)}  # The newest report first: it holds the newest year, and corrects the one before
     sources = page_sources(ctx)
     mine = [fact for fact in ctx.store.facts(ctx.case_id) if fact.value is not None and fact.period_end and same_company(fact.company, case.company.legal_name) and fact.scope == "group" and sources[fact.page_id][0].tier in ("A", "B")]
     good = {(fact.item, fact.period_end, _months(fact.period_start, fact.period_end)) for fact in mine}
@@ -229,7 +230,7 @@ def _save_segments(ctx: "Context", pages: list[tuple[str, str]], printed: list[L
     scale, added = sales[0].scale, 0
     for name, line in revenue_parts(pages, {line.end: abs(line.amount) for line in sales if line.scale == scale}, scale):
         if 0 <= (case.as_of_date - line.end).days <= 800:
-            ctx.store.add_fact(ctx.case_id, question_id=homes["segment_revenue"], company=case.company.legal_name, scope="segment", item="segment_revenue", value=format(line.amount, "f"), text_value=name[:200], unit="currency", currency=line.currency, scale=line.scale, period_start=line.start, period_end=line.end,
+            ctx.store.add_fact(ctx.case_id, question_id=homes["segment_revenue"], company=case.company.legal_name, scope="segment", item="segment_revenue", value=format(line.amount, "f"), text_value=name.strip(" *#^†‡")[:200], unit="currency", currency=line.currency, scale=line.scale, period_start=line.start, period_end=line.end,
                                page_id=line.page_id, quote=line.row, saved_by="code")
             added += 1
     return added

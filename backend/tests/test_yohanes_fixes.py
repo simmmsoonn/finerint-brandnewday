@@ -808,3 +808,14 @@ def test_a_search_engines_page_is_no_source(store):
     ctx, case = tencent(store, INCOME)
     answer = call_tool(ctx, "business", "fetch_page", {"url": "https://html.duckduckgo.com/html/?q=Good+Company+news"})
     assert "isn't a source" in answer["error"] and len(store.documents(case.id)) == 1
+
+
+def test_y10_the_newest_report_gives_the_segments(store):
+    """Read in any order, the older report came first once. The table then had no change for a segment that was written with a star."""
+    ctx, case = tencent(store, "Nothing to read here.")
+    old = SALES.replace("31 December 2025\n2025 2024", "31 December 2024\n2024 2023").replace("369,281 319,168", "319,168 298,375").replace("Marketing Services 144,973 121,374", "Marketing Services* 121,374 101,482").replace("229,435 211,956", "211,956 203,763").replace("8,077 7,759", "7,759 5,395").replace("751,766 660,257", "660,257 609,015").replace("Operating profit 241,562 208,099", "Operating profit 208,099 160,074").replace("277,249 241,485", "241,485 161,324").replace("(47,448) (45,018)", "(45,018) (43,276)").replace("229,801 196,467", "196,467 118,048")
+    for title, text, day in (("2024 report", old, date(2025, 4, 8)), ("2025 report", SALES, date(2026, 4, 9))):
+        store.add_document(case.id, title=title, kind="upload", document_type="annual_report", tier="A", content=title.encode(), pages=[{"text": SUMMARY}, {"text": text}], published_on=day, origin=title)
+    fill_statements(ctx)
+    found = {(fact.text_value, fact.period_end.year): fact.value for fact in store.facts(case.id) if fact.item == "segment_revenue"}
+    assert found["Marketing Services", 2025] == "144973" and found["Marketing Services", 2024] == "121374" and len(found) == 8
