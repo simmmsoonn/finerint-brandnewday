@@ -42,7 +42,7 @@ class _Style:
 
     @classmethod
     def of(cls, name: DesignName) -> "_Style":
-        page, photo = DESIGNS[name].page, PHOTOS / f"{name}.jpg"
+        page, photo = DESIGNS[name].page, PHOTOS / ("dusk-view.jpg" if name == "dusk" else f"{name}.jpg")  # The first photo of Dusk is a whole page
         return cls(page.ink, page.strong, page.head_back if page.head_back and page.head_ink == "#ffffff" else page.title if page.title != "#ffffff" else page.ink, page.shade, page.paper, page.serif, photo if photo.is_file() else None)
 
 

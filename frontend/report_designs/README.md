@@ -29,8 +29,8 @@ Save the Word file as PDF from Microsoft Word, because other programs can place 
 
 The fonts are not included because they belong to Microsoft and Apple. By default the code uses the ones that come with Microsoft Word on a Mac. On another computer, set `REPORT_FONTS` to the folder with the Office fonts and `REPORT_SYSTEM_FONTS` to the folder with Arial.
 
-## Not connected to the app yet
+## In the app
 
-The app's design picker offers designs 1 to 6 and draws them with its own code in `backend/app/export`. Designs 7 to 12 are only here for now.
+The app's design menu offers all twelve, and our own House Style. It draws them with its own code: `backend/app/export/designs.py` and `covers.py` for the PDF, and `frontend/src/styles/designs.css` for the editor. The photos there are smaller copies of the ones here.
 
 Photo sources are in `../sample_report_output/photo-sources.md`.

@@ -243,7 +243,7 @@ def test_every_design_holds_the_whole_report(finished, design):
     long = "word " * 900
     pages = pdf_of(f"<h1>{'Name ' * 40}</h1><p class='lead'>{long}coverend</p>", f"<h1>Our view</h1><div class='side'><div><p>{long * 3}viewend</p></div><aside><p>box</p></aside></div>", f"<h2><span>1</span> {'Title ' * 40}</h2><p>{long}textend</p>", design=design, kind="Start-up investment research", company="Company " * 30, verdict="Model result: Don't invest for now (covers the borrower only, not a specific loan)")
     assert all(any(wanted in page for page in pages) for wanted in ("coverend", "viewend", "textend"))
-    assert all("Draft recommendation. Not advice." in page and "Edits were" in page for page in pages)
+    assert all("Draft recommendation. Not advice." in page and "Edits were" in " ".join(page.split()) for page in pages)
 
 
 def test_an_unknown_design_is_refused(lender):

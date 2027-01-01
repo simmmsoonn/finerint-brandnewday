@@ -3307,7 +3307,7 @@ export interface operations {
     document_pdf_api_cases__case_id__report_document_pdf_get: {
         parameters: {
             query?: {
-                design?: "house" | "nightline" | "broadsheet" | "mosaic" | "gallery" | "panorama" | "orbit";
+                design?: "house" | "nightline" | "broadsheet" | "mosaic" | "gallery" | "panorama" | "orbit" | "dusk" | "brick" | "cobalt" | "tide" | "pine" | "graphite";
             };
             header?: never;
             path: {
@@ -3340,7 +3340,7 @@ export interface operations {
     document_docx_api_cases__case_id__report_document_docx_get: {
         parameters: {
             query?: {
-                design?: "house" | "nightline" | "broadsheet" | "mosaic" | "gallery" | "panorama" | "orbit";
+                design?: "house" | "nightline" | "broadsheet" | "mosaic" | "gallery" | "panorama" | "orbit" | "dusk" | "brick" | "cobalt" | "tide" | "pine" | "graphite";
             };
             header?: never;
             path: {

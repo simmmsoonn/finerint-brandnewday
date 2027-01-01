@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+from dataclasses import replace
 from functools import lru_cache
 
 from reportlab.lib import colors
@@ -51,9 +52,40 @@ class Around:
             "gallery": (12 * mm, 84 * mm, self.width * 0.44 - 24 * mm),
             "panorama": (_LEFT, tall * 0.46 + 9 * mm, self.width * 0.56 - _LEFT - 10 * mm),
             "orbit": (_LEFT, tall * 0.645, self.wide),
+            "dusk": (_LEFT, 160 * mm + self._lines(self.wide, 30)[2], self.wide),
+            "brick": (_LEFT, 20 * mm + self._lines(self.wide, 28)[2], self.wide),
+            "cobalt": (12 * mm, 42 * mm + self._lines(62 * mm, 26)[2], 62 * mm),
+            "tide": (_LEFT, 146 * mm + self._lines(127 * mm, 28)[2], 127 * mm),
+            "pine": (_LEFT, 32 * mm + self._lines(self.wide, 34)[2], self.wide),
+            "graphite": (_LEFT, 160 * mm + 27 + 10 * mm, self.wide),
         }[name]
+        self.upper_end = {"brick": 97 * mm, "pine": 212 * mm}.get(name)  # Where the first part of a cover has to stop
+        self.numbers = {"brick": (_LEFT, 220 * mm, self.wide), "pine": (_LEFT, 233 * mm, self.wide)}.get(name)
+        # "Our view" with a photo: its least and most height, and the text's left side, its width, and its distance from the photo
+        self.view_sizes = {"dusk": (44, 84, _LEFT, self.wide, 9), "brick": (34, 78, _LEFT, self.wide, 9), "cobalt": (0, 0, 42 * mm, self.width - 57 * mm, 27), "tide": (20, 64, 27 * mm, 156 * mm, 10), "pine": (30, 54, _LEFT, self.wide, 9), "graphite": (40, 78, _LEFT, self.wide, 10)}.get(name)
+        self.view_tall, self.goes_on = 0.0, False  # goes_on: "Our view" needs a second page, without the photo
+        self.view_room = (_LEFT, 27 * mm, self.wide)  # Changed by fit_view
+
+    def fit_view(self, title: float, rest: float) -> tuple[float, float, float, float]:
+        """Makes the photo of "Our view" as tall as the text leaves room for. Returns the text's left side, top and width, and the gap under its title."""
+        least, most, left, wide, gap = self.view_sizes
+        over = self.name in ("dusk", "graphite")  # The title stands on the photo
+        free = self.height - 24 * mm - rest - gap * mm - (0 if over else title + 6)
+        self.view_tall = min(max(free, least * mm), most * mm)
+        if self.name == "dusk":
+            return left, self.view_tall - title - 14, wide, 14 + gap * mm
+        if self.name == "graphite":
+            return left, 15 * mm, wide, max(self.view_tall - 15 * mm - title, 0) + gap * mm
+        return left, self.view_tall + gap * mm, wide, 6
 
     # -------------------------------------------------------------- small parts
+    def _lines(self, most: float, size: float) -> tuple[list[str], list[str], float]:
+        """The decision, what it covers, and how tall both are together with their label."""
+        faces = _HEAD if self.design.cover.serif else _BODY
+        big = fit(self.decision, most, size, 3, self.design.cover.bold, faces)
+        small = fit(self.scope, most, 10, 3, False, _BODY) if self.scope else []
+        return big, small, 44 + size * 28 / 24 * len(big) + (14 * len(small) + 3 if small else 0)
+
     def _print_tall(self) -> float:
         return self.wide * 0.5
 
@@ -66,10 +98,10 @@ class Around:
         if palette.paper != "#ffffff":
             self._box(canvas, palette.paper, 0, 0, self.width, self.height)
 
-    def _picture(self, canvas, x: float, y: float, width: float, height: float) -> None:
+    def _picture(self, canvas, x: float, y: float, width: float, height: float, name: str | None = None) -> None:
         """The design's photo, cut to fill this place."""
         try:
-            photo = _photo(self.name)
+            photo = _photo(name or self.name)
             across, down = photo.getSize()
         except Exception as error:  # A missing or broken photo never fails a report. The place is then one plain colour
             log.warning("The cover photo of %s can't be used: %s", self.name, type(error).__name__)
@@ -91,24 +123,23 @@ class Around:
             write(canvas, left, 11 * mm + rise - index * 3.5 * mm, line, 7.8)
         write(canvas, left + (self.wide if wide is None else wide), 14.5 * mm + rise, str(document.page), 7.8, right=True)
 
-    def _stamp(self, canvas, left: float, *, low: float | None = None, high: float | None = None, back: str | None, ink: str, most: float, size: float = 24, least: float = 90, pad: float = 24) -> None:
+    def _stamp(self, canvas, left: float, *, low: float | None = None, high: float | None = None, back: str | None, ink: str, most: float, size: float = 24, least: float = 90, pad: float = 24, label: str | None = None) -> None:
         """The decision in its coloured box. The box stands on "low" or hangs from "high", and grows with its words."""
         head = _HEAD if self.design.cover.serif else _BODY
-        big, small = fit(self.decision, most - 2 * pad, size, 3), fit(self.scope, most - 2 * pad, 10, 3, False, _BODY) if self.scope else []
-        if head is _BODY:
-            big = fit(self.decision, most - 2 * pad, size, 3, True, _BODY)
+        big, small, tall = self._lines(most - 2 * pad, size)
         step = size * 28 / 24
         wide = max([*(wide_of(line, size, head, True) for line in big), *(wide_of(line, 10, _BODY, False) for line in small), least]) + 2 * pad
-        tall = 44 + step * len(big) + (14 * len(small) + 3 if small else 0)
         low = high - tall if low is None else low
         if back:
             self._box(canvas, back, left, low, wide, tall)
-        canvas.setFillColor(colors.HexColor(ink))
         y = low + tall - 27
+        canvas.setFillColor(colors.HexColor(label or ink))
         write(canvas, left + pad, y, self.label, 10)
+        canvas.setFillColor(colors.HexColor(ink))
         for line in big:
             y -= step
-            write(canvas, left + pad, y, line, size, bold=True, faces=head)
+            write(canvas, left + pad, y, line, size, bold=self.design.cover.bold, faces=head)
+        canvas.setFillColor(colors.HexColor(label or ink))
         for index, line in enumerate(small):
             y -= 14 if index else 17
             write(canvas, left + pad, y, line, 10)
@@ -207,17 +238,99 @@ class Around:
         self._stamp(canvas, _LEFT, low=self.height * 0.375, back="#c8982e", ink="#12372a", most=self.wide, size=20)
         self._foot(canvas, document, self.design.cover)
 
+    def _dusk(self, canvas, document) -> None:
+        look = self.design.cover
+        self._paper(canvas, look)
+        self._picture(canvas, 0, 0, self.width, self.height)
+        self._top_line(canvas, "#ffffff")
+        self._stamp(canvas, _LEFT, high=self.height - 160 * mm, back=None, ink=look.strong, label="#ffffff", most=self.wide, size=30, pad=0)
+        self._foot(canvas, document, look)
+
+    def _brick(self, canvas, document) -> None:
+        look = self.design.cover
+        self._paper(canvas, look)
+        self._picture(canvas, 0, self.height - 210 * mm, self.width, 112 * mm)
+        self._top_line(canvas, look.ink)
+        self._stamp(canvas, _LEFT, high=self.height - 20 * mm, back=None, ink=look.strong, label=look.ink, most=self.wide, size=28, pad=0)
+        self._foot(canvas, document, look)
+
+    def _cobalt(self, canvas, document) -> None:
+        look, left, across = self.design.cover, self.room[0], self.room[2]
+        self._box(canvas, look.paper, 0, 0, 86 * mm, self.height)
+        self._picture(canvas, 86 * mm, 0, self.width - 86 * mm, self.height)
+        canvas.setFillColor(colors.white)
+        for index, line in enumerate([*fit(self.kind, across, 11, 2, True, _BODY), self.day]):
+            write(canvas, left, self.height - 17 * mm - index * 14, line, 11, bold=line != self.day)
+        self._stamp(canvas, left, high=self.height - 42 * mm, back=None, ink="#ffffff", most=across, size=26, pad=0)
+        self._foot(canvas, document, look, left=left, wide=across)
+
+    def _tide(self, canvas, document) -> None:
+        look, across = self.design.cover, self.room[2]
+        self._picture(canvas, 0, 0, self.width, self.height)
+        self._box(canvas, "#ffffff", 0, 0, 160 * mm, self.height - 128 * mm)
+        canvas.setFillColor(colors.HexColor(look.ink))
+        write(canvas, _LEFT, self.height - 141 * mm, self.kind, 11, bold=True)
+        write(canvas, _LEFT + across, self.height - 141 * mm, self.day, 11, right=True)
+        self._stamp(canvas, _LEFT, high=self.height - 146 * mm, back=None, ink=look.accent, label=look.ink, most=across, size=28, pad=0)
+        self._foot(canvas, document, look, wide=across)
+
+    def _pine(self, canvas, document) -> None:
+        look = self.design.cover
+        self._box(canvas, self.design.numbers.paper, 0, 0, self.width, self.height)
+        self._picture(canvas, 0, self.height - 226 * mm, self.width, 226 * mm)
+        self._top_line(canvas, look.title)
+        self._stamp(canvas, _LEFT, high=self.height - 32 * mm, back=None, ink=look.title, most=self.wide, size=34, pad=0)
+        self._foot(canvas, document, self.design.numbers)
+
+    def _graphite(self, canvas, document) -> None:
+        look = self.design.cover
+        self._paper(canvas, look)
+        self._picture(canvas, 0, self.height - 160 * mm, self.width, 160 * mm)
+        self._top_line(canvas, "#ffffff")
+        self._stamp(canvas, _LEFT, low=self.height - 160 * mm - 27, back=look.accent, ink="#23272c", most=self.wide, size=30)
+        self._foot(canvas, document, look)
+
     # -------------------------------------------------------------- the other pages
     def more(self, canvas, document) -> None:
         """Where a cover with very much text goes on."""
         if self.name == "house":
             return self.text(canvas, document)
         canvas.saveState()
-        self._paper(canvas, self.design.cover)
-        self._foot(canvas, document, self.design.cover)
+        look = self.design.cover if self.design.cover.dark or self.design.cover.paper != "#ffffff" else self.design.page
+        self._paper(canvas, look)
+        self._foot(canvas, document, look)
         canvas.restoreState()
 
     def view(self, canvas, document) -> None:
+        """Our view. Six designs have a photo on it."""
+        if not self.design.picture:
+            return self.view_more(canvas, document)
+        canvas.saveState()
+        look, name, tall, top = self.design.view or self.design.page, f"{self.name}-view", self.view_tall, self.height - self.view_tall
+        self._paper(canvas, look)
+        left, wide = self.view_sizes[2], self.view_sizes[3]
+        if name == "dusk-view":
+            canvas.saveState()
+            clip = canvas.beginPath()
+            clip.roundRect(-20 * mm, top, 215 * mm, tall + 20 * mm, 14 * mm)
+            canvas.clipPath(clip, stroke=0, fill=0)
+            self._picture(canvas, 0, top, 195 * mm, tall, name)
+            canvas.restoreState()
+        elif name == "cobalt-view":
+            self._picture(canvas, 0, 57 * mm, 32 * mm, self.height - 57 * mm, name)
+            self._box(canvas, "#1b3a8f", 0, 0, 32 * mm, 57 * mm)
+        elif name == "tide-view":
+            self._picture(canvas, 0, 0, self.width, self.height, name)
+            self._box(canvas, "#ffffff", 15 * mm, 0, 180 * mm, self.height - tall)
+        elif name == "graphite-view":
+            self._box(canvas, "#f4b90f", 0, top, 72 * mm, tall)
+            self._picture(canvas, 72 * mm, top, self.width - 72 * mm, tall, name)
+        else:
+            self._picture(canvas, 0, top, self.width, tall, name)
+        self._foot(canvas, document, look, left=left, wide=wide)
+        canvas.restoreState()
+
+    def view_more(self, canvas, document) -> None:
         self._page(canvas, document, self.design.view or self.design.page)
 
     def text(self, canvas, document) -> None:
@@ -241,13 +354,23 @@ class Around:
                 canvas.setStrokeColor(colors.HexColor(colour))
                 canvas.setLineWidth(thick)
                 canvas.circle(width - 4 * mm, height - 2 * mm, radius * mm * 0.8, stroke=1, fill=0)
+        elif self.name == "cobalt":
+            self._box(canvas, look.shade, 0, 0, 9 * mm, height)
+            self._box(canvas, look.accent, 0, 0, 9 * mm, 57 * mm)
+        elif self.name == "tide":
+            self._box(canvas, look.title, 0, height - 18 * mm, width, 18 * mm)
+        elif self.name == "graphite":
+            self._box(canvas, "#f4b90f", 0, height - bar, width, bar)
+        elif self.name in ("dusk", "brick", "pine"):
+            self._box(canvas, look.accent, _LEFT, height - 17.5 * mm, self.wide, 0.7)
         else:
             self._box(canvas, look.ink, _LEFT, height - 17.5 * mm, self.wide, 1.4)
-        canvas.setFillColor(colors.HexColor(look.ink))
+        top = replace(look, ink="#ffffff", soft="#ffffff") if self.name == "tide" else look
+        canvas.setFillColor(colors.HexColor(top.ink))
         side = right - _LEFT - wide_of(self.kind, 8.4, _BODY, False) - 20
         name = fit(self.company, side * 0.6, 8.4, 1, True, _BODY)[0]
         wide = write(canvas, _LEFT, height - 13.5 * mm, name, 8.4, bold=True)
-        canvas.setFillColor(colors.HexColor(look.soft))
+        canvas.setFillColor(colors.HexColor(top.soft))
         write(canvas, _LEFT + wide + 7, height - 13.5 * mm, fit(self.decision, side - wide, 8.4, 1, False, _BODY)[0], 8.4)
         write(canvas, right, height - 13.5 * mm, self.kind, 8.4, right=True)
         self._foot(canvas, document, look)
