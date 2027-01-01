@@ -15,7 +15,7 @@ from app.agents.formats import main_section, sections_of, written_sections
 from app.api.reports import collect
 from app.export.clean import clean
 from app.export.designs import DESIGNS
-from app.export.document import draw_sheets, rule_names
+from app.export.document import Sheet, draw_sheets, rule_names
 from app.export.record import build_content, check_content
 from app.export.sheets_docx import make_sheets_docx
 from app.export.sheets_pdf import make_sheets_pdf
@@ -274,3 +274,33 @@ def test_a_chart_in_the_text_is_only_its_name():
     """Nobody can type other figures into a chart, and what the page drew inside it is never saved."""
     assert clean('<div class="chart" data-chart="results"><svg><text>99</text></svg>words</div>') == '<div class="chart" data-chart="results"></div>'
     assert clean('<div class="chart" data-chart="../x">words</div><p>after</p>') == "<p>after</p>"
+
+
+PICTURED = [name for name, design in DESIGNS.items() if design.picture]
+
+
+def pictured(name, view):
+    sheets = [Sheet(id="cover", title="Cover", html="<h1>Acme</h1><p class='lead'>In one line</p><hr/><div class='two2'><div><p>Price</p><p class='num'>HKD 12</p></div></div>"), Sheet(id="view", title="Our view", html=view), Sheet(id="s1", title="Facts", html="<h2><span>1</span> Key facts</h2><p>textend</p>")]
+    return make_sheets_pdf(sheets, company="Acme", kind="Equity research", verdict="Analysis result: Hold", day="2 January 2027", footnote="AI-generated report.", review_status="Draft", design=name)
+
+
+@pytest.mark.parametrize("name", PICTURED)
+def test_a_photo_on_our_view_leaves_room_for_the_text(name):
+    """A short view has one page, a long one goes on, and a person may delete its title or all of it."""
+    import pypdfium2
+    texts = lambda body: [page.get_textpage().get_text_range() for page in pypdfium2.PdfDocument(body)]  # noqa: E731
+    short = texts(pictured(name, "<h1>Our view</h1><p>Short viewend</p>"))
+    assert len(short) == 3 and "HKD 12" in short[0] and "viewend" in short[1] and "textend" in short[2]
+    long = texts(pictured(name, "<h1>Our view</h1><p>" + "word " * 1500 + "viewend</p>"))
+    assert len(long) > 3 and any("viewend" in page for page in long) and "textend" in long[-1]
+    assert "viewend" in texts(pictured(name, "<p>viewend</p>"))[1] and len(texts(pictured(name, ""))) >= 2
+
+
+def test_a_missing_photo_never_fails_a_report(monkeypatch, tmp_path):
+    from app.export import covers
+    monkeypatch.setattr(covers, "PHOTOS", tmp_path)
+    covers._photo.cache_clear()
+    try:
+        assert all(pictured(name, "<h1>Our view</h1><p>x</p>").startswith(b"%PDF") for name in DESIGNS)
+    finally:
+        covers._photo.cache_clear()

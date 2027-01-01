@@ -12,6 +12,12 @@ export const DESIGNS: Design[] = [
   { name: "gallery", label: "Gallery" },
   { name: "panorama", label: "Panorama" },
   { name: "orbit", label: "Orbit" },
+  { name: "dusk", label: "Dusk" },
+  { name: "brick", label: "Brick" },
+  { name: "cobalt", label: "Cobalt" },
+  { name: "tide", label: "Tide" },
+  { name: "pine", label: "Pine" },
+  { name: "graphite", label: "Graphite" },
 ];
 
 /** The design that an address names. Anything unknown is our own. */

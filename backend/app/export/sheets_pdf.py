@@ -22,7 +22,7 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.cidfonts import UnicodeCIDFont
 from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.pdfbase.ttfonts import TTFont
-from reportlab.platypus import BaseDocTemplate, CondPageBreak, Flowable, Frame, HRFlowable, KeepInFrame, NextPageTemplate, PageBreak, PageTemplate, Paragraph, Spacer, Table, TableStyle
+from reportlab.platypus import BaseDocTemplate, CondPageBreak, Flowable, Frame, FrameBreak, HRFlowable, KeepInFrame, NextPageTemplate, PageBreak, PageTemplate, Paragraph, Spacer, Table, TableStyle
 
 from .charts import draw as draw_chart
 from .charts import height_of
@@ -190,20 +190,26 @@ class _Type:
         self.side = style(8.6, 11.8, ink=soft, spaceAfter=5)
         self.column = style(9, 12.5, ink=soft, spaceAfter=2)
         self.classes = {
-            "lead": style(15, 20, head=True, ink=soft, spaceAfter=8), "call": style(13.5, 18, head=True, ink=strong, bold=True, spaceAfter=8), "num": style(24, 28, head=True, bold=True, spaceAfter=3),
+            "lead": style(15, 20, head=True, ink=soft, spaceAfter=8), "call": style(13.5, 18, head=True, ink=strong, bold=True, spaceAfter=8), "num": style(24, 28, head=True, bold=palette.bold, spaceAfter=3),
             "cap": style(10, 13, bold=True, spaceBefore=9, spaceAfter=5), "note": style(8.2, 11, ink=soft, spaceBefore=1, spaceAfter=8), "rule": style(10, 14.2, ink=colors.HexColor(palette.rule_ink), backColor=colors.HexColor(palette.rule_back), borderPadding=(12, 13, 13, 13), leftIndent=13, rightIndent=13, spaceBefore=24, spaceAfter=22),
         }
-        self.small_num = style(14.5, 18, head=True, bold=True, spaceAfter=2)  # Three or four numbers beside each other on the cover
+        self.small_num = style(14.5, 18, head=True, bold=palette.bold, spaceAfter=2)  # Three or four numbers beside each other on the cover
         title = colors.HexColor(palette.title)
-        self.h1, self.cover, self.h2, self.h3 = (style(size, leading, head=True, ink=title, bold=True, spaceAfter=after) for size, leading, after in ((29, 33, 6), (cover_title, cover_title * 41 / 37, 8), (20, 24, 8), (13.5, 17, 5)))
+        self.h1, self.cover, self.h2, self.h3 = (style(size, leading, head=True, ink=title, bold=palette.bold, spaceAfter=after) for size, leading, after in ((29, 33, 6), (cover_title, cover_title * 41 / 37, 8), (20, 24, 8), (13.5, 17, 5)))
 
 
 class _Heading(Paragraph):
     """A heading whose number can stand in a filled square."""
     badge = None  # Only on the first part, if a long heading is cut
+    bar = None  # A fill behind the whole heading
     wide = 25.0
 
     def draw(self):
+        if self.bar:
+            self.canv.saveState()
+            self.canv.setFillColor(colors.HexColor(self.bar))
+            self.canv.rect(0, 0, self.width, self.height, stroke=0, fill=1)
+            self.canv.restoreState()
         if self.badge:
             self.canv.saveState()
             self.canv.setFillColor(colors.HexColor(self.badge))
@@ -320,15 +326,16 @@ class _Maker:
                     rest = [rest[0].lstrip(), *rest[1:]]
                 badge = max(25.0, stringWidth(words(number).strip(), self.type.h2.fontName, self.type.h2.fontSize) + 14) if number else 0
                 before = f'<bullet bulletIndent="{7 if look.badge else 0}" bulletFontName="{self.type.h2.fontName}" bulletFontSize="{self.type.h2.fontSize}" bulletColor="{look.ink if look.badge else look.strong}">{escape(words(number).strip())}</bullet>' if number else ""
-                made += [*room, _Line(look.accent, 2.2, 17, 7), self._paragraph(rest, self.type.h2, align=align, before=before, kind=_Heading, **({"leftIndent": badge + 9 if look.badge else 26} if number else {}))]
+                made += [*room, *([Spacer(1, 15)] if look.bar else [_Line(look.accent, look.thick, 17, 7)]), self._paragraph(rest, self.type.h2, align=align, before=before, kind=_Heading, **({"leftIndent": badge + 9 if look.badge else 26} if number else {"leftIndent": 9} if look.bar else {}), **({"textColor": colors.HexColor(look.bar_ink)} if look.bar else {}))]
                 if number:
                     made[-1].badge, made[-1].wide = look.badge, badge
+                made[-1].bar = look.bar
                 made[-1].leads = True
             elif piece.tag == "h3":
                 made += [*room, _Line(look.ink, 1, 9, 4), self._paragraph(piece.children, self.type.h3, align=align)]
                 made[-1].leads = True
             elif piece.tag == "hr":
-                made.append(_Line(look.line, 0.7, 4, 7) if base is self.type.side else _Line(look.accent, 2.2, 8, 12))
+                made.append(_Line(look.line, 0.7, 4, 7) if base is self.type.side else _Line(look.accent, look.thick, 8, 12))
             elif piece.tag in ("ul", "ol"):
                 made += self._list(piece, base)
             elif piece.tag == "table":
@@ -351,7 +358,7 @@ class _Maker:
                 if width < 260 and len(parts) < 3:  # Too narrow for two columns
                     made += [block for part in parts for block in (*self.blocks(part.children, width, self.type.column, inside=True), Spacer(1, 9))]
                     continue
-                beside = len(parts) if width >= 108 * len(parts) else 2
+                beside = len(parts) if width >= 108 * len(parts) else 2 if width >= 200 else 1  # A narrow cover has one number on each row
                 each, large = (width - 20 * (beside - 1)) / max(beside, 1), self.type.classes["num"]
                 if len(parts) > 2:
                     self.type.classes["num"] = self.type.small_num
@@ -533,41 +540,73 @@ def make_sheets_pdf(sheets: list[Sheet], *, company: str, kind: str, verdict: st
         footnote = f"{footnote} {review_status}."  # Someone deleted it beside the ratios
     around = Around(design, company=company, kind=kind, verdict=verdict, day=day, footnote=footnote)
 
-    def frame(left: float, top: float, across: float) -> Frame:
-        return Frame(left, _BOTTOM, across, height - top - _BOTTOM, leftPadding=0, rightPadding=0, topPadding=0, bottomPadding=0)
+    def frame(left: float, top: float, across: float, end: float | None = None) -> Frame:
+        low = _BOTTOM if end is None else height - end
+        return Frame(left, low, across, height - top - low, leftPadding=0, rightPadding=0, topPadding=0, bottomPadding=0)
 
     half = (wide - _GAP) / 2 if look.wide else wide  # A landscape page has two columns
     left, top, across = around.room
     story: list[Flowable] = [NextPageTemplate("more")]  # A very long name or decision goes on over the next page
     for index, page in enumerate(pages):
         if index == 1:
-            story += [NextPageTemplate("view"), PageBreak()]
+            story += [NextPageTemplate("view"), PageBreak(), NextPageTemplate("view_more")]
+            if look.picture:
+                story += _pictured_view(on_view, page, around, tall, height)
+                continue
         elif index == 2:  # Our view stands alone, unless its last lines leave most of a page empty
-            story += [NextPageTemplate("text"), PageBreak() if look.view or look.wide else CondPageBreak(tall * 0.5)]
+            story += [NextPageTemplate("text"), PageBreak() if look.view or look.wide or (look.picture and not around.goes_on) else CondPageBreak(tall * 0.5)]
         elif index > 2 and sheets[index].id == "appendix":
             story.append(PageBreak())
         if index == 1 and (look.view or look.wide) and (fitted := _on_one_page(on_view.blocks(page, wide, inside=True), wide, tall)):
             story.append(fitted)
             continue
+        if index == 0 and around.numbers and (at := max((place for place, piece in enumerate(page) if isinstance(piece, Node) and piece.tag == "hr"), default=0)):
+            story += [*on_cover.blocks(page[:at], across, cover=True, inside=True), FrameBreak(), *make(look.numbers).blocks(page[at:], around.numbers[2], cover=True, inside=True)]
+            continue
         story += (on_cover if index == 0 else on_view if index == 1 else on_text).blocks(page, across if index == 0 else wide if index == 1 else half, cover=index == 0)
     buffer = io.BytesIO()
     document = BaseDocTemplate(buffer, pagesize=look.size, title=f"{company}: {kind}", author="Fine Print", subject=footnote)
     document.addPageTemplates([
-        PageTemplate("cover", [frame(left, top, across)], onPage=around.cover),
+        PageTemplate("cover", [frame(left, top, across, around.upper_end), *([frame(around.numbers[0], around.numbers[1], around.numbers[2])] if around.numbers else [])], onPage=around.cover),
         PageTemplate("more", [frame(left, _TOP, across)], onPage=around.more),
-        PageTemplate("view", [frame(_LEFT, _TOP, wide)], onPage=around.view),
+        PageTemplate("view", [frame(*around.view_room)], onPage=around.view),
+        PageTemplate("view_more", [frame(_LEFT, _TOP, wide)], onPage=around.view_more),
         PageTemplate("text", [frame(_LEFT, _TOP, half), *([frame(_LEFT + half + _GAP, _TOP, half)] if look.wide else [])], onPage=around.text),
     ])
     document.build(story)
     return buffer.getvalue()
 
 
+def _pictured_view(make: _Maker, page: list[Piece], around: Any, tall: float, height: float) -> list[Flowable]:
+    """Our view under or beside a photo. The photo gets smaller first, then the text a little. If that isn't enough, the text goes on over the next page."""
+    wide = around.view_sizes[3]
+    content = make.blocks(page, wide, inside=True)
+    title = content[:1] if page and isinstance(page[0], Node) and page[0].tag == "h1" else []
+    rest = content[len(title):]
+    high = title[0].wrap(wide, 10**6)[1] if title else 0.0
+    left, top, _, gap = around.fit_view(high, _tall_of(rest, wide))
+    around.view_room = (left, top, wide)
+    room = height - top - _BOTTOM - (high + gap if title else 0)
+    if title:
+        title[0].style = ParagraphStyle("title", parent=title[0].style, spaceAfter=gap)
+    needed = _tall_of(rest, wide)
+    if room < needed <= room * 1.2:
+        return [*title, KeepInFrame(wide, room - 1, rest, mode="shrink")]
+    around.goes_on = needed > room
+    return [*title, *make.blocks(page[len(title):], wide)] if around.goes_on else content
+
+
+def _tall_of(content: list[Flowable], wide: float) -> float:
+    needed = after = 0.0
+    for index, part in enumerate(content):
+        needed += max(after, part.getSpaceBefore() if index else 0) + part.wrap(wide, 10**6)[1]
+        after = part.getSpaceAfter()
+    return needed
+
+
 def _on_one_page(content: list[Flowable], wide: float, tall: float) -> KeepInFrame | None:
     """Our view, made up to a sixth smaller if its last lines would need a page of their own. None: it fits already, or it is too long for that."""
-    needed = after = 0.0
-    for part in content:
-        needed += max(after, part.getSpaceBefore()) + part.wrap(wide, 10**6)[1]
-        after = part.getSpaceAfter()
+    needed = _tall_of(content, wide)
     return KeepInFrame(wide, tall, content, mode="shrink") if tall - 30 < needed <= tall * 1.2 else None
 
 
