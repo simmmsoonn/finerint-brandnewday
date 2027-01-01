@@ -872,3 +872,16 @@ def test_an_agent_cant_guess_addresses_for_ever(store):
     assert [error.startswith("This page doesn't exist") for error in errors] == [True] * 5 + [False] * 2 and "don't guess any more" in errors[-1]
     ctx.known_links.add("https://www.example.com/real.pdf")
     assert "doesn't exist" in call_tool(ctx, "business", "fetch_page", {"url": "https://www.example.com/real.pdf"})["error"]  # A link from a page is still tried
+
+
+def test_y8_the_first_line_names_what_the_valuation_needs():
+    """A bank's report began with "Hold. Bull, base and bear target prices with probabilities, or the figures for the default DCF recipe wasn't found"."""
+    from app.rules.equity import value_shares
+    from app.rules.verdict import missing_reason
+    from app.schemas import Intake
+    price = Intake(share_price="15.44", share_price_currency="HKD")
+    bank = value_shares(History(Figures("FY2025", {"return_on_equity": Fig(D("0.031"))}, "HKD", date(2025, 12, 31))), price, financial=True)
+    assert missing_reason(bank.missing) == "The shares can't be valued, because its book value per share and the cost of equity weren't found"
+    company = value_shares(History(Figures("FY2025", {"operating_cash_flow": Fig(D(100)), "capital_spending": Fig(D(300)), "shares_diluted": Fig(D(10)), "short_term_debt": Fig(D(1)), "long_term_debt": Fig(D(1)), "cash_unrestricted": Fig(D(1)), "revenue": Fig(D(100))}, "HKD", date(2025, 12, 31)),
+                                   [Figures("FY2024", {"revenue": Fig(D(90))}, "HKD", date(2024, 12, 31))]), price)
+    assert missing_reason(company.missing) == "The shares can't be valued with our method, because its cash flow is negative"

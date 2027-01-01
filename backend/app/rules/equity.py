@@ -737,6 +737,23 @@ def target_price(history: History, intake: Intake, out: Valuation, returns: dict
             "dividends": text(paid) if dividend else None, "note": "An estimate, not a proven forecast" + ("" if dividend else ". Dividends weren't found, so none are taken off")}
 
 
+def _why_no_value(history: History, intake: Intake, base: Base, equity_cost: Fig | None, *, financial: bool) -> str:
+    """Which figures the valuation still needs, in one sentence for the first line of a report."""
+    get = history.current.get
+    if financial:
+        needed = {"its return on equity": get("return_on_equity") or any(year.get("return_on_equity") for year in history.full_years), "its book value per share": get("book_value_per_share"), "the cost of equity": equity_cost}
+    else:
+        needed = {"a cash flow to start from": starting_cash(history)[0] or _free_cash(history.current), "the number of shares": get("shares_diluted") or get("shares_outstanding"), "the company's debt": base.borrowings, "its cash": base.cash,
+                  "its sales of two years": get("revenue") and history.before and history.before.get("revenue")}
+    missing = [name for name, found in needed.items() if not found]
+    if not missing:
+        cash = None if financial else starting_cash(history)[0]
+        why = "its return on equity is 3% or less" if financial else "its cash flow is negative" if cash is None or cash.value <= 0 else "its figures don't fit our recipe"
+        return f"The shares can't be valued with our method, because {why}"
+    listed = missing[0] if len(missing) == 1 else f"{', '.join(missing[:-1])} and {missing[-1]}"
+    return f"The shares can't be valued, because {listed} {'was' if len(missing) == 1 else 'were'}n't found"
+
+
 def value_shares(history: History, intake: Intake, *, financial: bool = False, suspended: bool = False) -> Valuation:
     figures, rule = history.current, config()["equity"]
     out = Valuation(price=share_price(figures, intake), agree=True, price_currency=price_currency(history, intake), price_date=price_day(history, intake), price_given=bool(intake.share_price))
@@ -795,7 +812,7 @@ def value_shares(history: History, intake: Intake, *, financial: bool = False, s
             out.notes.append("Only peer multiples could be used, so the expected return can't be worked out")
             _list_values(out)
             return out
-        out.missing.append("Bull, base and bear target prices with probabilities, or the figures for the default DCF recipe")
+        out.missing.append(_why_no_value(history, intake, base, equity_cost, financial=financial))
         return out
     out.source, out.expected_return, out.bear_return = leading[0].name, leading[1], leading[2]
     out.target = target_price(history, intake, out, {method.name: result for method, result, _ in candidates}, required, suspended=suspended)

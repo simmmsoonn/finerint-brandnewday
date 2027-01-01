@@ -789,7 +789,7 @@ class Builder:
     def _table_valuation(self, part, rows) -> list[Item]:
         valuation = self.data.valuation
         if not valuation or not valuation.methods:
-            lacking = f" Missing: {e('; '.join(valuation.missing))}." if valuation and valuation.missing else ""
+            lacking = f" {e('. '.join(text.rstrip('.') for text in valuation.missing))}." if valuation and valuation.missing else ""
             return [_p(f"Not found. The shares couldn’t be valued, so there is no estimated value, return or target price, and no chart.{lacking}")]
         rule, money_ = config()["equity"]["dcf"], e(valuation.currency or "")
         step = _round(rule["bear_bull_points"] * 100)
