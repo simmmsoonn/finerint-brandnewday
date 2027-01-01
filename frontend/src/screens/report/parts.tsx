@@ -21,7 +21,7 @@ export function Cite({ fact, ratio }: { fact: Fact; ratio?: Ratio }) {
   const { view } = useData();
   const page = fact.citation.pages[0];
   return (
-    <Link className="cite" href={sourceHref(view.case.id, fact.page_id, fact.id, ratio?.id)} aria-label={`Open source: ${fact.citation.label}${page?.text ? `, page ${fact.page_number}` : ""}`} title={page?.detail}>
+    <Link className="cite" href={sourceHref(view, fact.page_id, fact.id, ratio?.id)} aria-label={`Open source: ${fact.citation.label}${page?.text ? `, page ${fact.page_number}` : ""}`} title={page?.detail}>
       {chipText(fact.citation)}
     </Link>
   );
@@ -46,7 +46,7 @@ export function Cites({ sentence }: { sentence: Sentence }) {
       {pages.map(({ page, citation }) => (
         <span key={page.page_id}>
           {" "}
-          <Link className="cite" href={sourceHref(view.case.id, page.page_id, page.fact_id)} aria-label={`Open source: ${citation.label}${page.text ? `, ${page.text}` : ""}`} title={page.detail}>
+          <Link className="cite" href={sourceHref(view, page.page_id, page.fact_id)} aria-label={`Open source: ${citation.label}${page.text ? `, ${page.text}` : ""}`} title={page.detail}>
             {several && page.text ? `${citation.label}, ${page.text}` : page.text || citation.label}
           </Link>
         </span>

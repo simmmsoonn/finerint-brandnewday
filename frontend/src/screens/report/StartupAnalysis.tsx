@@ -32,7 +32,7 @@ export function Claims() {
               {evidence ? (
                 <Cite fact={evidence} />
               ) : (
-                <Link className="cite" href={`${sourceHref(view.case.id, claim.page_id)}?claim=${claim.id}`} title={claim.quote}>
+                <Link className="cite" href={sourceHref(view, claim.page_id, null, null, claim.id)} title={claim.quote}>
                   The claim
                 </Link>
               )}

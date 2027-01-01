@@ -2,10 +2,11 @@ import { useRouter } from "next/navigation";
 import { useStartRun } from "@/api/hooks";
 import { Confirm } from "@/components/Confirm";
 import { ErrorNote } from "@/components/Page";
-import { answered, finalDecision, missing, notPublished, plain } from "@/lib/report";
+import { answered, finalDecision, missing, notPublished, olderVersion, plain } from "@/lib/report";
 import { AddMissing } from "./AddMissing";
 import { DesignPicker } from "./DesignPicker";
 import { useData } from "./parts";
+import { VersionPicker } from "./VersionPicker";
 
 /** The right side: the decision's limits, what is still open, and what a person can do next. */
 export function Decision() {
@@ -17,6 +18,7 @@ export function Decision() {
   const gaps = missing(view);
   const unpublished = notPublished(view);
   const changes = finalDecision(view)?.would_change_verdict ?? [];
+  const older = olderVersion(view);
   const ready = stage === "finished" && verdict && report;
   return (
     <aside className="panel stack" aria-label="Decision">
@@ -46,7 +48,9 @@ export function Decision() {
           {report && (
             <div>
               <dt>Report</dt>
-              <dd>Version {report.version}</dd>
+              <dd>
+                <VersionPicker view={view} />
+              </dd>
             </div>
           )}
         </dl>
@@ -58,12 +62,12 @@ export function Decision() {
       {unpublished.length > 0 && <Bullets title="Not published by the company" items={unpublished} most={2} />}
       {ready && (
         <div className="stack" style={{ gap: 8 }}>
-          <DesignPicker id={id} />
+          <DesignPicker id={id} version={older} />
           {view.edited && <p className="hint">You have an edited copy. It opens in any design.</p>}
         </div>
       )}
-      {verdict && <AddMissing current={view.case} some={gaps.length > 0} />}
-      <Confirm
+      {verdict && !older && <AddMissing current={view.case} some={gaps.length > 0} />}
+      {!older && <Confirm
         className="btn wide again"
         label={again.isPending ? "Starting…" : "Run again"}
         title="Run the research again?"
@@ -71,7 +75,7 @@ export function Decision() {
         action="Run again"
         disabled={again.isPending}
         onConfirm={() => again.mutate(undefined, { onSuccess: () => router.push(`/cases/${id}/research`) })}
-      />
+      />}
       <ErrorNote error={again.error} />
     </aside>
   );

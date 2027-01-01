@@ -4,9 +4,12 @@
   .case{margin-left:-5px;font-family:var(--head);font-size:22px}
   .app .bul{padding-left:36px;list-style:disc}.bul li{padding:3px 0;list-style:disc}
   .dec dd{font-weight:400}
+  /* 12px from each line to what stands in the row: a line of text brings 6px of its own, the pill and the button bring none */
+  .work .dec>div{align-items:center}.work .dec>div:has(.conf){padding:12px 0}.work .dec>div:has(.version){padding:12px 0 0}
+  .app .version{display:block;width:112px;height:34px;padding:0 10px;font-size:14px;font-weight:600;color:var(--ink);background-color:#fff;border:1px solid var(--edge);border-radius:8px;cursor:pointer}.app .version:is(:hover,:focus-visible){background-color:var(--accent-soft);border-color:var(--accent)}
   .dec .best{display:block;padding-bottom:12px}
   .dec .best dd{margin-top:2px;font-size:21px;font-weight:700;line-height:1.25;text-align:left}
-  .conf{display:inline-block;padding:3px 14px;font-weight:700;border-radius:20px}
+  .conf{display:block;padding:3px 14px;font-weight:700;border-radius:20px}
   .conf.high{color:#14502c;background:#bcdcc3}.conf.medium{color:#5c3f00;background:#f8dc72}.conf.low{color:#8c1015;background:#f2b8b2}
   .fcard{padding:22px 24px;background:#fff;border:1px solid var(--line);border-radius:10px}
   .fcard header{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;align-items:center}
@@ -188,6 +191,7 @@
   .dpick b,.dpick small{display:block;line-height:1.35}.dpick small{color:#fff}.dpick svg{flex:none;transition:transform .15s}.dpick[aria-expanded=true] svg{transform:rotate(180deg)}
   .app .dlist{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;max-height:min(520px,70vh);padding:10px;overflow-y:auto;scrollbar-width:thin;background:#fff;border:1px solid var(--edge);border-radius:8px;box-shadow:0 8px 22px rgb(22 20 15/14%)}
   .app .dlist a{display:block;padding:6px 6px 7px;font-size:14px;text-decoration:none;border:1px solid var(--line);border-radius:8px}.app .dlist a:is(:hover,:focus-visible){background:var(--accent-soft);border-color:var(--accent)}
+  .app .dlist a.last{position:relative;border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}.dlist .last small{position:absolute;top:10px;left:10px;padding:2px 7px;font-size:11px;font-weight:600;line-height:1.4;color:#fff;background:var(--ink);border-radius:10px}
   .dlist img{display:block;width:100%;height:auto;margin-bottom:5px;border-radius:4px}
 }
 @keyframes r0in{0%{opacity:1}50%{opacity:0} }

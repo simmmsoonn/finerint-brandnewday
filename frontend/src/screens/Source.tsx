@@ -8,7 +8,7 @@ import { ErrorNote, Loading, Problem } from "@/components/Page";
 import { Shell } from "@/components/Shell";
 import { itemName, MEANINGS } from "@/lib/figures";
 import { isNumber, paperBlocks, type Piece } from "@/lib/paper";
-import { amount, day, endStop, inputs, levelRows, levelTag, limitText, period, ratioText, safeLink, sourceHref, usedIn } from "@/lib/report";
+import { amount, day, endStop, inputs, levelRows, levelTag, limitText, olderVersion, period, ratioText, safeLink, sourceHref, usedIn } from "@/lib/report";
 import { documentType } from "@/lib/words";
 import { Cite, ReportData, Tag, useData } from "./report/parts";
 import { reportPath } from "./report/returning";
@@ -19,7 +19,8 @@ export function SourceScreen({ id, pageId }: { id: string; pageId: string }) {
   const query = useSearchParams();
   const [factId, ratioId, claimId] = [query.get("fact"), query.get("ratio"), query.get("claim")];
   const page = usePage(id, pageId, factId);
-  const report = useReport(id);
+  const version = Number(query.get("version")) || undefined;
+  const report = useReport(id, version);
   const view = report.data;
   const data = useMemo(() => view && { view, facts: new Map(view.facts.map((fact) => [fact.id, fact])) }, [view]);
   const failed = page.error ?? (data ? null : report.error);
@@ -52,6 +53,7 @@ export function SourceScreen({ id, pageId }: { id: string; pageId: string }) {
 // ------------------------------------------------------------------ the page itself
 function Paper({ shown, caseId, claim, quoted }: { shown: PageView; caseId: string; claim?: Claim; quoted: string }) {
   const { page, document: source } = shown;
+  const { view } = useData();
   const paper = useRef<HTMLDivElement>(null);
   const scan = Boolean(shown.image);
   const claimed = claim?.page_id === page.id ? page.text.indexOf(claim.quote) : -1;
@@ -66,7 +68,7 @@ function Paper({ shown, caseId, claim, quoted }: { shown: PageView; caseId: stri
   const lost = (shown.quote || claim?.page_id === page.id) && start == null;
   const turn = (target: string | null | undefined, words: string) =>
     target ? (
-      <Link className="btn" href={sourceHref(caseId, target)} replace scroll={false}>
+      <Link className="btn" href={sourceHref(view, target)} replace scroll={false}>
         {words}
       </Link>
     ) : (
@@ -83,7 +85,7 @@ function Paper({ shown, caseId, claim, quoted }: { shown: PageView; caseId: stri
             {documentType(source.document_type)} · page {page.number}
           </small>
         </div>
-        <Link className="btn" href={reportPath(caseId)} scroll={false} suppressHydrationWarning>
+        <Link className="btn" href={reportPath(caseId, olderVersion(view))} scroll={false} suppressHydrationWarning>
           Close
         </Link>
       </div>
@@ -282,7 +284,7 @@ function PageSide({ shown }: { shown: PageView }) {
           <ul className="bul">
             {facts.map((fact) => (
               <li key={fact.id}>
-                <Link href={sourceHref(view.case.id, page.id, fact.id)} replace scroll={false}>
+                <Link href={sourceHref(view, page.id, fact.id)} replace scroll={false}>
                   {itemName(fact.item)}
                 </Link>
                 {fact.value != null && `: ${amount(fact)}`}

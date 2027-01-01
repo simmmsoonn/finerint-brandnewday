@@ -22,3 +22,24 @@ export const DESIGNS: Design[] = [
 
 /** The design that an address names. Anything unknown is our own. */
 export const designOf = (name: string | null): Design => DESIGNS.find((design) => design.name === name) ?? DESIGNS[0]!;
+
+const seenKey = (id: string) => `last-design:${id}`;
+
+/** Keeps the design that a report was opened in, in this browser. It is only a reminder, so a browser that refuses to store it is fine. */
+export function rememberDesign(id: string, name: DesignName) {
+  try {
+    localStorage.setItem(seenKey(id), name);
+  } catch {
+    // Nothing to do
+  }
+}
+
+/** The design that this report was last opened in, or null. */
+export function lastDesign(id: string): Design | null {
+  try {
+    const name = localStorage.getItem(seenKey(id));
+    return DESIGNS.find((design) => design.name === name) ?? null;
+  } catch {
+    return null;
+  }
+}

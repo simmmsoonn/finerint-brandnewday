@@ -17,13 +17,13 @@ export function Sources() {
   const router = useRouter();
   const open = useMutation({
     mutationFn: (documentId: string) => api<PageView>(`/api/cases/${view.case.id}/documents/${documentId}/first-page`),
-    onSuccess: ({ page }) => router.push(sourceHref(view.case.id, page.id)),
+    onSuccess: ({ page }) => router.push(sourceHref(view, page.id)),
   });
   const list = (rows: SourceRow[]) => (
     <ul className="files">
       {rows.map((row) => (
         <li key={row.document.id}>
-          <File row={row} caseId={view.case.id} busy={open.isPending} open={() => open.mutate(row.document.id)} />
+          <File row={row} busy={open.isPending} open={() => open.mutate(row.document.id)} />
           <span className="fullname" role="tooltip">
             {row.document.title}
           </span>
@@ -54,7 +54,8 @@ export function Sources() {
   );
 }
 
-function File({ row, caseId, busy, open }: { row: SourceRow; caseId: string; busy: boolean; open: () => void }) {
+function File({ row, busy, open }: { row: SourceRow; busy: boolean; open: () => void }) {
+  const { view } = useData();
   const inside: ReactNode = (
     <>
       <FileIcon kind={row.kind} />
@@ -66,7 +67,7 @@ function File({ row, caseId, busy, open }: { row: SourceRow; caseId: string; bus
   );
   if (row.fact)
     return (
-      <Link className="file" href={sourceHref(caseId, row.fact.page_id, row.fact.id)}>
+      <Link className="file" href={sourceHref(view, row.fact.page_id, row.fact.id)}>
         {inside}
       </Link>
     );

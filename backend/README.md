@@ -293,6 +293,7 @@ Content and design are separate, as `OUTPUT_FORMAT_FIXES.md` asks.
 | Address | What it does |
 |---|---|
 | `GET /api/cases/{id}/report/document/pdf?design=nightline`, or `/docx` | The report, with the person's own edits, in that design |
+| `GET /api/cases/{id}/report?version=1`, also on `/report/document`, `/pdf` and `/docx` | An older version, as it was. It is saved whole just before an update or a new run. `versions` in the report lists them. Only the newest can be edited |
 
 ## The stock code
 
