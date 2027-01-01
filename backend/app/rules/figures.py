@@ -485,7 +485,7 @@ _ANY_DATE = {"deposits", "uninsured_deposits", "undrawn_committed_lines", "undra
              "unrealised_bond_losses", "cet1_capital_raised_after", "cash_balance", "client_money", "customer_prepayments",
              "funds_raised_as_shares", "debt_repaid_after_year_end", "fines_unpaid", "fines_last_12_months_and_open", "undrawn_owner_loan", "renewed_loan_amount"}
 # Dated in the year after the accounts, so they never say which year the accounts are for.
-_LOOKS_AHEAD = {"capex_next_12m", "principal_due_12m"}
+_LOOKS_AHEAD = {"capex_next_12m", "principal_due_12m", "debt_due_by_year"}  # Dated in the future, and still no forecast
 # A bank's latest quarter, which is never part of a full year's figures.
 _QUARTER = {"latest_quarter_profit", "latest_quarter_one_off_gains", "quarter_revenue", "quarter_revenue_prior_year"}
 

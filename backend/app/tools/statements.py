@@ -436,7 +436,7 @@ def _work_out_operating_profit(found: dict[tuple[str, date], Line]) -> None:
         amount = before.amount + abs(costs.amount) - sum(line.amount for line in others)
         names = {"_interest_income": "interest income"}
         told = f"profit before tax {before.value} + finance costs {costs.value.strip('()')}" + "".join(f" - {names.get(line.item, 'share of profit of associates and joint ventures')} {line.value}" for line in others)
-        pieces = tuple(Piece(re.sub(r"\s+[\d(–—-].*$", "", line.row)[:200] or line.item.strip("_"), line.value, line.page_id, line.row) for line in (before, costs, *others))
+        pieces = tuple(Piece(re.sub(r"\s+[\d(–—-].*$", "", line.row)[:200] or line.item.strip("_"), f"{line.amount:f}", line.page_id, line.row) for line in (before, costs, *others))
         found["operating_profit", end] = replace(before, item="operating_profit", value=str(amount), amount=amount, sum=told, pieces=pieces, check=None, worked_out=True)
 
 

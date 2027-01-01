@@ -4,7 +4,7 @@ from decimal import Decimal
 
 import pytest
 
-from app.agents.completing import _falls_due, same_event
+from app.agents.completing import _falls_due, by_code, same_event
 from app.data.quotes import years_ahead
 from app.rules.figures import Figures
 from app.rules.lender import total_borrowings
@@ -258,3 +258,75 @@ def test_an_unchecked_beta_is_named_and_never_used():
     told = lambda facts, tier="D": _unchecked_rate(SimpleNamespace(facts=facts, documents={"page_W": document(tier, "web_page", date(2027, 1, 1))}))  # noqa: E731
     assert "beta (1.701)" in told(found) and "about 12.3% a year" in told(found)
     assert "about" not in told(found[:1]) and told(found[1:]) is None and told(found, "B") is None
+
+
+@pytest.mark.parametrize(("page", "count"), [
+    ("7. EARNINGS PER SHARE\n2026 2025\nUS$’000 US$’000\nProfit for the period 108,681 98,265\n’000 ’000\nNumber of shares:\nNumber of ordinary shares for the purpose of calculating\nbasic earnings per share 2,852,822 2,852,822", 2852822000),
+    ("Share Capital\n2025 2024 2025 2024\nNumber of shares Number of shares US$’000 US$’000\nIssued and fully paid:\nAt the end of the year 829,209,941 832,304,941 691,887 689,684", 829209941),
+    ("Share capital\nUS$’000 ’000\nIssued and fully paid:\nAt the end of the year 3,654,000 2,852,822", 3654000),
+    ("Options\nNumber of shares ’000\nGranted 500\nAt the end of the year, the total number of issued shares was 412,345,678 Shares.", 412345678),
+    ("(in thousands, except shares)\nThe total number of issued shares was 412,345,678.", 412345678)])
+def test_a_share_count_in_thousands_is_read_as_such(page, count):
+    from app.agents.crucial import _CAPITAL_NOTE, _WHOLE, _whole_count
+
+    match = _CAPITAL_NOTE.search(page) or _WHOLE.search(page)
+    assert _whole_count(page, match, next(number for number in match.groups() if number)) == count
+
+
+def _own_report(store, case, pages):
+    """A report of the company with these pages, in the test store."""
+    from .test_overnight_report import page_of
+
+    return [page_of(store, case, page) for page in pages]
+
+
+def test_one_figure_that_cant_be_saved_never_costs_the_others(store, monkeypatch):
+    from app.agents import research
+
+    case = store.add_case(make_case(as_of=date(2027, 1, 2)))
+    store.set_questions(case.id, make_questions("lender"))
+    page = _own_report(store, case, [INCOME.format(extra="Share of losses of joint ventures (1,000) (2,000)\n")])[0]
+    monkeypatch.setattr(research, "_own_documents", lambda ctx: {store.page(case.id, page).document_id: [(page, store.page(case.id, page).text)]})
+    assert research.fill_statements(make_context(store, case)) > 0
+    made = {(fact.item, fact.period_end.year): fact for fact in store.facts(case.id)}
+    profit = made["operating_profit", 2025]  # A cost in brackets made the whole report unsaved in a live run
+    assert [part.value for part in profit.parts] == ["1302482", "96633", "63032", "-1000"] and profit.value == "1337083"
+    assert ("revenue", 2025) in made
+
+    other = store.add_case(make_case(as_of=date(2027, 1, 2)))
+    store.set_questions(other.id, make_questions("lender"))
+    page = _own_report(store, other, [INCOME.format(extra="")])[0]
+    monkeypatch.setattr(research, "_own_documents", lambda ctx: {store.page(other.id, page).document_id: [(page, store.page(other.id, page).text)]})
+    kept = store.add_fact
+    def refuses(case_id, **fields):
+        if fields["item"] == "operating_profit":
+            raise ValueError("refused")
+        return kept(case_id, **fields)
+    monkeypatch.setattr(store, "add_fact", refuses)
+    assert research.fill_statements(make_context(store, other)) > 0 and "revenue" in {fact.item for fact in store.facts(other.id)}
+
+
+def test_debt_that_falls_due_later_is_no_forecast(store):
+    from app.agents.deciding import gather
+    from app.rules.engine import gather_history
+
+    from .test_overnight_report import page_of
+
+    case = store.add_case(make_case(as_of=date(2027, 1, 2)))
+    store.set_questions(case.id, make_questions("lender"))
+    page = page_of(store, case, "Borrowings 1,000,000\nOver 1 to 2 years 351,049 427,888")
+    _save = lambda **fields: call_tool(make_context(store, case), "financial", "save_fact", {"question_id": "LEN-3", "currency": "HKD", "scale": "thousand", "page_id": page, **fields})  # noqa: E731
+    assert "fact_id" in _save(item="long_term_borrowings", value="1,000,000", period_end="2026-09-30", quote="Borrowings 1,000,000")
+    assert "fact_id" in _save(item="debt_due_by_year", value="351,049", period_end="2028-09-30", quote="Over 1 to 2 years 351,049 427,888")
+    assert next(fact for fact in store.facts(case.id) if fact.item == "debt_due_by_year").basis == "actual"
+    history = gather_history(gather(store, case.id))
+    assert history.schedule[2].value == 351049000 and history.current.balance_date in (None, date(2026, 9, 30))
+
+
+def test_two_figures_whose_difference_is_explained_are_no_risk():
+    from types import SimpleNamespace
+
+    from app.agents.writing import _no_risk
+
+    row = by_code("Two figures differ, and the reason is known.", conflicts=["c1"], cells={"Likelihood": "High"})
+    assert _no_risk(row, {}, {"c1": SimpleNamespace(state="explained")}) and not _no_risk(row, {}, {"c1": SimpleNamespace(state="open")})

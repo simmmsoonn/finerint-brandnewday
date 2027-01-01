@@ -270,7 +270,7 @@ def confirm_passages(ctx: "Context") -> None:
         if second is not None and second.shown.lower().startswith("none") and not fact.event_rule:
             ctx.store.remove_fact(ctx.case_id, fact.id)
             ctx.say("cross_checker", f"Left out, because its source doesn't show it: {fact.text_value[:150]}")
-            if re.search(warning_words()["lead"], fact.text_value, re.I):  # It can still be true. Somebody has to look for the right page, or the reader has to know
+            if re.search(warning_words()["lead"], fact.text_value, re.I) and not re.match(r"\W*(no|not|none|never)\b", fact.text_value, re.I):  # It can still be true. Somebody has to look for the right page, or the reader has to know
                 ctx.store.add_gap(ctx.case_id, question_id=fact.question_id, item=f"No source found yet for: {fact.text_value[:160]}", reason="not_found", tried=[sources[home.id][0].title[:120]], request=f"Provide a document that shows whether this is true: {fact.text_value[:300]}")
 
     if facts:

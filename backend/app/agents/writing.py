@@ -417,7 +417,7 @@ def leave_out_unsupported(ctx: "Context") -> int:
                 again = rebuilt(sentence, *records)
                 if sentence.cells.get("Part") == "Main risk" and not any(finding.source_id in {*sentence.fact_ids, *sentence.ratio_ids} for finding in ctx.store.findings(ctx.case_id) if finding.severity_after != "low"):
                     again = main_risk_instead(ctx, {name for other in kept for name in (*other.fact_ids, *other.ratio_ids)}) or again
-                if again and section.key == "risks_and_changes" and _no_risk(again, records[1]):
+                if again and section.key == "risks_and_changes" and _no_risk(again, records[1], records[2]):
                     continue
                 if again and not _repeats(again, kept):
                     kept.append(again)
@@ -457,8 +457,10 @@ def _no_event(sentence: Sentence) -> bool:
     return not re.search(r"\d", sentence.cells.get("Date", "")) and bool(re.search(r"\b(pages?|sources?|reports?|documents?|records?) (does not|doesn[’']t|do not|don[’']t) (say|state|show|give|mention|tell)\b", sentence.text, re.I))
 
 
-def _no_risk(row: Sentence, ratios: dict[str, Any]) -> bool:
-    """A row of nothing but healthy or neutral numbers, such as the value of one share."""
+def _no_risk(row: Sentence, ratios: dict[str, Any], conflicts: dict[str, Any] | None = None) -> bool:
+    """A row of nothing but healthy or neutral numbers, such as the value of one share, or of two figures whose difference is explained."""
+    if row.conflict_ids and not row.ratio_ids and not row.fact_ids:
+        return all(conflicts[name].state == "explained" for name in row.conflict_ids if name in conflicts) if conflicts else False
     return bool(row.ratio_ids) and not row.fact_ids and not row.conflict_ids and not any(ratios[name].level in ("warning", "high") for name in row.ratio_ids if name in ratios)
 
 

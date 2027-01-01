@@ -39,12 +39,15 @@ def _about_ratio(ratio: Ratio) -> str:
     return f"{ratio.name} is {ratio.display}{level}."
 
 
+_DIFFER = {"explained": "Two figures differ, and the reason is known.", "open": "Two sources don't agree."}
+
+
 def rebuilt(sentence: Sentence, facts: dict[str, Fact], ratios: dict[str, Ratio], conflicts: dict[str, Conflict]) -> Sentence | None:
     """The same row in the words of its own checked records, in place of a sentence that said more than they do (A12)."""
     used = [facts[name] for name in sentence.fact_ids if name in facts][:2]
     counted = [ratios[name] for name in sentence.ratio_ids if name in ratios][:2]
     fights = [conflicts[name] for name in sentence.conflict_ids if name in conflicts][:1]
-    words = [in_words(fact) for fact in used] or [_about_ratio(ratio) for ratio in counted] or [f"Two sources don't agree. {whole(conflict.likely_explanation)}" for conflict in fights]
+    words = [in_words(fact) for fact in used] or [_about_ratio(ratio) for ratio in counted] or [f"{_DIFFER[conflict.state]} {whole(conflict.likely_explanation)}" for conflict in fights]
     if not words:
         return None
     cells = {name: value if not re.search(r"\d", value) else "–" for name, value in sentence.cells.items()}  # A figure in a cell belonged to the sentence that failed
@@ -202,7 +205,19 @@ def _from_finding(ctx: "Context", finding: Finding) -> Sentence:
     return _row(whole(finding.summary), "Shown in the sources", "It counts against the decision", "Now", conflicts=[conflict.id] if conflict else [], facts=claim.evidence_fact_ids if claim else [])
 
 
+def _drop_told_twice(ctx: "Context", report_id: str) -> None:
+    """A row that code added goes again if the writer's own row, after a rewrite, now gives the same ratio with the same value."""
+    section, ratios = next((section for section in ctx.store.report(ctx.case_id).sections if section.key == RISKS), None), {ratio.id: ratio for ratio in ctx.store.ratios(ctx.case_id)}
+    if section is None:
+        return
+    told = [sentence for sentence in section.sentences if not is_weak(sentence) and not (sentence.citation_reason or "").startswith(BY_CODE)]
+    twice = [row for row in section.sentences if (row.citation_reason or "").startswith(BY_CODE) and row.ratio_ids and not row.fact_ids and all(name in ratios and _names_it(ratios[name], told) for name in row.ratio_ids)]
+    if twice:
+        ctx.store.save_section(ctx.case_id, report_id, Section(key=RISKS, sentences=[sentence for sentence in section.sentences if sentence not in twice], actions=section.actions))
+
+
 def add_risks(ctx: "Context", report_id: str) -> None:
+    _drop_told_twice(ctx, report_id)
     rows = missing_risks(ctx)
     if not rows:
         return

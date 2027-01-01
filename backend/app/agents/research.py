@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
 from collections import Counter
 from collections.abc import Callable
@@ -33,6 +34,8 @@ from .models import ModelFailed, run_agent
 
 if TYPE_CHECKING:
     from .context import Context
+
+log = logging.getLogger("finerint")
 
 ROLES = ("financial", "legal", "goal", "business")
 NAMES = {"financial": "Financial researcher", "legal": "Legal and ownership researcher", "business": "Business and news researcher", "goal": "Goal specialist"}
@@ -212,6 +215,7 @@ def _own_documents(ctx: "Context") -> dict[str, list[tuple[str, str]]]:
 def fill_statements(ctx: "Context") -> int:
     """Code reads the standard lines from the company's own PDF statements, as fill_reported_figures does with SEC data. It only adds what is missing."""
     case, added = ctx.case, 0
+    refused: list[str] = []
     if case.company_type != "ordinary" or case.company.cik:
         return 0
     homes, ranks = _homes(ctx), {document.id: document.tier for document in ctx.store.documents(ctx.case_id)}
@@ -225,9 +229,14 @@ def fill_statements(ctx: "Context") -> int:
         for line in lines:
             if line.item not in homes or (line.item, line.end, bool(line.start)) in good or line.end > case.as_of_date or (case.as_of_date - line.end).days > 1200:
                 continue
-            ctx.store.add_fact(ctx.case_id, question_id=homes[line.item], company=case.company.legal_name, scope="group", item=line.item, value=format(line.amount, "f"), text_value=f"{WORKED_OUT}: {line.sum}" if line.worked_out else f"Code added up the rows of the statement: {line.sum}" if line.sum else None,
-                               unit="currency", currency=line.currency, scale=line.scale, period_start=line.start, period_end=line.end, page_id=line.page_id, quote=line.row, saved_by="code",
-                               parts=[{"label": piece.label[:200] or line.item, "value": piece.value.replace(",", ""), "page_id": piece.page_id, "quote": piece.row} for piece in line.pieces], status="checked" if line.check else "not_checked", check=line.check)
+            try:
+                ctx.store.add_fact(ctx.case_id, question_id=homes[line.item], company=case.company.legal_name, scope="group", item=line.item, value=format(line.amount, "f"), text_value=f"{WORKED_OUT}: {line.sum}" if line.worked_out else f"Code added up the rows of the statement: {line.sum}" if line.sum else None,
+                                   unit="currency", currency=line.currency, scale=line.scale, period_start=line.start, period_end=line.end, page_id=line.page_id, quote=line.row, saved_by="code",
+                                   parts=[{"label": piece.label[:200] or line.item, "value": piece.value.replace(",", ""), "page_id": piece.page_id, "quote": piece.row} for piece in line.pieces], status="checked" if line.check else "not_checked", check=line.check)
+            except ValueError as error:  # One row that can't be saved never costs the others. A live run lost every figure of a report this way
+                refused.append(f"{line.item} at {line.end}")
+                log.warning("A figure read by code couldn't be saved: %s %s (%s)", line.item, line.end, type(error).__name__)
+                continue
             added += 1
             good.add((line.item, line.end, bool(line.start)))
         if "free_cash_flow" in homes and not any(fact.period_end and (fact.period_end.month, fact.period_end.day) != (12, 31) and fact.period_start and 350 <= (fact.period_end - fact.period_start).days <= 380 for fact in ctx.store.facts(ctx.case_id)):
@@ -241,6 +250,8 @@ def fill_statements(ctx: "Context") -> int:
             call_tool(ctx, "financial", "save_fact", {"question_id": homes["ebitda_adjustments_published"], "item": "ebitda_adjustments_published", "text_value": "yes, the company's own table goes from its profit to adjusted EBITDA", "page_id": bridge.page_id, "quote": bridge.row})
     if added:
         ctx.say("financial", f"Code read {added} figures from the company's own financial statements")
+    if refused:
+        ctx.say("financial", f"Code couldn't save {', '.join(refused[:5])}. The researchers look for it")
     return added
 
 

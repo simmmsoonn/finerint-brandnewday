@@ -174,11 +174,30 @@ def _capital(case: Case, pages: dict[str, list[str]]) -> list[Need]:
     return [Need(key="capital_figures", title=f"The newest published {words}", why=f"A {case.company_type} is judged by its {words} first.", reason="We didn't find them in the reports that we have.", without="The most important test can't be done.")]
 
 
-_COUNT = r"(?<![\d,.])(\d{1,3}(?:,\d{3}){2,3})(?![\d,.])"
+_COUNT = r"(?<![\d,.])(\d{1,3}(?:,\d{3}){2,3})(?![\d,]|\.\d)"
 # The share capital note: "Issued and fully paid" above a table that ends with "At end of period 9,092,234,841"
 _CAPITAL_NOTE = re.compile(rf"^\W*(?:at|balance at|as at)\s+(?:the\s+)?end\s+of\s+(?:the\s+)?(?:financial\s+)?(?:period|year)(?:\s*/\s*(?:period|year))?\s+{_COUNT}", re.I | re.M)
 # A sentence that gives the whole: "the number of total issued Shares as at 31 December 2025, being 2,641,430,142 Shares"
 _WHOLE = re.compile(rf"(?:total\s+(?:number\s+of\s+)?issued\s+(?:ordinary\s+)?shares?|issued\s+share\s+capital|number\s+of\s+(?:total\s+)?(?:issued\s+)?shares(?:\s+in\s+issue)?)[^.]{{0,110}}?{_COUNT}|{_COUNT}\s+(?:ordinary\s+|issued\s+)*shares\s+(?:were\s+|are\s+)?(?:in\s+issue|issued\s+and)", re.I)
+
+
+_THOUSANDS = re.compile(r"(?P<money>HK\$|US\$|RMB|\$|€|£|¥|\b[A-Z]{3})?\s*[’'‘`]\s*000\b", re.I)
+
+
+def _whole_count(text: str, match: re.Match, number: str) -> int:
+    """The count itself. Many tables print it in thousands: "’000 US$’000" above "2,852,822 3,654" means 2,852,822,000 shares. A live report called a company of HKD 23 billion worth HKD 23 million."""
+    size = int(number.replace(",", ""))
+    if re.match(r"\s*(?:,000|thousand)", text[match.start() + match[0].rfind(number) + len(number):], re.I):
+        return size * 1000
+    after = text[match.start() + match[0].rfind(number) + len(number):]
+    if size >= 10**9 or re.match(r"\s*(?:[.;]|(?:ordinary\s+|issued\s+)*shares)", after, re.I):
+        return size  # In thousands it would be more than a trillion shares, or a sentence gives the whole count in words
+    rows, place = text.split("\n"), text[:match.start()].count("\n") + match[0].rstrip().count("\n")
+    above = next((marks for line in reversed(rows[max(0, place - 14):place]) if (marks := [not mark["money"] for mark in _THOUSANDS.finditer(line)])), [])
+    cells = re.findall(r"\(?\d[\d,]*(?:\.\d+)?\)?", rows[place])
+    column = len(re.findall(r"\(?\d[\d,]*(?:\.\d+)?\)?", rows[place].split(number)[0]))
+    mine = above[column] if len(above) == len(cells) and column < len(above) else bool(above) and all(above[:1])
+    return size * 1000 if mine else size
 
 
 class ShareCount(BaseModel):
@@ -225,18 +244,17 @@ def share_count(store: OwnerStore, case: Case) -> ShareCount | None:
         return None
     own = [document for document in store.documents(case.id) if document.tier in ("A", "B") and document.kind in ("upload", "filing") and document.document_type in _NAMES]
     texts = {document.id: store.pages(case.id, document.id) for document in own}
-    size = lambda number: int(number.replace(",", ""))  # noqa: E731
     for document in sorted(own, key=lambda document: (report_year(document.title, [page.text for page in texts[document.id][:6]]) or 0, document.document_type != "annual_report"), reverse=True):
         pages = texts[document.id]
-        note = [(match[1], page.number) for page in pages if re.search(r"issued\s+and\s+fully\s+paid|shares\s+in\s+issue|issued\s+shares", page.text, re.I) for match in _CAPITAL_NOTE.finditer(page.text)]
+        note = [(_whole_count(page.text, match, match[1]), page.number) for page in pages if re.search(r"issued\s+and\s+fully\s+paid|shares\s+in\s+issue|issued\s+shares", page.text, re.I) for match in _CAPITAL_NOTE.finditer(page.text)]
         # Of several sentences the largest number is the whole: the others are holdings, grants or limits
-        said = [(match[1] or match[2], page.number) for page in pages for match in _WHOLE.finditer(page.text) if not re.search(r"authori[sz]ed", match[0], re.I)]
-        found = [entry for entry in note if size(entry[0]) >= max((size(number) for number, _ in said), default=0) / 2] or said
+        said = [(_whole_count(page.text, match, match[1] or match[2]), page.number) for page in pages for match in _WHOLE.finditer(page.text) if not re.search(r"authori[sz]ed", match[0], re.I)]
+        found = [entry for entry in note if entry[0] >= max((number for number, _ in said), default=0) / 2] or said
         if found:
-            number, place = max(found, key=lambda entry: size(entry[0]))
-            if (every := all_classes([page.text for page in pages])) and every > size(number):
-                number = f"{every:,}"
-            return ShareCount(count=str(size(number)), source=f"{document.title}, page {place}", printed_on=document.published_on, per_receipt=shares_per_receipt([page.text for page in pages]))
+            number, place = max(found, key=lambda entry: entry[0])
+            if (every := all_classes([page.text for page in pages])) and every > number:
+                number = every
+            return ShareCount(count=str(number), source=f"{document.title}, page {place}", printed_on=document.published_on, per_receipt=shares_per_receipt([page.text for page in pages]))
     return None
 
 
