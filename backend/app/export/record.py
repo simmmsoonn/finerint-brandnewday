@@ -567,7 +567,7 @@ class Builder:
             facts.append((label + when, money(fact_amount(fact), fact.currency)))
         conditions = [plain(text) for text in verdict.conditions] if verdict.verdict.endswith("with_conditions") else []
         return View(verdict=f"{stop(name)} {stop(line or scope or more)}", without=self.data.started_without, reasons_title="Three reasons" if len(reasons) == 3 else "Reasons", reasons=reasons, against_title=other, against=against, main_risk=self.words(risk[0]) if risk else "", conditions=conditions, would_change=change,
-                    confidence=verdict.confidence.capitalize(), confidence_reason=verdict.confidence_reason, settled=verdict.settled_because, rule=" ".join(stop(item) for item in dict.fromkeys([verdict.rule_used, *verdict.rule_reasons])), key_facts=facts[:5]), line or f"{stop(verdict.step)} {stop(verdict.rule_used)}"
+                    confidence=verdict.confidence.capitalize(), confidence_reason=verdict.confidence_reason, settled=verdict.settled_because, rule=" ".join(stop(item) for item in dict.fromkeys([verdict.rule_used, *verdict.rule_reasons])), key_facts=facts[:5]), line or " ".join(stop(reason) for reason in (verdict.rule_reasons or [verdict.rule_used])[:2])  # Never the next step: "Send with conditions" under "Lend with conditions" reads like a typing mistake
 
     def _decision(self) -> tuple[str, str, str]:
         name, _, scope = self.verdict.headline.rstrip(")").partition(" (")

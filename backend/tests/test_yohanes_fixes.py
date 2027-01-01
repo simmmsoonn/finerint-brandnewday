@@ -925,3 +925,13 @@ def test_dividend_cover_never_mixes_two_years():
         return next(ratio for ratio in equity_ratios(history, Intake()) if ratio.code == "E4")
     assert cover(date(2024, 6, 30)).result == "not_found" and "aren't compared" in cover(date(2024, 6, 30)).notes[0]
     assert cover(date(2026, 9, 30)).value == "-38.6"
+
+
+def test_the_first_line_is_a_reason_and_never_the_next_step():
+    """An older loan report read "Lend with conditions" and under it "Send with conditions", which is the name of the next step."""
+    made = builder([], decisions=[], started_without=[], valuation=None)
+    made.summary, made.old, made.good, made.decision, made.said, made.section = [], False, True, None, lambda *keys: [], {}
+    made.verdict = SimpleNamespace(verdict="lend_with_conditions", label="Lend with conditions", step="Send with conditions", rule_used="Any High finding", rule_reasons=["High findings in: Debt load"], missing_information=False, conditions=[], confidence="medium", confidence_reason="One question is open", settled_because=None, headline="Analysis result: Lend with conditions", review_status="Draft")
+    made.goal = made.case.goal = "lender"
+    made._sides = lambda: ([], "", [])
+    assert made.view()[1] == "High findings in: Debt load."
