@@ -8,9 +8,11 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 from decimal import Decimal
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from ..data.store import DuplicateDocument
+from ..rules.checks import judge
+from ..rules.figures import SourceInfo
 from ..rules.figures import code as currency_code
 from ..rules.figures import fact_amount, same_company
 from ..schemas import Fact, Question
@@ -49,6 +51,7 @@ def run_research(ctx: "Context") -> bool:
         if tried_before(ctx.store, ctx.case) is None:  # Not looked for while the plan was made, or the person chose another company since
             bring_own_reports(ctx)
         note_missing_reports(ctx)
+        read_by_code(ctx)  # Before any agent starts, so they see what is known and what is missing
     ctx.say("supervisor", f"Research round {ctx.round} of {limits['research_rounds']}", "started")
     done = lambda: bool(ctx.finished_reason) or len(ctx.assignments) >= limits["researchers_at_once"]  # noqa: E731
     try:
@@ -82,7 +85,9 @@ def run_research(ctx: "Context") -> bool:
         for job in jobs:
             job.result()  # Only a stop reaches here. Other failures are already gaps
     if ctx.round <= 2:  # The second look can bring in a new report
-        fill_all(ctx, *((fill_reported_figures,) if ctx.round == 1 else ()), fill_statements, fill_adjusted_ebitda, fill_deposits, fill_bank_notes, fill_bank_ratios, fill_exchange_rate)
+        read_by_code(ctx)
+    else:
+        check_figures(ctx)
     tidy_gaps(ctx)
     return True
 
@@ -96,6 +101,43 @@ def fill_all(ctx: "Context", *fills: Callable[["Context"], int]) -> None:
             raise
         except Exception as error:
             ctx.say("financial", f"Some reported figures couldn't be added by code ({type(error).__name__})")
+
+
+def read_by_code(ctx: "Context") -> None:
+    """Every reader that needs no model, and then the checks between the figures."""
+    fill_all(ctx, *((fill_reported_figures,) if ctx.round == 1 else ()), fill_statements, fill_adjusted_ebitda, fill_deposits, fill_bank_notes, fill_bank_ratios, fill_exchange_rate)
+    check_figures(ctx)
+
+
+def check_figures(ctx: "Context") -> None:
+    """Compares the saved figures with each other and writes down which ones are checked and which don't agree."""
+    facts, sources = ctx.store.facts(ctx.case_id), page_sources(ctx)
+    found = judge(facts, {fact.id: SourceInfo(sources[fact.page_id][0].tier, sources[fact.page_id][0].published_on) for fact in facts if fact.page_id in sources}, ctx.case.company.legal_name)
+    for fact in facts:
+        if fact.id in found and found[fact.id] != (fact.status, fact.check):
+            ctx.store.judge_fact(ctx.case_id, fact.id, *found[fact.id])
+
+
+def figure_table(ctx: "Context", names: list[str]) -> list[dict[str, Any]]:
+    """What is known about each of these figures, and which ones nobody has found yet. Every agent that works with figures gets this table."""
+    kinds, rows, sources = figure_names(), [], page_sources(ctx)
+    held: dict[str, list[Fact]] = {}
+    for fact in ctx.store.facts(ctx.case_id):
+        if fact.item in names and fact.scope == "group" and (fact.item.startswith("peer_") or same_company(fact.company, ctx.case.company.legal_name)):
+            held.setdefault(fact.item, []).append(fact)
+    for name in names:
+        seen = set()
+        for fact in sorted(held.get(name, []), key=lambda fact: (-(fact.period_end.toordinal() if fact.period_end else 0), fact.status != "checked")):
+            row = {"name": name, "amount": fact.value or (fact.text_value or "")[:120], "scale": fact.scale if fact.scale != "one" else None, "currency": fact.currency, "unit": fact.unit if fact.unit not in (None, "currency") else None,
+                   "from": str(fact.period_start) if fact.period_start else None, "to": str(fact.period_end) if fact.period_end else None, "company": fact.company if name.startswith("peer_") else None, "basis": fact.basis if fact.basis != "actual" else None,
+                   "status": {"checked": "checked", "disagrees": "doesn't agree"}.get(fact.status or "", "not checked"), "check": fact.check if fact.status == "disagrees" else None, "fact_id": fact.id, "page_id": fact.page_id, "source": sources[fact.page_id][0].title[:80] if fact.page_id in sources else None}
+            key = (fact.value, fact.text_value, fact.currency, fact.period_start, fact.period_end, fact.company)
+            if key not in seen and len(seen) < 6:
+                seen.add(key)
+                rows.append({key: value for key, value in row.items() if value is not None})
+        if not held.get(name) and not kinds[name].get("rare"):
+            rows.append({"name": name, "status": "not found"})
+    return rows
 
 
 def bring_own_reports(ctx: "Context") -> None:
@@ -158,22 +200,18 @@ def fill_statements(ctx: "Context") -> int:
         return 0
     homes, ranks = _homes(ctx), {document.id: document.tier for document in ctx.store.documents(ctx.case_id)}
     sources = page_sources(ctx)
-    good = {(fact.item, fact.period_end, bool(fact.period_start)) for fact in ctx.store.facts(ctx.case_id) if fact.value is not None and same_company(fact.company, case.company.legal_name) and fact.scope == "group" and sources[fact.page_id][0].tier in ("A", "B")}
+    mine = [fact for fact in ctx.store.facts(ctx.case_id) if fact.value is not None and same_company(fact.company, case.company.legal_name) and fact.scope == "group" and fact.page_id in sources]
+    good = {(fact.item, fact.period_end, bool(fact.period_start)) for fact in mine if fact.saved_by == "code"}  # An agent's figure never keeps the one in the statements out. The checks compare the two
     for document_id, pages in sorted(_own_documents(ctx).items(), key=lambda item: ranks[item[0]]):
         lines = [*statement_figures(pages), *adjusted_ebitda(pages)]
         for line in lines:
             if line.item not in homes or (line.item, line.end, bool(line.start)) in good or line.end > case.as_of_date or (case.as_of_date - line.end).days > 1200:
                 continue
-            if line.sum:  # The total isn't printed, so the tool would refuse it. The rows and the sum are kept with it
-                ctx.store.add_fact(ctx.case_id, question_id=homes[line.item], company=case.company.legal_name, scope="group", item=line.item, value=line.value, text_value=f"Code added up the rows of the statement: {line.sum}",
-                                   unit="currency", currency=line.currency, scale=line.scale, period_start=line.start, period_end=line.end, page_id=line.page_id, quote=line.row, saved_by="code")
-                added += 1
-                good.add((line.item, line.end, True))
-                continue
-            answer = call_tool(ctx, "financial", "save_fact", {"question_id": homes[line.item], "item": line.item, "value": line.value, "currency": line.currency, "scale": line.scale, "period_start": str(line.start) if line.start else None, "period_end": str(line.end), "page_id": line.page_id, "quote": line.row})
-            if "fact_id" in answer:
-                added += 1
-                good.add((line.item, line.end, bool(line.start)))
+            ctx.store.add_fact(ctx.case_id, question_id=homes[line.item], company=case.company.legal_name, scope="group", item=line.item, value=format(line.amount, "f"), text_value=f"Code added up the rows of the statement: {line.sum}" if line.sum else None,
+                               unit="currency", currency=line.currency, scale=line.scale, period_start=line.start, period_end=line.end, page_id=line.page_id, quote=line.row, saved_by="code",
+                               parts=[{"label": piece.label[:200] or line.item, "value": piece.value.replace(",", ""), "page_id": piece.page_id, "quote": piece.row} for piece in line.pieces], status="checked" if line.check else "not_checked", check=line.check)
+            added += 1
+            good.add((line.item, line.end, bool(line.start)))
         if "free_cash_flow" in homes and not any(fact.period_end and (fact.period_end.month, fact.period_end.day) != (12, 31) and fact.period_start and 350 <= (fact.period_end - fact.period_start).days <= 380 for fact in ctx.store.facts(ctx.case_id)):
             for line in stated_free_cash(pages):
                 if (line.item, line.end, True) not in good and 0 <= (case.as_of_date - line.end).days <= 500:
@@ -561,15 +599,16 @@ def _steps_for(ctx: "Context", assignment: Assignment) -> str:
 def _look_for_answers(ctx: "Context", assignment: Assignment, mine: list[Question]) -> None:
     role, name = assignment.researcher, NAMES[assignment.researcher]
     facts = ctx.store.facts(ctx.case_id)
+    rare = figure_names()
     claims = claims_to_test(ctx) if role in ("legal", "goal") else []
     user = as_json({**case_facts(ctx), "round": ctx.round, "your_questions": [{"id": question.id, "text": question.text} for question in mine], "focus": assignment.focus or None, "figure_names": _figures_for(ctx, assignment.question_ids),
                     "warning_event_codes": warning_codes(ctx), **({"claims_to_test": claims} if claims else {}), "stored_documents": [{"document_id": document.id, "title": document.title, "type": document.document_type, "tier": document.tier, "published_on": document.published_on} for document in ctx.store.documents(ctx.case_id)],
-                    "already_saved": sorted({f"{fact.item} ({fact.period_end or 'no date'})" for fact in facts if fact.question_id in assignment.question_ids})})
+                    "figures": figure_table(ctx, list(_figures_for(ctx, assignment.question_ids))),
+                    "other_facts_saved": [{"item": fact.item, "words": (fact.text_value or fact.value or "")[:160]} for fact in facts if fact.question_id in assignment.question_ids and fact.item not in rare][:60]})
 
     def answered() -> set[str]:
         return {fact.question_id for fact in ctx.store.facts(ctx.case_id)} | {gap.question_id for gap in ctx.store.gaps(ctx.case_id)} | {claim.question_id for claim in ctx.store.claims(ctx.case_id)}
 
-    rare = figure_names()
     wanted, reminded = [name for name in _figures_for(ctx, assignment.question_ids) if not rare[name].get("rare")], []
 
     def unfinished() -> str | None:

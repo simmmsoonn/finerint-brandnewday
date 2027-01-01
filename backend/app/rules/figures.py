@@ -155,11 +155,25 @@ def company_words(name: str) -> set[str]:
     return set(_COMPANY_NOISE.sub(" ", name).casefold().split())
 
 
+# Words beside a name that don't make it another company
+_BESIDE_A_NAME = {"and", "its", "subsidiaries", "subsidiary", "consolidated", "hkex", "sehk", "hkse", "hk", "stock", "code", "nasdaq", "nyse", "together", "with", "adr", "ads"}
+
+
 def same_company(first: str, second: str) -> bool:
-    one, two = company_words(first), company_words(second)
+    """One and the same legal entity. "Tencent Holdings Ltd (HKEX: 700)" is Tencent Holdings. "Tencent Music Entertainment" isn't, and a parent isn't its subsidiary either, however much of the name they share."""
+    def words(name: str) -> set[str]:
+        return {word for word in company_words(name) if word not in _BESIDE_A_NAME and not (word.isdigit() and len(word) <= 6)}
+
+    one, two = words(first), words(second)
     if not one or not two:
         return first.strip().casefold() == second.strip().casefold()
-    return one <= two or two <= one
+    return one == two
+
+
+def similar_company(first: str, second: str) -> bool:
+    """One name holds the other. Only good enough to offer a choice of companies, never to use a figure."""
+    one, two = company_words(first), company_words(second)
+    return one <= two or two <= one if one and two else same_company(first, second)
 
 
 def fact_amount(fact: Fact) -> Decimal | None:
@@ -217,7 +231,7 @@ def _wrong_row(fact: Fact) -> bool:
 def _rank(fact: Fact, sources: dict[str, SourceInfo], prefer: frozenset[str]) -> tuple:
     source = sources.get(fact.id, SourceInfo("D"))
     newest = -(source.published_on.toordinal() if source.published_on else 0)
-    return (fact.id not in prefer, {"group": 0, "company": 1, "segment": 2}[fact.scope], _wrong_row(fact), TIER_ORDER[source.tier], not fact.restated, newest, not _own_label(fact), _caution(fact), fact.id)
+    return (fact.id not in prefer, {"group": 0, "company": 1, "segment": 2}[fact.scope], _wrong_row(fact), TIER_ORDER[source.tier], not fact.restated, fact.status not in (None, "checked"), newest, not _own_label(fact), _caution(fact), fact.id)
 
 
 def peer_name(known: dict[str, dict[str, Fig]], company: str, item: str, value: Decimal) -> str:
@@ -238,6 +252,7 @@ def build_history(facts: list[Fact], sources: dict[str, SourceInfo], company: st
     request_items = {"new_loan_amount", "new_loan_rate", "new_loan_years", "collateral_value", "pre_money_valuation", "new_investment", "option_pool_new"}
     history = History(Figures())
     usable: list[Fact] = []
+    left_out: list[Fact] = []
     for fact in facts:
         if fact.item not in kinds:
             continue
@@ -247,6 +262,9 @@ def build_history(facts: list[Fact], sources: dict[str, SourceInfo], company: st
                 history.peers.setdefault(peer_name(history.peers, fact.company, fact.item, value), {}).setdefault(fact.item, Fig(value, (fact.id,)))
             continue
         if not same_company(fact.company, company) or fact.scope == "segment":
+            continue
+        if fact.status == "disagrees" or (fact.basis != "actual" and fact.item not in _LOOKS_AHEAD and fact.item not in request_items):
+            left_out.append(fact)  # A forecast never stands in for a real year
             continue
         if tier == "D" and not allow_claims and fact.item not in request_items:
             continue  # A claim to test, never proof (PRD section 6)
@@ -348,6 +366,11 @@ def build_history(facts: list[Fact], sources: dict[str, SourceInfo], company: st
             del history.current.values[item]
             history.notes.append(f"{item.replace('_', ' ')} is dated {day}, so the balance sheet of {used_date} already has it")
     currencies = {fact.id: code(fact.currency) for fact in usable}
+    used = {(fact.item, fact.period_end) for fact in usable}
+    for fact in left_out:  # Only if nothing else stands in its place. Otherwise the right figure was used and there is nothing to tell
+        if (fact.item, fact.period_end) not in used:
+            used.add((fact.item, fact.period_end))
+            history.notes.append(f"{fact.item.replace('_', ' ')}{f' for {fact.period_end}' if fact.period_end else ''} isn't used: " + ("it is a forecast, not a result" if fact.basis != "actual" else (fact.check or "it doesn't agree with the accounts")[:1].lower() + (fact.check or "it doesn't agree with the accounts")[1:]))
     history.price_currencies = {item: currencies.get(fig.facts[0]) for item, fig in history.current.values.items() if kinds[item]["kind"] == "price" and fig.facts}
     history.closing = _closing_rates(usable, currency)
     history.dates = {item: ends_of[fig.facts[0]] for item, fig in history.current.values.items() if fig.facts and ends_of.get(fig.facts[0])}

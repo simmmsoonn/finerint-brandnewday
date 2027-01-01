@@ -513,7 +513,7 @@ def test_one_step_that_fails_doesnt_stop_the_others(store, monkeypatch):
     monkeypatch.setattr(research, "_research", lambda ctx, assignment: None)
     monkeypatch.setattr(research, "bring_own_reports", lambda ctx: None)
     research.run_research(ctx)
-    assert ran == ["rate"]
+    assert ran == ["rate", "rate"]  # Before the researchers start, and again after them, because they can bring in a new report
 
 
 def test_a_repeated_figure_stays_if_the_next_sentence_explains_it():

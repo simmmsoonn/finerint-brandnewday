@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import base64
+import json
 import re
 from datetime import date, timedelta
 from functools import lru_cache
@@ -14,7 +15,8 @@ from ..agents.common import looks_like_orders
 from ..data.net import Blocked, ServiceError, blocked_site
 from ..data.reader import Unreadable, file_date, html_blocks, html_pages, published_date, read_file
 from ..data.store import DuplicateDocument, NotFound
-from ..rules.figures import company_words, same_company
+from ..data.structure import structured
+from ..rules.figures import company_words, similar_company
 from ..rules.sources import home_of, on_site, origin_of, tier_for, web_document_type
 from ..schemas import Company, Page
 from ..settings import CONFIG, config, figure_names, load_yaml
@@ -49,9 +51,9 @@ def find_company(ctx: "Context", agent: str, args: FindCompany) -> dict[str, Any
             matches += twice(look)
         except ServiceError as error:
             problems.append(str(error))
-    matches += [company for company in ctx.store.company_names() if company.confirmed_by_user and same_company(company.legal_name, args.name)]
+    matches += [company for company in ctx.store.company_names() if company.confirmed_by_user and similar_company(company.legal_name, args.name)]
     owner = owner_of(code)
-    if owner and same_company(owner.legal_name, args.name) and can_hold(Company(legal_name=args.name), code):
+    if owner and similar_company(owner.legal_name, args.name) and can_hold(Company(legal_name=args.name), code):
         matches.insert(0, owner)  # Most of these companies don't file with the SEC, so public records alone can't show their code
     merged = merge(matches) or [Company(legal_name=args.name, scope_evidence="No public record was found under this name")]
     listing = hong_kong_listing(services, args.name, code, next((company.cik for company in merged if company.cik), None), ctx.case.as_of_date)
@@ -118,11 +120,30 @@ def _find_page(ctx: "Context", args: ReadPage) -> Page:
         raise ToolProblem(f"There is no page with the ID {args.page_id}. IDs come from search_documents. To open a page by its number, give document_id and page") from None
 
 
-@tool("read_page", "Returns one stored page as text, or as a picture if it was scanned.", ReadPage)
+def _as_data(text: str, before: str) -> dict[str, Any]:
+    """A page with tables comes as structured data: each number beside the period of its own column. A page of plain words stays words."""
+    blocks = structured(text, before)
+    if not any("table" in block for block in blocks):
+        return {"text": text[:16000]}
+    shown, used = [], 0
+    for block in blocks:
+        used += len(json.dumps(block, ensure_ascii=False))
+        if used > 24000:
+            return {"content": shown, "rest_as_text": text[text.find(shown_end):][:8000] if (shown_end := _first_words(block)) and shown_end in text else ""}
+        shown.append(block)
+    return {"content": shown}
+
+
+def _first_words(block: dict[str, Any]) -> str:
+    return (block.get("heading") or block.get("text") or next((row["row"] for row in block.get("table", {}).get("rows", [])), "")).split("\n")[0]
+
+
+@tool("read_page", "Returns one stored page. A page with tables comes as data: each row with its exact words, and each number under the period of its own column. Quote the words of 'row'. A scanned page comes as a picture.", ReadPage)
 def read_page(ctx: "Context", agent: str, args: ReadPage) -> dict[str, Any]:
     page = _find_page(ctx, args)
     document = ctx.store.document(ctx.case_id, page.document_id)
-    result = {"note": NOTE, "page_id": page.id, "document": document.title, "document_id": document.id, "document_type": document.document_type, "page": page.number, "label": page.label, "tier": document.tier, "published_on": str(document.published_on), "text": page.text[:16000]}
+    result = {"note": NOTE, "page_id": page.id, "document": document.title, "document_id": document.id, "document_type": document.document_type, "page": page.number, "label": page.label, "tier": document.tier, "published_on": str(document.published_on)}
+    result |= _as_data(page.text, next((other.text for other in ctx.store.pages(ctx.case_id, page.document_id) if other.number == page.number - 1), ""))
     if looks_like_orders(page.text):
         result["warning"] = ORDERS
     if page.scanned:

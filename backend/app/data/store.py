@@ -407,6 +407,8 @@ class OwnerStore:
     def add_fact(self, case_id: str, **fields: Any) -> Fact:
         fact = Fact(id=new_id("fact"), case_id=case_id, **fields)
         self._checked_source(case_id, fact.page_id, fact.quote)
+        for part in fact.parts:
+            self._checked_source(case_id, part.page_id, part.quote)
         self._insert("facts", {"id": fact.id, "case_id": case_id, "page_id": fact.page_id, "created_at": now().isoformat(), "body": fact.model_dump(mode="json")})
         return fact
 
@@ -416,6 +418,10 @@ class OwnerStore:
     def clear_event(self, case_id: str, fact_id: str) -> Fact:
         """The fact stays, but no longer counts as a warning event. Nothing else about a saved fact can change."""
         return self._change_body("facts", case_id, fact_id, Fact, {"event_rule": None})
+
+    def judge_fact(self, case_id: str, fact_id: str, status: str, check: str | None) -> Fact:
+        """What the checks by code say about a figure. The figure itself never changes."""
+        return self._change_body("facts", case_id, fact_id, Fact, {"status": status, "check": check})
 
     def move_fact(self, case_id: str, fact_id: str, page_id: str, quote: str, words: str | None = None) -> Fact:
         """Points a fact at the passage that really shows it. The new passage is checked like a new fact's. words: a shorter wording, if the page shows only part of it."""

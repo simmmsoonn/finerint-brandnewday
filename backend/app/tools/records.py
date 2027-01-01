@@ -10,9 +10,11 @@ from pydantic import Field, field_validator
 
 from ..data.quotes import find_quote, in_percentage_row, is_percentage, number_in_quote
 from ..data.store import NotFound, new_id
+from ..data.structure import plain_row, row_of
+from ..rules.checks import is_forecast
 from ..rules.compare import compare, compare_words
 from ..rules.engine import about_a_loan
-from ..rules.figures import NET_INVESTING, company_words, fact_amount
+from ..rules.figures import _LOOKS_AHEAD, NET_INVESTING, company_words, fact_amount, same_company
 from ..schemas import Action, BorrowerType, Company, CompanyType, Decision, Fact, Judgement, Question, Scale, Section, SectionKey, Sentence
 from ..settings import checklist, config, event_rules, figure_names
 from .base import Arguments, ToolProblem, clipped, tool
@@ -92,6 +94,15 @@ def _question(ctx: "Context", question_id: str) -> Question:
 
 
 # ------------------------------------------------------------------ saving
+class PartGiven(Arguments):
+    label: str = Field(min_length=1, max_length=200, description="The name of the row")
+    value: str = Field(description="The number exactly as printed in this row")
+    page_id: str
+    quote: str = Field(min_length=4, max_length=3000, description="The exact row")
+
+    _number = field_validator("value", mode="before")(clean_number)
+
+
 class SaveFact(Arguments):
     question_id: str
     item: str = Field(description="A figure name from your list, or a short plain_name for other facts", pattern=r"^[a-z0-9_]{2,80}$")
@@ -106,6 +117,8 @@ class SaveFact(Arguments):
     company: str | None = Field(default=None, description="Only if it isn't the case's company, such as a peer")
     event_rule: str | None = Field(default=None, description="The code of a warning event, if this fact is one")
     restated: bool = False
+    basis: Literal["actual", "forecast", "pro_forma"] = Field(default="actual", description="forecast for a budget, a projection or a target. pro_forma for figures worked out as if a deal had already happened")
+    parts: list[PartGiven] = Field(default_factory=list, max_length=12, description="Only for a figure that the page prints in several rows without a total, such as three rows of depreciation. Give every row, leave value out, and code adds them up. page_id and quote are those of the first row")
     page_id: str
     quote: str = Field(min_length=4, max_length=3000, description="Exact words or the exact table row from that page")
 
@@ -113,6 +126,9 @@ class SaveFact(Arguments):
 
 
 _SAYS_NOTHING = {"and", "its", "subsidiaries", "subsidiary", "consolidated", "hkex", "sehk", "hkse", "stock", "code", "nasdaq", "nyse", "together", "with", "adr", "ads"}
+
+
+_LEGAL_FORM = re.compile(r"\b(limited|ltd|inc|incorporated|corp|corporation|plc|llc|gmbh|s\.?a|n\.?v|co|company|pte|sdn|bhd)\b|公司", re.I)
 
 
 def _is_longer_name(given: str, own: str) -> bool:
@@ -139,6 +155,37 @@ def _check_place(ctx: "Context", page_id: str, quote: str) -> None:
         raise ToolProblem(f"The quote isn't on that page. It is on page_id {others[0].id} (page {others[0].number} of {ctx.store.document(ctx.case_id, others[0].document_id).title[:80]}). If that is the page you mean, save it with that page_id")
 
 
+def _check_column(ctx: "Context", args: "SaveFact", kind: str) -> None:
+    """The year, the length and the unit have to be those of the column that the number stands in. Last year's figure was saved as this year's, and thousands as millions."""
+    try:
+        page = ctx.store.page(ctx.case_id, args.page_id)
+    except NotFound:
+        return  # The store says so itself
+    if page.scanned or args.value is None or args.period_end is None:
+        return
+    before = next((other.text for other in ctx.store.pages(ctx.case_id, page.document_id) if other.number == page.number - 1), "")
+    found = row_of(page.text, args.quote, args.value, before)
+    if found is None:
+        return
+    unit = found["unit"]
+    if unit and not re.search(r"HK\$|US\$|RMB|per share|cents?\b|%|million|billion", plain_row(found["row"]), re.I):
+        given = (_CURRENCIES.get((args.currency or "").strip().upper(), (args.currency or "").strip().upper()), args.scale)
+        if given[0] and given != (unit["currency"], unit["scale"]):
+            raise ToolProblem(f"This table counts in {unit['currency']} {unit['scale']}, not in {' '.join(given)}. Save the figure with currency {unit['currency']} and scale {unit['scale']}")
+    fits = lambda period: _fits(period, args.period_start if kind == "flow" else None, args.period_end, [*found["values"]])  # noqa: E731
+    if re.search(r"beginning|opening|at 1 |brought forward", found["row"], re.I) or any(fits(period) for period in found["under"]):
+        return
+    right = next((f" The figure for the period you gave is {cell}." for period, cell in found["values"].items() if fits(period)), "")
+    raise ToolProblem(f"On this page {args.value} stands under {' and '.join(found['under'])}, not under {f'{args.period_start} to ' if args.period_start and kind == 'flow' else ''}{args.period_end}.{right} Save the number with the period of its own column")
+
+
+def _fits(period: str, start: date | None, end: date, columns: list[str]) -> bool:
+    if re.fullmatch(r"\d{4}", period):  # Only the year is printed. A financial year that ends in January can carry the year before
+        return int(period) == end.year or end.month <= 2 or str(end.year) not in columns
+    days = [date.fromisoformat(day) for day in period.split(" to ")]
+    return abs((days[-1] - end).days) <= 5 and (start is None or len(days) == 1 or abs((days[0] - start).days) <= 5)
+
+
 _COVENANT_WORDS = {"covenant_min_debt_service_cover": r"debt[\s-]+service|\bdscr\b", "covenant_min_interest_cover": r"interest[\s-]+cover|times\s+interest|ebitda\W+(to|/)\W+(\w+\s+){0,3}(interest|finance)"}
 
 
@@ -152,12 +199,18 @@ def _covenant_named(words: str, item: str) -> str | None:
 @tool("save_fact", "Saves one fact with its page and an exact quote. Refused if the quote isn't on the page, the number isn't in the quote, or the document is newer than the cut-off date.", SaveFact)
 def save_fact(ctx: "Context", agent: str, args: SaveFact) -> dict[str, Any]:
     _question(ctx, args.question_id)
+    if args.parts:
+        args = _added_up(ctx, args)
     kinds, value, unit, currency = figure_names(), args.value, args.unit, args.currency
     if args.item not in kinds and args.period_end and (stem := _EARLIER.sub("", _BEFORE.sub("", args.item))) in kinds:
         args = args.model_copy(update={"item": stem})  # An earlier period has the same name (TECH_SPEC 6), and its own date
     known = kinds.get(args.item)
     if known and known["kind"] != "text" and args.company and not args.item.startswith("peer_") and _is_longer_name(args.company, ctx.case.company.legal_name):
         raise ToolProblem(f"{args.company} seems to be another company or a subsidiary of {ctx.case.company.legal_name}. Save the group's own figure. For a peer use the names that start with peer_, and for anything else save a fact in words")
+    if known and known["kind"] != "text" and args.company and not args.item.startswith("peer_") and not same_company(args.company, ctx.case.company.legal_name):
+        raise ToolProblem(f"{args.company} isn't the full name of {ctx.case.company.legal_name}. If you mean that company, leave company out. A figure of its parent, its subsidiary or a sister company isn't its own: save that as a fact in words, with the company's full legal name")
+    if args.company and not args.item.startswith("peer_") and company_words(args.company) < company_words(ctx.case.company.legal_name) and not _LEGAL_FORM.search(args.company):
+        raise ToolProblem(f"{args.company} could be {ctx.case.company.legal_name} or its parent. If you mean {ctx.case.company.legal_name}, leave company out. If you mean another company, give its full legal name")
     if args.event_rule and args.event_rule not in event_rules():
         raise ToolProblem(f"Unknown event code {args.event_rule}. Use one of: {', '.join(event_rules())}")
     if known and args.item.startswith("covenant_m") and args.period_end is None:
@@ -189,13 +242,15 @@ def save_fact(ctx: "Context", agent: str, args: SaveFact) -> dict[str, Any]:
             if args.item == "share_split_factor" and args.period_end is None:
                 raise ToolProblem("Give period_end, the day the split took effect. Without it nobody can tell which share counts are from before it")
             args = args.model_copy(update={"scale": "one"})
-        elif not number_in_quote(value, args.quote):
+        elif not args.parts and not number_in_quote(value, args.quote):
             raise ToolProblem(f"The number {value} isn't in the quote. Give the number as printed on the page, and set scale to match the page")
         if args.item == "capital_spending" and any(NET_INVESTING.search(row) and number_in_quote(value, row) for row in args.quote.split("\n")):
             raise ToolProblem("Net cash used in investing activities isn't capital spending, because sales and other investments are taken off it. Save the payments for property, equipment, land and intangibles instead")
         if args.item == "adjusted_ebitda" and re.search(r"ebitda", args.quote, re.I) and not _ADJUSTED.search(args.quote):
             raise ToolProblem("This row says EBITDA, not adjusted EBITDA, so one-off items can still be in it. Don't save it as adjusted_ebitda. Save operating_profit and depreciation_amortisation, and code works EBITDA out")
-        percentage = is_percentage(value, args.quote)
+        if known is None and not args.text_value and not args.event_rule and (near := _close_names(args.item)):
+            raise ToolProblem(f"The calculator doesn't know '{args.item}', so it would leave this number out. If it is one of these figures, use that name: {', '.join(near)}. If it is something else, send it again with a text_value that says in one sentence what it is")
+        percentage = not args.parts and is_percentage(value, args.quote)
         if known and known["kind"] == "rate" and (percentage or in_percentage_row(value, args.quote) or abs(Decimal(value)) > known.get("highest_as_ratio", Decimal("Infinity"))):
             unit = "percent"
         if args.item == "cet1_requirement" and (Decimal(value) / 100 if unit == "percent" else Decimal(value)) < config()["bank"]["lowest_requirement_with_buffers"]:
@@ -208,6 +263,8 @@ def save_fact(ctx: "Context", agent: str, args: SaveFact) -> dict[str, Any]:
                 raise ToolProblem("Give the period_end of this figure")
             if known["kind"] == "flow" and args.period_start is None:
                 raise ToolProblem("Give the period_start and period_end this figure covers")
+            if args.scope == "group" and not args.parts and args.period_end and args.basis == "actual":
+                _check_column(ctx, args, known["kind"])
         if args.item == "net_profit" and ctx.case.company_type != "ordinary" and _is_shareholders_part(value, args.quote):
             args = args.model_copy(update={"item": "net_profit_attributable"})  # Total profit and the shareholders' part of it are two figures
             known = kinds["net_profit_attributable"]
@@ -221,20 +278,47 @@ def save_fact(ctx: "Context", agent: str, args: SaveFact) -> dict[str, Any]:
         currency = _CURRENCIES.get(currency.strip().upper(), currency.strip().upper())
     if value is not None or args.text_value:
         _check_place(ctx, args.page_id, args.quote)
-    company = args.company or ctx.case.company.legal_name
+    company = ctx.case.company.legal_name if not args.company or same_company(args.company, ctx.case.company.legal_name) else args.company
+    numeric = bool(known and value is not None and known["kind"] in ("flow", "balance"))
+    basis = "forecast" if args.basis == "actual" and numeric and args.item not in _LOOKS_AHEAD and is_forecast(args.period_end, ctx.case.as_of_date, args.quote) else args.basis
     for fact in ctx.store.facts(ctx.case_id):
         # The question is part of the comparison: one passage can answer two questions.
         if (fact.question_id, fact.item, fact.value, fact.text_value, fact.page_id, fact.period_end, fact.company, fact.event_rule) == (args.question_id, args.item, value, args.text_value, args.page_id, args.period_end, company, args.event_rule):
             return {"fact_id": fact.id, "already_saved": True}
     fact = ctx.store.add_fact(ctx.case_id, question_id=args.question_id, company=company, scope=args.scope, item=args.item, value=value, text_value=args.text_value, unit=unit, currency=currency, scale=args.scale,
-                              period_start=args.period_start, period_end=args.period_end, event_rule=args.event_rule, page_id=args.page_id, quote=args.quote, saved_by=f"researcher_{agent}", restated=args.restated)
+                              period_start=args.period_start, period_end=args.period_end, event_rule=args.event_rule, page_id=args.page_id, quote=args.quote, saved_by=f"researcher_{agent}", restated=args.restated, parts=[part.model_dump() for part in args.parts], status="not_checked" if numeric else None, basis=basis)
     document = ctx.store.document(ctx.case_id, ctx.store.page(ctx.case_id, args.page_id).document_id)
     saved = {"fact_id": fact.id, "tier": document.tier}
     if args.item == "adjusted_ebitda" and _note_reconciliation(ctx, fact):
         saved["also_saved"] = "ebitda_adjustments_published, because this document reconciles adjusted EBITDA to net income"
-    if known is None and value is not None and (near := _close_names(args.item)):
-        saved["hint"] = f"The calculator doesn't use '{args.item}'. If this is one of these figures, save it again under that name: {', '.join(near)}"
+    if args.parts:
+        saved["added_up"] = args.text_value
+    if basis != args.basis:
+        saved["note"] = f"{args.period_end} is after the cut-off date, so this is a forecast. It never replaces a real figure"
     return saved
+
+
+def _added_up(ctx: "Context", args: "SaveFact") -> "SaveFact":
+    """The sum of rows that the page prints without a total. Every row is checked by itself, and the sum is made here, never by the agent."""
+    if len(args.parts) < 2:
+        raise ToolProblem("parts is for a figure made of two or more rows. For one row, give its value and quote")
+    if len({(part.label.casefold(), part.value, part.page_id) for part in args.parts}) < len(args.parts):
+        raise ToolProblem("The same row is given twice")
+    for part in args.parts:
+        if not number_in_quote(part.value, part.quote):
+            raise ToolProblem(f"The number {part.value} isn't in the quote of {part.label}. Give the exact row with its number as printed")
+        _check_place(ctx, part.page_id, part.quote)
+    amounts = [Decimal(part.value) for part in args.parts]
+    if args.item in _POSITIVE or all(amount < 0 for amount in amounts):
+        amounts = [abs(amount) for amount in amounts]
+    for amount, part in zip(amounts, args.parts):
+        rest = sum(amounts) - amount
+        if len(amounts) > 2 and abs(rest - amount) <= 2:
+            raise ToolProblem(f"{part.label} is already the total of the other rows. Save it alone as the value")
+    total = format(sum(amounts), "f")
+    if args.value is not None and abs(Decimal(args.value)) != abs(Decimal(total)):
+        raise ToolProblem(f"These rows come to {total}, not {args.value}. Leave value out, and check that every row is there once")
+    return args.model_copy(update={"value": total, "page_id": args.parts[0].page_id, "quote": args.parts[0].quote, "text_value": args.text_value or "Code added up these rows: " + " + ".join(f"{part.label} {part.value.lstrip('-')}" for part in args.parts)[:600]})
 
 
 _COUNT_WORDS = {word: number for number, words in enumerate(("one 一 壹", "two 二 两 兩", "three 三", "four 四", "five 五", "six 六", "seven 七", "eight 八", "nine 九", "ten 十"), 1) for word in words.split()} | {"half": 0.5, "twenty": 20, "fifty": 50, "hundred": 100}
@@ -694,6 +778,7 @@ def describe_fact(fact: Fact, sources: dict[str, Any]) -> dict[str, Any]:
     """A fact with its source, and without who saved it: checkers never see the researcher's side."""
     document, number = sources[fact.page_id]
     shown = {"fact_id": fact.id, "question_id": fact.question_id, "item": fact.item, "value": f"{fact.value} {fact.currency or ''} {fact.scale if fact.scale != 'one' else ''}".strip() if fact.value else None, "words": fact.text_value,
+             "status": {"checked": "checked", "disagrees": "doesn't agree"}.get(fact.status or "", "not checked") if fact.status else None, "check": fact.check, "basis": fact.basis if fact.basis != "actual" else None, "parts": [part.model_dump() for part in fact.parts] or None,
              "period": " to ".join(str(day) for day in (fact.period_start, fact.period_end) if day) or None, "scope": fact.scope if fact.scope != "group" else None, "company": fact.company, "event": fact.event_rule,
              "quote": fact.quote[:400], "page_id": fact.page_id, "source": f"{document.title}, page {number}", "origin": document.origin, "tier": document.tier, "published_on": str(document.published_on)}
     return {name: value for name, value in shown.items() if value is not None}

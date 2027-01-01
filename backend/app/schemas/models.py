@@ -207,6 +207,14 @@ class Page(Strict):
     has_image: bool = False
 
 
+class Part(Strict):
+    """One printed amount that is part of a figure, such as one of three rows of depreciation."""
+    label: str = Field(min_length=1, max_length=200)
+    value: DecimalText
+    page_id: str
+    quote: str = Field(min_length=4, max_length=3000)
+
+
 class Fact(Strict):
     id: str
     case_id: str
@@ -226,6 +234,10 @@ class Fact(Strict):
     quote: str = Field(min_length=4, max_length=3000)
     saved_by: str
     restated: bool = False
+    parts: list[Part] = Field(default_factory=list)  # Code added them up. Each has its own page and quote
+    status: Literal["checked", "not_checked", "disagrees"] | None = None  # None: a fact in words, or from before there were checks
+    check: str | None = Field(default=None, max_length=400)  # What it was compared with, in words
+    basis: Literal["actual", "forecast", "pro_forma"] = "actual"
 
     @model_validator(mode="after")
     def _has_a_value(self) -> "Fact":

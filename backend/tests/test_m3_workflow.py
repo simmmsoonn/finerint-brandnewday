@@ -137,8 +137,11 @@ def test_code_fills_in_reported_figures_that_the_researchers_missed(store):
     ctx = whole_run(store, models, edgar=service)
     ratios = {ratio.code: ratio.display for ratio in store.ratios(ctx.case_id) if ratio.case_name == "base" and ratio.variant == "main"}
     assert {code: ratios[code] for code in ("L1", "L3", "L4", "L16")} == {"L1": "0.28x", "L3": "6.15x", "L4": "8.80x", "L16": "0.90x"}
+    # Code reads the SEC record before the agents start, so a researcher can find another amount on a page. Both stay as evidence, and the calculator uses one
     capex = [item for item in store.facts(ctx.case_id) if item.item == "capital_spending"]
-    assert [item.value for item in capex] == ["4610.6"]  # A figure that was found by hand is never doubled
+    assert sorted(item.value for item in capex) == ["4610.6", "4691137000"]
+    used = [fact_id for ratio in store.ratios(ctx.case_id) for fact_id in ratio.input_fact_ids if ratio.case_name == "base" and ratio.code == "L10" and ratio.variant == "main"]
+    assert len({item.id for item in capex} & set(used)) <= 1
 
 
 def test_the_equity_goal_gives_a_different_report_from_the_same_company(store):

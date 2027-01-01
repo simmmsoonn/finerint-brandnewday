@@ -15,7 +15,7 @@ import httpx
 
 from ..data.net import QuotaUsed, RateLimit, ServiceError, blocked_site, tls
 from ..data.reader import to_date
-from ..rules.figures import company_words, same_company
+from ..rules.figures import company_words, similar_company
 from ..schemas import Company
 from ..settings import CONFIG, config, load_yaml, secrets
 
@@ -116,7 +116,7 @@ class Edgar:
         """Companies whose name matches, closest first, one row for each CIK."""
         wanted, seen, found = company_words(name), set(), []
         for cik, title, ticker in self.names():
-            if cik not in seen and (same_company(title, name) or ticker.casefold() == name.strip().casefold()):
+            if cik not in seen and (similar_company(title, name) or ticker.casefold() == name.strip().casefold()):
                 seen.add(cik)
                 found.append((cik, title, ticker))
         return sorted(found, key=lambda row: len(company_words(row[1]) ^ wanted))[:5]
@@ -195,7 +195,7 @@ class Gleif:
                 reply = _data(_get(client, "https://api.gleif.org/api/v1/lei-records", params={f"filter[{field}]": name, "page[size]": "6"}))
                 for record in reply.get("data", []):
                     entity = record["attributes"]["entity"]
-                    if not same_company(entity["legalName"]["name"], name) and not any(same_company(other["name"], name) for other in entity.get("otherNames") or []):
+                    if not similar_company(entity["legalName"]["name"], name) and not any(similar_company(other["name"], name) for other in entity.get("otherNames") or []):
                         continue
                     found[record["id"]] = _gleif_company(record)
                 if found:
