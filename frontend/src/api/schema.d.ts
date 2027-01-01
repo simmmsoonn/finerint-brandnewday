@@ -1952,6 +1952,10 @@ export interface components {
             count: string;
             /** Source */
             source: string;
+            /** Printed On */
+            printed_on?: string | null;
+            /** Per Receipt */
+            per_receipt?: string | null;
         };
         /** SharePrice */
         SharePrice: {

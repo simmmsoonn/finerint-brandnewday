@@ -7,7 +7,7 @@ from __future__ import annotations
 import re
 from collections import Counter
 from datetime import date
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import BaseModel
@@ -168,6 +168,23 @@ class ShareCount(BaseModel):
     count: str
     source: str  # Such as: Tencent Holdings interim report 2026, page 97
     printed_on: date | None = None
+    per_receipt: str | None = None  # Ordinary shares behind one US receipt (ADS or ADR). A US price is for the receipt
+
+
+_RECEIPT = r"(?:ADSs?|ADRs?|American\s+depositary\s+(?:shares?|receipts?))"
+_NUMBER = r"(?:\d{1,3}(?:\.\d+)?|one|two|three|four|five|six|seven|eight|nine|ten|twenty|fifty|hundred|half|one-half|one-tenth)"
+_RECEIPT_RATIO = re.compile(rf"(?:(?:each|one|every|(?P<many>{_NUMBER}))\s+{_RECEIPT}(?:\s*\([^)]*\))?,?\s+(?:each\s+)?(?:represent(?:s|ing)?|equals?|(?:is\s+)?equivalent\s+to)|{_RECEIPT}(?:\s*\([^)]*\))?,?\s+each\s+(?:of\s+which\s+)?represent(?:s|ing))\s+(?:the\s+right\s+to\s+receive\s+)?(?P<shares>{_NUMBER})\s+(?:of\s+(?:an?|one)\s+)?(?:Class\s+[AB]\s+|H\s+|underlying\s+|fully\s+paid\s+)*(?:ordinary\s+|common\s+)?shares?", re.I)
+_WORD_NUMBERS = {word: str(number) for number, word in enumerate("one two three four five six seven eight nine ten".split(), 1)} | {"twenty": "20", "fifty": "50", "hundred": "100", "half": "0.5", "one-half": "0.5", "one-tenth": "0.1"}
+
+
+def shares_per_receipt(texts: list[str]) -> str | None:
+    """Read from the company's own words, such as "each ADS represents eight ordinary shares". None if the pages don't say it, or don't agree."""
+    amount = lambda word: Decimal(_WORD_NUMBERS.get(word.casefold(), word))  # noqa: E731
+    try:
+        found = {amount(match["shares"]) / (amount(match["many"]) if match["many"] else 1) for text in texts for match in _RECEIPT_RATIO.finditer(re.sub(r"\s+", " ", text))}
+    except (InvalidOperation, ZeroDivisionError):
+        return None
+    return format(found.pop().normalize(), "f") if len(found) == 1 else None
 
 
 def share_count(store: OwnerStore, case: Case) -> ShareCount | None:
@@ -185,7 +202,7 @@ def share_count(store: OwnerStore, case: Case) -> ShareCount | None:
         found = [entry for entry in note if size(entry[0]) >= max((size(number) for number, _ in said), default=0) / 2] or said
         if found:
             number, place = max(found, key=lambda entry: size(entry[0]))
-            return ShareCount(count=str(size(number)), source=f"{document.title}, page {place}", printed_on=document.published_on)
+            return ShareCount(count=str(size(number)), source=f"{document.title}, page {place}", printed_on=document.published_on, per_receipt=shares_per_receipt([page.text for page in pages]))
     return None
 
 
