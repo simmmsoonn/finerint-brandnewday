@@ -193,6 +193,13 @@ def fact_amount(fact: Fact) -> Decimal | None:
     return value / HUNDRED if fact.unit == "percent" else value
 
 
+WORKED_OUT = "Worked out by code, because the accounts print no such line"
+
+
+def is_worked_out(fact: Fact) -> bool:
+    return fact.saved_by == "code" and (fact.text_value or "").startswith(WORKED_OUT)
+
+
 def one_row_of(fact: Fact, whole: Fact) -> bool:
     """True if this figure is only one of the rows that code added up for the other one: one write-off of 530, beside all three of 28,713."""
     if not whole.parts or fact.parts or fact.value is None or (fact.item, fact.period_start, fact.period_end, fact.scope, fact.company, fact.currency) != (whole.item, whole.period_start, whole.period_end, whole.scope, whole.company, whole.currency):
@@ -297,6 +304,8 @@ def build_history(facts: list[Fact], sources: dict[str, SourceInfo], company: st
         else:
             usable.append(fact)
     usable = [fact for fact in usable if not any(one_row_of(fact, whole) for whole in usable if whole.parts)]
+    printed = {(fact.item, fact.period_start, fact.period_end) for fact in usable if not is_worked_out(fact)}
+    usable = [fact for fact in usable if not is_worked_out(fact) or (fact.item, fact.period_start, fact.period_end) not in printed]  # The company's own figure always comes first
     usable.sort(key=lambda fact: _rank(fact, sources, preferred))
     yearly_debt = [fact for fact in usable if fact.item == "debt_due_by_year"]
     usable = [fact for fact in usable if fact.item != "debt_due_by_year"]
@@ -312,6 +321,8 @@ def build_history(facts: list[Fact], sources: dict[str, SourceInfo], company: st
         same = [fact for fact in matches if fact.currency in (None, currency) or kinds[item]["kind"] not in ("flow", "balance")]
         for fact in same or matches:
             value, notes = fact_amount(fact), []
+            if is_worked_out(fact):
+                notes.append(f"{item.replace('_', ' ').capitalize()} isn't printed, so code worked it out from the profit before tax")
             if item in _ONE_OFF_LOSSES:
                 value = abs(value)  # A loss can be saved with a minus or in brackets. It is a loss either way
             if fact not in same:

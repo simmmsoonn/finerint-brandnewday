@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Any
 from ..data.store import DuplicateDocument
 from ..rules.checks import judge
 from ..rules.engine import tested_company
-from ..rules.figures import SourceInfo
+from ..rules.figures import WORKED_OUT, SourceInfo
 from ..rules.figures import code as currency_code
 from ..rules.figures import fact_amount, same_company, similar_company
 from ..schemas import Fact, Question
@@ -225,7 +225,7 @@ def fill_statements(ctx: "Context") -> int:
         for line in lines:
             if line.item not in homes or (line.item, line.end, bool(line.start)) in good or line.end > case.as_of_date or (case.as_of_date - line.end).days > 1200:
                 continue
-            ctx.store.add_fact(ctx.case_id, question_id=homes[line.item], company=case.company.legal_name, scope="group", item=line.item, value=format(line.amount, "f"), text_value=f"Code added up the rows of the statement: {line.sum}" if line.sum else None,
+            ctx.store.add_fact(ctx.case_id, question_id=homes[line.item], company=case.company.legal_name, scope="group", item=line.item, value=format(line.amount, "f"), text_value=f"{WORKED_OUT}: {line.sum}" if line.worked_out else f"Code added up the rows of the statement: {line.sum}" if line.sum else None,
                                unit="currency", currency=line.currency, scale=line.scale, period_start=line.start, period_end=line.end, page_id=line.page_id, quote=line.row, saved_by="code",
                                parts=[{"label": piece.label[:200] or line.item, "value": piece.value.replace(",", ""), "page_id": piece.page_id, "quote": piece.row} for piece in line.pieces], status="checked" if line.check else "not_checked", check=line.check)
             added += 1

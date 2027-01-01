@@ -31,6 +31,9 @@ _LINES: tuple[tuple[str, str | None, str, str], ...] = (
     ("income", None, r"cost of (sales|revenues?|goods sold|services)", "cost_of_sales"),
     ("income", None, r"(operating (profit|loss|\(loss\)/profit|profit/\(loss\))|(profit|loss|\(loss\)/profit|profit/\(loss\)) from operations)", "operating_profit"),
     ("income", None, r"depreciation and amorti[sz]ation", "depreciation_amortisation"),
+    ("income", None, r"(bank )?interest income|finance income", "_interest_income"),
+    ("income", None, r"(?!.*comprehensive)share of .*(associat.*joint venture|joint venture.*associat).*", "_share_of_both"),
+    ("income", None, r"(?!.*comprehensive)share of .*associat.*", "_share_of_associates"), ("income", None, r"(?!.*comprehensive)share of .*joint venture.*", "_share_of_ventures"),
     ("income", None, r"finance (costs?|expenses?)|interest expenses?", "interest_expense"),
     ("income", None, r"(profit|loss|\(loss\)/profit|profit/\(loss\)) before (income )?tax(ation)?", "pre_tax_profit"),
     ("income", None, r"(income tax( expense| charge)?|taxation( charge)?|tax (expense|charge))", "income_tax_expense"),
@@ -94,6 +97,7 @@ class Line:
     sum: str | None = None  # Such as 1,371 + 4,787 + 177, if code added rows up
     pieces: tuple[Piece, ...] = ()
     check: str | None = None  # Which printed figure it agrees with, in words. None if there was nothing to compare it with
+    worked_out: bool = False  # The company prints no such line, so code made it from other lines
 
 
 def _amount(text: str) -> Decimal | None:
@@ -389,6 +393,7 @@ def statement_figures(pages: list[tuple[str, str]]) -> list[Line]:
         if item == "net_profit_attributable" and ("net_profit", end) not in found and (before := found.get(("pre_tax_profit", end))) and (tax := found.get(("income_tax_expense", end))) and abs(abs(before.amount - line.amount) - abs(tax.amount)) <= 2:
             found["net_profit", end] = replace(line, item="net_profit")
     _add_totals(found)
+    _work_out_operating_profit(found)
     for line in depreciation_in_notes(pages, [line for lines in groups for line in lines]):
         if (held := found.get((line.item, line.end))) is None or (line.check and not held.check):
             found[line.item, line.end] = line
@@ -414,6 +419,25 @@ _FITS: tuple[tuple[str, tuple[tuple[str, int], ...], str], ...] = (
     ("total_assets", (("_noncurrent_assets", 1), ("current_assets", 1)), "Non-current and current assets come to the same total"),
     ("total_liabilities", (("_noncurrent_liabilities", 1), ("current_liabilities", 1)), "Non-current and current liabilities come to the same total"),
 )
+
+
+def _work_out_operating_profit(found: dict[tuple[str, date], Line]) -> None:
+    """Many companies print no operating profit. Then it is the profit before tax with the finance costs added back, without interest income and the share of associates' profit.
+
+    A live report on a large company had no ratio on interest or debt at all for this reason. The result agreed with the EBIT that the company states in its own text, in all four periods.
+    """
+    for (item, end), before in list(found.items()):
+        costs = found.get(("interest_expense", end))
+        if item != "pre_tax_profit" or ("operating_profit", end) in found or costs is None or costs.start != before.start:
+            continue
+        others = [line for name in ("_interest_income", "_share_of_both", "_share_of_associates", "_share_of_ventures") if (line := found.get((name, end))) and line.start == before.start and (line.currency, line.scale) == (before.currency, before.scale)]
+        if (costs.currency, costs.scale) != (before.currency, before.scale):
+            continue
+        amount = before.amount + abs(costs.amount) - sum(line.amount for line in others)
+        names = {"_interest_income": "interest income"}
+        told = f"profit before tax {before.value} + finance costs {costs.value.strip('()')}" + "".join(f" - {names.get(line.item, 'share of profit of associates and joint ventures')} {line.value}" for line in others)
+        pieces = tuple(Piece(re.sub(r"\s+[\d(–—-].*$", "", line.row)[:200] or line.item.strip("_"), line.value, line.page_id, line.row) for line in (before, costs, *others))
+        found["operating_profit", end] = replace(before, item="operating_profit", value=str(amount), amount=amount, sum=told, pieces=pieces, check=None, worked_out=True)
 
 
 def _compare(found: dict[tuple[str, date], Line]) -> None:

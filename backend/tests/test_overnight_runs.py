@@ -136,3 +136,64 @@ def test_one_row_never_stands_in_for_the_whole_figure(store):
     history = build_history(facts, {fact.id: SourceInfo("A") for fact in facts}, case.company.legal_name)
     used = {name for (item, _), name in history.chosen.items() if item == "impairment_losses"}
     assert used <= {facts[1].id} and history.current.get("impairment_losses").facts == (facts[1].id,)
+
+
+INCOME = """CONSOLIDATED STATEMENT OF PROFIT OR LOSS
+For the year ended 31 December 2025
+2025 2024
+Notes US$’000 US$’000
+Revenue 7 15,259,521 14,621,567
+Cost of sales (8,997,443) (8,723,164)
+Gross profit 6,262,078 5,898,403
+Interest income 8 63,032 72,295
+{extra}Finance costs 9 (96,633) (126,165)
+Profit before taxation 1,302,482 1,216,394
+Taxation charge 10 (104,207) (94,665)
+Profit for the year 1,198,275 1,121,729"""
+
+
+def _operating_profit(extra=""):
+    from app.tools.statements import statement_figures
+
+    return {line.end.year: line for line in statement_figures([("page_1", INCOME.format(extra=extra))]) if line.item == "operating_profit"}
+
+
+def test_operating_profit_is_worked_out_if_the_accounts_print_none():
+    made = _operating_profit()
+    assert (made[2025].amount, made[2024].amount) == (1336083, 1270264) and made[2025].worked_out  # The company's own text says an EBIT of 1,336 and 1,270 million
+    assert _operating_profit("Share of results of associates 1,000 2,000\n")[2025].amount == 1335083
+    assert _operating_profit("Share of losses of joint ventures (1,000) (2,000)\n")[2025].amount == 1337083
+    printed = _operating_profit("Operating profit 1,400,000 1,300,000\n")
+    assert printed[2025].amount == 1400000 and not printed[2025].worked_out
+
+
+def _keep_profit(store, case, page, value, text=None, saved_by="financial"):
+    return store.add_fact(case.id, question_id="LEN-2", company=case.company.legal_name, scope="group", item="operating_profit", page_id=page, quote="Profit before tax 900", value=value, text_value=text, saved_by=saved_by,
+                          scale="million", currency="USD", unit="currency", period_start=date(2025, 1, 1), period_end=date(2025, 12, 31))
+
+
+def test_the_companys_own_operating_profit_beats_the_one_that_code_worked_out(store):
+    from app.agents.checking import possible_differences
+    from app.rules.figures import WORKED_OUT, SourceInfo, build_history
+
+    from .test_overnight_report import page_of
+
+    case = store.add_case(make_case(as_of=date(2027, 1, 2)))
+    store.set_questions(case.id, make_questions("lender"))
+    page = page_of(store, case, "Profit before tax 900")
+    made = _keep_profit(store, case, page, "1000", f"{WORKED_OUT}: profit before tax 900 + finance costs 100", "code")
+    use = lambda: build_history(store.facts(case.id), {fact.id: SourceInfo("A") for fact in store.facts(case.id)}, case.company.legal_name).current.get("operating_profit")  # noqa: E731
+    assert use().facts == (made.id,) and any("worked it out" in note for note in use().notes)
+    own = _keep_profit(store, case, page, "950")
+    assert use().facts == (own.id,) and possible_differences(make_context(store, case)) == []
+
+
+def test_interest_income_is_never_taken_off_twice():
+    from dataclasses import replace
+
+    from app.rules.lender import clean_base
+
+    figures = Figures.of({"operating_profit": "1000", "depreciation_amortisation": "200", "interest_income": "60"})
+    assert clean_base(figures).ebitda.value == 1140
+    figures.values["operating_profit"] = replace(figures.values["operating_profit"], notes=("Operating profit isn't printed, so code worked it out from the profit before tax",))
+    assert clean_base(figures).ebitda.value == 1200

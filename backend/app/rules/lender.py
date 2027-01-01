@@ -166,10 +166,15 @@ def less(first: Fig, second: Fig) -> Fig:
     return left if left.value > 0 else replace(left, value=ZERO)
 
 
+def _from_profit(operating: Fig) -> bool:
+    """True if code worked the operating profit out from the profit before tax. Interest income is out of it already, and one-off gains are still in it."""
+    return any("worked it out from the profit before tax" in note for note in operating.notes)
+
+
 def _gains_sit_below(figures: Figures, gains: Fig) -> bool:
     """True if the income between operating profit and pre-tax profit, before interest, is about as large as the gains. Inside operating profit, they would leave no such gap."""
     operating, before_tax, interest = figures.get("operating_profit"), figures.get("pre_tax_profit"), figures.get("interest_expense")
-    if not (operating and before_tax and interest):
+    if not (operating and before_tax and interest) or _from_profit(operating):
         return False
     return before_tax.value - operating.value + interest.value >= gains.value * Decimal("0.9")
 
@@ -180,7 +185,7 @@ def _earnings(base: Base, figures: Figures, history: History | None) -> None:
     operating = figures.first("operating_profit", "ebit")
     base.ebit = figures.first("ebit", "operating_profit")
     reported = operating + get("depreciation_amortisation") if operating and get("depreciation_amortisation") else None
-    if reported and (income := get("interest_income")):
+    if reported and (income := get("interest_income")) and not _from_profit(operating):
         reported = (reported - income).noted("Interest income taken out of EBITDA")
         base.ebit = base.ebit - income
     inside, all_gains = get("one_off_gains_in_operating_profit"), get("one_off_gains")
