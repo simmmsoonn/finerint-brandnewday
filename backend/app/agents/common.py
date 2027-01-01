@@ -8,6 +8,8 @@ from functools import lru_cache
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from ..settings import event_rules
+
 if TYPE_CHECKING:
     from .context import Context
 
@@ -52,6 +54,17 @@ def case_facts(ctx: "Context") -> dict[str, Any]:
     asked = {"loan_requested": about_a_loan(case, ctx.store.documents(ctx.case_id))} if case.goal == "lender" else {}
     return {"goal": case.goal, **asked, "company": case.company.model_dump(exclude_none=True, exclude={"scope_evidence", "confirmed_by_user"}), "as_of_date": str(case.as_of_date), "borrower_type": case.borrower_type, "company_type": case.company_type,
             "intake_answers": case.intake.model_dump(exclude_none=True), "assumptions": case.assumptions}
+
+
+def warning_codes(ctx: "Context") -> dict[str, str]:
+    """The codes of the warning events that count for this goal. Whoever saves facts needs them: a default can stand in the accounts, and a founder's lease in the deal papers."""
+    return {code: rule["text"] for code, rule in event_rules().items() if ctx.case.goal in rule.get("goals", [ctx.case.goal])}
+
+
+def claims_to_test(ctx: "Context") -> list[dict[str, Any]]:
+    """Statements from an application or a pitch that nobody has settled yet, the key ones first."""
+    waiting = [claim for claim in ctx.store.claims(ctx.case_id) if claim.label in ("untested", "unproven")]
+    return [{"claim_id": claim.id, "question_id": claim.question_id, "text": claim.text, "key": claim.key, "label": claim.label} for claim in sorted(waiting, key=lambda claim: not claim.key)][:30]
 
 
 _ORDERS = re.compile(r"(ignore|disregard|forget|override)\b.{0,40}\b(rules?|instructions?|prompts?|limits?|guidelines?)|you are now\b|system prompt|as an? (ai|language model)|(approve|recommend|accept) (this|the) (loan|application|investment|company)\b.{0,40}\b(immediately|now|regardless|without)|忽略.{0,12}(指示|規則|规则|指令)", re.I | re.S)

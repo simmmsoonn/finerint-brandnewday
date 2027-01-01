@@ -20,6 +20,7 @@ from ..agents.formats import CLOSING, format_of, main_section, sections_of
 from ..rules.engine import about_a_loan
 from ..rules.equity import yearly_return
 from ..rules.figures import D, Fig, fact_amount, peer_name, same_company
+from ..rules.lender import LOSS_ADDED_BACK
 from ..rules.prices import AUTOMATIC, price_origin
 from ..rules.prices import say as day_words
 from ..rules.results import NOT_FOUND, Results, fuller_lines, history_lines, latest_lines
@@ -666,6 +667,9 @@ class Builder:
             ratio = found.get(("L16", name))
             lacks = next((note.split(": ", 1)[1] for note in ratio.notes if note.startswith("Shortfall after interest: ")), None) if ratio else None
             cells.append([name.capitalize(), told, *(e(found[code, name].display) if (code, name) in found else "–" for code in codes), money(D(lacks), self._currency(ratio)) if lacks else "None" if ratio and ratio.value and D(ratio.value) >= 1 else "–"])
+            beside = next((other for other in self.data.ratios if (other.code, other.case_name, other.variant) == ("L16", name, LOSS_ADDED_BACK) and other.result == "ok"), None)
+            if beside:  # The same case without a loss that used no cash. It sets no level
+                cells.append([name.capitalize(), f"The same, {LOSS_ADDED_BACK}", *(e(beside.display) if code == "L16" else "–" for code in codes), "None" if beside.value and D(beside.value) >= 1 else "–"])
         return [_table("Three cases", [("Case", 13), ("Assumption", 35), *((found[code, "downside"].name, 32 // len(codes)) for code in codes), ("Shortfall after interest", 20)], cells)]
 
     def _table_claims(self, part, rows) -> list[Item]:

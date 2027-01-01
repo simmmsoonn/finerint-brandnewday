@@ -69,11 +69,11 @@ AGENT_TOOLS: dict[str, tuple[str, ...]] = {
     "intake": ("find_company", "search_documents", "read_page", "save_plan"),
     "supervisor": ("get_progress", "assign_research", "finish_research"),
     "financial": (*_RESEARCH, "edgar_search", "edgar_figures"),
-    "legal": (*_RESEARCH, "edgar_search", "find_company"),
+    "legal": (*_RESEARCH, "edgar_search", "find_company", "label_claim"),
     "business": _RESEARCH,
     "goal": (*_RESEARCH, "edgar_search", "edgar_figures", "save_claim"),
-    "updater": ("search_documents", "read_page", "save_fact", "report_gap"),  # Reads files that were added to a finished report
-    "cross_checker": ("list_facts", "read_page", "compare_facts", "log_conflict", "set_question_status", "report_gap"),
+    "updater": ("search_documents", "read_page", "save_fact", "label_claim", "report_gap"),  # Reads files that were added to a finished report
+    "cross_checker": ("list_facts", "read_page", "compare_facts", "log_conflict", "label_claim", "set_question_status", "report_gap"),
     "decision": ("read_page", "submit_decision"),
     "writer": ("submit_section", "create_chart"),
     "citation_checker": ("read_page", "mark_citation"),

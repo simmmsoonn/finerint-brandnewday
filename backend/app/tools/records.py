@@ -183,10 +183,18 @@ def save_fact(ctx: "Context", agent: str, args: SaveFact) -> dict[str, Any]:
     if known and known["kind"] != "text" and value is None:
         raise ToolProblem(f"{args.item} needs a value. If it can't be found, use report_gap")
     if value is not None:
-        if not number_in_quote(value, args.quote):
+        if args.item in ("share_split_factor", "shares_per_receipt"):
+            if problem := _ratio_problem(args.item, Decimal(value), args.quote):
+                raise ToolProblem(problem)
+            if args.item == "share_split_factor" and args.period_end is None:
+                raise ToolProblem("Give period_end, the day the split took effect. Without it nobody can tell which share counts are from before it")
+            args = args.model_copy(update={"scale": "one"})
+        elif not number_in_quote(value, args.quote):
             raise ToolProblem(f"The number {value} isn't in the quote. Give the number as printed on the page, and set scale to match the page")
         if args.item == "capital_spending" and any(NET_INVESTING.search(row) and number_in_quote(value, row) for row in args.quote.split("\n")):
             raise ToolProblem("Net cash used in investing activities isn't capital spending, because sales and other investments are taken off it. Save the payments for property, equipment, land and intangibles instead")
+        if args.item == "adjusted_ebitda" and re.search(r"ebitda", args.quote, re.I) and not _ADJUSTED.search(args.quote):
+            raise ToolProblem("This row says EBITDA, not adjusted EBITDA, so one-off items can still be in it. Don't save it as adjusted_ebitda. Save operating_profit and depreciation_amortisation, and code works EBITDA out")
         percentage = is_percentage(value, args.quote)
         if known and known["kind"] == "rate" and (percentage or in_percentage_row(value, args.quote) or abs(Decimal(value)) > known.get("highest_as_ratio", Decimal("Infinity"))):
             unit = "percent"
@@ -229,6 +237,27 @@ def save_fact(ctx: "Context", agent: str, args: SaveFact) -> dict[str, Any]:
     return saved
 
 
+_COUNT_WORDS = {word: number for number, words in enumerate(("one 一 壹", "two 二 两 兩", "three 三", "four 四", "five 五", "six 六", "seven 七", "eight 八", "nine 九", "ten 十"), 1) for word in words.split()} | {"half": 0.5, "twenty": 20, "fifty": 50, "hundred": 100}
+_BONUS = re.compile(r"bonus|capitali[sz]ation issue|红股|紅股|送股|转增|轉增", re.I)
+_MERGED = re.compile(r"consolidat|reverse|合并|合併", re.I)
+
+
+def _ratio_problem(item: str, value: Decimal, quote: str) -> str | None:
+    """What is wrong with a split or receipt ratio. Its page says "every 10 shares into 1" or "one new share for every two held", so the result itself often isn't printed."""
+    numbers = {Decimal(number.replace(",", "")) for number in re.findall(r"(?<![\d.])\d[\d,]*(?:\.\d+)?", quote)}
+    numbers |= {Decimal(str(number)) for word, number in _COUNT_WORDS.items() if re.search(rf"\b{word}\b" if word.isascii() else word, quote, re.I)} | {Decimal(1)}  # "a 4-for-1 split", "each share"
+    numbers = {number for number in numbers if 0 < number <= 1000}
+    bonus, merged = item == "share_split_factor" and bool(_BONUS.search(quote)), item == "share_split_factor" and bool(_MERGED.search(quote))
+    possible = {(new + old) / old if bonus else new / old for new in numbers for old in numbers}
+    if merged and value >= 1:
+        return "In a consolidation there are fewer shares afterwards, so the factor is below 1. For 10 old shares into 1 new share, give 0.1"
+    if value <= 0 or not any(abs(value - number) <= Decimal("0.0005") * number for number in possible):
+        return f"The quote doesn't show {value}. Quote the words with both numbers. " + ("Give the shares after the change for each share before it: one bonus share for every two held is 1.5, and 10 old shares into 1 is 0.1" if item == "share_split_factor" else "Give the ordinary shares that one receipt stands for")
+    return None
+
+
+# Words that show that a company took one-off items out of its EBITDA
+_ADJUSTED = re.compile(r"adjust|经调整|經調整|non-?gaap|underlying|normali[sz]ed|exclud|before|core|recurring|comparable|headline|exceptional|one-?off|special items", re.I)
 _BRIDGE = ("depreciation", "amorti", "interest", "income tax", "share-based", "impairment")
 
 
@@ -455,15 +484,36 @@ def save_claim(ctx: "Context", agent: str, args: SaveClaim) -> dict[str, Any]:
     facts = {fact.id: fact for fact in ctx.store.facts(ctx.case_id)}
     if unknown := set(args.evidence_fact_ids) - set(facts):
         raise ToolProblem(f"Unknown fact IDs: {', '.join(sorted(unknown))}")
-    if args.label in ("proven", "contradicted"):
-        tiers = {_tier(ctx, facts[fact_id]) for fact_id in args.evidence_fact_ids}
-        if not tiers & {"A", "B", "C"}:
-            raise ToolProblem(f"'{args.label}' needs evidence from outside the pitch or application. Use 'unproven' until there is some")
+    _check_evidence(ctx, args.label, [facts[fact_id] for fact_id in args.evidence_fact_ids])
     changes = {"label": args.label, "evidence_fact_ids": args.evidence_fact_ids, "reason": args.reason, "key": args.key}
     for claim in ctx.store.claims(ctx.case_id):
         if claim.text.casefold() == args.text.casefold():
             return {"claim_id": ctx.store.update_claim(ctx.case_id, claim.id, **changes).id, "updated": True}
     return {"claim_id": ctx.store.add_claim(ctx.case_id, question_id=args.question_id, text=args.text, page_id=args.page_id, quote=args.quote, **changes).id, "tier": "D"}
+
+
+def _check_evidence(ctx: "Context", label: str, evidence: list[Fact]) -> None:
+    if label in ("proven", "contradicted") and not {_tier(ctx, fact) for fact in evidence} & {"A", "B", "C"}:
+        raise ToolProblem(f"'{label}' needs evidence from outside the pitch or application. Use 'unproven' until there is some")
+
+
+class LabelClaim(Arguments):
+    claim_id: str
+    label: Literal["proven", "unproven", "contradicted"] = Field(description="proven needs a signed document or an independent source. unproven: looked for, and nothing shows it")
+    evidence_fact_ids: list[str] = Field(default_factory=list, description="Saved facts about this same claim that prove or contradict it")
+    reason: str = Field(min_length=10, max_length=600, description="What the evidence shows about this claim, or where you looked")
+
+
+@tool("label_claim", "Sets the result of testing one claim that was saved earlier. It can't change the claim's words or whether it is key.", LabelClaim)
+def label_claim(ctx: "Context", agent: str, args: LabelClaim) -> dict[str, Any]:
+    facts = {fact.id: fact for fact in ctx.store.facts(ctx.case_id)}
+    if unknown := set(args.evidence_fact_ids) - set(facts):
+        raise ToolProblem(f"Unknown fact IDs: {', '.join(sorted(unknown))}")
+    if args.claim_id not in {claim.id for claim in ctx.store.claims(ctx.case_id)}:
+        raise ToolProblem(f"{args.claim_id} isn't a claim in this case")
+    _check_evidence(ctx, args.label, [facts[fact_id] for fact_id in args.evidence_fact_ids])
+    claim = ctx.store.update_claim(ctx.case_id, args.claim_id, label=args.label, evidence_fact_ids=args.evidence_fact_ids, reason=args.reason)
+    return {"claim_id": claim.id, "label": claim.label}
 
 
 def _tier(ctx: "Context", fact: Fact) -> str:

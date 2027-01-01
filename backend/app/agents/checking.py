@@ -206,7 +206,7 @@ def run_cross_check(ctx: "Context") -> None:
     counted = {question.id: evidence_status(ctx, question.id) for question in questions}
     user = as_json({**case_facts(ctx), "questions": [{"id": question.id, "text": question.text, "critical": question.critical, "facts": counted[question.id][2], "verified_allowed": counted[question.id][0]} for question in questions],
                     "possible_differences_found_by_code": differences, "facts": [describe_fact(fact, sources) for fact in recent(ctx.store.facts(ctx.case_id), ctx.case.as_of_date)][:140],
-                    "claims": [{"claim_id": claim.id, "question_id": claim.question_id, "text": claim.text, "label": claim.label, "quote": claim.quote[:300]} for claim in ctx.store.claims(ctx.case_id)],
+                    "claims": [{"claim_id": claim.id, "question_id": claim.question_id, "text": claim.text, "key": claim.key, "label": claim.label, "quote": claim.quote[:300]} for claim in ctx.store.claims(ctx.case_id)],
                     "gaps": [{"question_id": gap.question_id, "item": gap.item, "reason": gap.reason} for gap in ctx.store.gaps(ctx.case_id)]})
     checked: set[str] = set()
     before = {question.id: (question.status, question.status_reason) for question in questions}
@@ -216,6 +216,7 @@ def run_cross_check(ctx: "Context") -> None:
         return len(checked) == len(before)
 
     reminded: list[bool] = []
+    asked: list[bool] = []  # The same for key claims from a pitch or an application
 
     def unfinished() -> str | None:
         if not all_set():
@@ -224,14 +225,20 @@ def run_cross_check(ctx: "Context") -> None:
 
     def finished() -> bool:
         """Every question has a status, and each difference that code found was explained or logged. One reminder at most."""
-        return all_set() and (bool(reminded) or not _not_logged(ctx, differences))
+        return all_set() and (bool(reminded) or not _not_logged(ctx, differences)) and (bool(asked) or not untested())
 
     def remind() -> str | None:
         waiting = _not_logged(ctx, differences)
         if waiting and not reminded:
             reminded.append(True)
             return "These differences have no conflict record yet. Log each one with log_conflict, as explained or open: " + as_json(waiting)
+        if not asked and (left := untested()):
+            asked.append(True)
+            return "These key claims haven't been tested yet. Set the result of each one with label_claim: " + as_json(left)
         return unfinished()
+
+    def untested() -> list[dict[str, str]]:
+        return [{"claim_id": claim.id, "text": claim.text} for claim in ctx.store.claims(ctx.case_id) if claim.key and claim.label == "untested"]
 
     try:
         run_agent(ctx, "cross_checker", "check", prompt("cross_checker"), user, steps=config()["limits"]["cross_checker_steps"], finished=finished, unfinished=remind)

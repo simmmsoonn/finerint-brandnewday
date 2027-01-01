@@ -1,6 +1,7 @@
 """Borrower types, loan periods T1 to T4, and the SME and corporate application rules (A3.10, A3.11)."""
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field, replace
 from decimal import Decimal
 
@@ -11,6 +12,15 @@ from .lender import Base, Strain, less
 from .levels import make_ratio
 
 ONE, ZERO = Decimal(1), Decimal(0)
+# A whole answer that says nothing yet. "Pending sale of Unit 5, contract signed" is a real answer, so every word has to fit
+_NO_ANSWER = re.compile(r"(\b(we|i|it|is|are|will|to|be|have|has|still|yet|later|soon|currently|no|not|don'?t|do|under|answer|idea|known|know|sure|decided?|decide|confirm(ed)?|confirming|determined?|advised?|agreed|"
+                        r"provided|found|given|applicable|available|discussion|discussed|unknown|undecided|unconfirmed|pending|none|nil|n/?a|t\.?b\.?[acd])\b[\s,./-]*)+|[\W_]*|(暂|暫|尚|仍|还|還)?(待|未|不)(定|知|详|詳|确定|確定|确认|確認|决定|決定|提供|清楚|适用|適用)|(没有|沒有|无|無)", re.I)
+
+
+def answered(text: str | None) -> str:
+    """The answer, or nothing if it only says that there is none yet, such as "To be confirmed", "unknown" or "?"."""
+    words = (text or "").strip()
+    return "" if _NO_ANSWER.fullmatch(words.strip(" .。!?？（）()")) else words
 
 
 def classify(intake: Intake, *, listed: bool, stated: str | None = None) -> tuple[str, list[str]]:
@@ -205,7 +215,7 @@ def check_loan(intake: Intake, kind: str, base: Base, now: Strain, *, amount: Fi
 
     if intake.interest_rate is None and terms.rate is not None:
         check.assumptions.append(f"No interest rate was given, so the company's average borrowing cost ({(terms.rate * 100).quantize(Decimal('0.01'))}%) is used")
-    if terms.interest_only and not (intake.repayment_source or "").strip():
+    if terms.interest_only and not answered(intake.repayment_source):
         check.conditions.append("Name the sales or receivables that will repay the working capital line (T3)")
     check.cover = test_cover(terms, base, now, excuse_repayments=excuse_repayments, schedule=schedule or {}, trade=trade)
     check.ratios.append(check.cover.ratio)
@@ -214,7 +224,7 @@ def check_loan(intake: Intake, kind: str, base: Base, now: Strain, *, amount: Fi
     # T4: a large final payment needs a named cash source.
     balloon = D(intake.balloon_share) if intake.balloon_share else Decimal(0)
     if balloon > 0:
-        source = (intake.final_payment_source or "").strip()
+        source = answered(intake.final_payment_source)
         only_refinance = not source or ("refinanc" in source.lower() and len(source.split()) <= 6)
         if only_refinance:
             check.conditions.append("Name the cash that will repay the final payment. Refinancing alone isn't enough (T4)")

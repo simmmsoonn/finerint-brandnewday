@@ -14,6 +14,7 @@ from ..settings import config
 from .changes import latest_changes
 from .equity import Valuation, equity_ratios, pre_tax_profit, value_shares
 from .figures import D, Fig, History, SourceInfo, build_history
+from .shares import in_priced_shares
 from .financials import ONLY_A_LOSS, bank_ratios, insurer_ratios
 from .findings import EventContext, from_claims, from_conflicts, from_events, from_ratios, listed_risks, make_finding, on_demand_risk, trend_findings
 from .lender import NO_OWNER_LOAN, Base, breached_covenants, clean_base, covers, lender_ratios, same_debt_parts, shown_again, strain
@@ -109,7 +110,8 @@ def is_secured(case: Case) -> bool:
 def gather_history(evidence: Evidence, prefer: tuple[str, ...] = ()) -> History:
     sources = {fact.id: SourceInfo(document.tier, document.published_on) for fact in evidence.facts if (document := evidence.documents.get(fact.page_id))}
     case = evidence.case
-    return build_history(evidence.facts, sources, tested_company(case), allow_claims=case.goal == "startup", prefer=prefer)
+    history = build_history(evidence.facts, sources, tested_company(case), allow_claims=case.goal == "startup", prefer=prefer)
+    return in_priced_shares(history, evidence.facts, sources, case.intake, tested_company(case), case.as_of_date)
 
 
 def fill_from_papers(case: Case, history: History) -> list[str]:

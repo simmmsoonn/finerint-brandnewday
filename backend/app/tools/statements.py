@@ -50,12 +50,13 @@ _LINES: tuple[tuple[str, str | None, str, str], ...] = (
 _PARTS: tuple[tuple[str, str, str], ...] = (
     ("financing activities", r"(interim |final |special )?(dividends?|distributions?) (paid|made)?.*(?<!received)", "dividends_and_distributions"),
     ("operating activities", r"(?!.*\b(costs?|fees?|grants?|income|discounts?|premiums?|subsid\w+)\b)(depreciation|amorti[sz]ation)\b.*", "depreciation_amortisation"),
-    ("investing activities", r"((purchases?|additions?|payments?|acquisitions?|prepayments?) (of|to|for|on)( the)?( (purchases?|acquisitions?|additions?) (of|to))?( obtaining)? (?!.*(subsidiar|associate|joint venture|business|financial|investments?\b))(.*(property|plant|equipment|construction in progress|intangible|land use|leasehold land|right-of-use|software|investment propert)).*|capital expenditures?( paid)?)", "capital_spending"),
+    ("investing activities", r"((purchases?|additions?|payments?|acquisitions?|prepayments?) (of|to|for|on)( the)?( (purchases?|acquisitions?|additions?) (of|to))?( obtaining)? (?!.*(subsidiar|associate|joint venture|business|financial|investments?\b))(.*(property|plant|equipment|construction[- ]in[- ]progress|intangible|land use|leasehold land|right-of-use|software|investment propert)).*|capital expenditures?( paid)?)", "capital_spending"),
 )
 # Debt that stands in several rows of a balance sheet: bank loans, and bonds or notes beside them. Together they are the company's short-term or long-term debt.
 _LOANS = r"(((bank|interest-bearing|bank and other|other|unsecured|secured)?\s*borrowings?)|bank loans( and other borrowings)?|interest-bearing bank (and other )?borrowings)"
 _BONDS = r"((senior|medium[- ]term|convertible|exchangeable|guaranteed|unsecured|corporate)\s+)*(notes|bonds|debentures)( payable)?|bonds and notes( payable)?|notes and bonds( payable)?|debt securities( issued)?"
 _POSITIVE = {"cost_of_sales", "interest_expense", "depreciation_amortisation", "capital_spending", "cash_tax", "dividends_paid", "interest_paid", "interest_received", "lease_payments", "associate_dividends_received"}
+_NOTE = re.compile(r"\s+\d{1,2}\([a-z]+\)$", re.I)  # A note number after a heading, such as "Cash flows from financing activities 31(b)"
 _SECTION = re.compile(r"^(non-current liabilities|current liabilities|non-current assets|current assets|(?:cash flows? from )?operating activities|(?:cash flows? from )?investing activities|(?:cash flows? from )?financing activities|equity|capital and reserves)$", re.I)
 
 
@@ -100,7 +101,7 @@ def _columns(kind: str, head: str) -> list[tuple[date | None, date]] | None:
         ends = [_last_day(int(year), *day) for day, year in pairs]
         return [(None, end) for end in ends] if all(ends) and ends[0] > ends[1] else None
     lasts = lambda count: re.search(rf"{count}[\s-]+months?(\s+period)?\s+ended", head, re.I)  # "six months ended" and "six-month period ended"  # noqa: E731
-    months = 6 if lasts("six") or re.search(r"half[- ]year\s+ended", head, re.I) else 12 if re.search(r"years?\s+ended", head, re.I) else 9 if lasts("nine") else None
+    months = 6 if lasts("(?:six|\\b6)") or re.search(r"half[- ]year\s+ended", head, re.I) else 12 if re.search(r"years?\s+ended", head, re.I) else 9 if lasts("(?:nine|\\b9)") else None
     if months is None or years[0] == years[1]:
         return None
     periods = []
@@ -169,7 +170,7 @@ def _read(page_id: str, text: str, carried: tuple[str, list, tuple[str, str], st
     waiting = ""
     parts: dict[str, list[tuple[int, str, tuple[str, str]]]] = {}
     for place, row in enumerate(rows):
-        if heading := _SECTION.match(row.rstrip(":").strip()):
+        if heading := _SECTION.match(_NOTE.sub("", row.rstrip(":").strip())):
             section, waiting = heading.group(1).lower().removeprefix("cash flows from ").removeprefix("cash flow from "), ""
             continue
         match = _ROW.match(row)

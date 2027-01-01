@@ -14,14 +14,14 @@ from ..data.store import DuplicateDocument
 from ..rules.figures import code as currency_code
 from ..rules.figures import fact_amount, same_company
 from ..schemas import Fact, Question
-from ..settings import checklist, config, event_rules, figure_names, figures_for
+from ..settings import checklist, config, figure_names, figures_for
 from ..tools import call_tool
 from ..tools.own_site import find_website, import_own_reports
 from ..tools.records import bonds_at_cost, coming_buffer, dated_deposits, dated_ratios, page_sources, read_by_column
 from ..tools.research import reportable_figures
 from ..tools.statements import adjusted_ebitda, stated_free_cash, statement_figures
 from .checking import loose_ends, missing_interim, missing_key_figures, plain_name, reconciliation_pages, relevant_questions
-from .common import as_json, case_facts, prompt
+from .common import as_json, case_facts, claims_to_test, prompt, warning_codes
 from .context import Assignment, Stopped
 from .crucial import company_key, needs, tried_before
 from .gaps import tidy_gaps
@@ -561,9 +561,9 @@ def _steps_for(ctx: "Context", assignment: Assignment) -> str:
 def _look_for_answers(ctx: "Context", assignment: Assignment, mine: list[Question]) -> None:
     role, name = assignment.researcher, NAMES[assignment.researcher]
     facts = ctx.store.facts(ctx.case_id)
-    events = {code: rule["text"] for code, rule in event_rules().items() if ctx.case.goal in rule.get("goals", [ctx.case.goal])} if role in ("legal", "business") else {}
+    claims = claims_to_test(ctx) if role in ("legal", "goal") else []
     user = as_json({**case_facts(ctx), "round": ctx.round, "your_questions": [{"id": question.id, "text": question.text} for question in mine], "focus": assignment.focus or None, "figure_names": _figures_for(ctx, assignment.question_ids),
-                    "warning_event_codes": events or None, "stored_documents": [{"document_id": document.id, "title": document.title, "type": document.document_type, "tier": document.tier, "published_on": document.published_on} for document in ctx.store.documents(ctx.case_id)],
+                    "warning_event_codes": warning_codes(ctx), **({"claims_to_test": claims} if claims else {}), "stored_documents": [{"document_id": document.id, "title": document.title, "type": document.document_type, "tier": document.tier, "published_on": document.published_on} for document in ctx.store.documents(ctx.case_id)],
                     "already_saved": sorted({f"{fact.item} ({fact.period_end or 'no date'})" for fact in facts if fact.question_id in assignment.question_ids})})
 
     def answered() -> set[str]:

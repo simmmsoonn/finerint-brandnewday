@@ -8,7 +8,7 @@ from typing import Annotated, Any, Callable, Literal
 from fastapi import APIRouter, Query, Response
 from pydantic import BaseModel, Field
 
-from ..agents.crucial import WITHOUT, share_count
+from ..agents.crucial import WITHOUT, priced_shares
 from ..agents.deciding import final_decision
 from ..agents.gaps import in_order
 from ..agents.selecting import changes_of, price_lines
@@ -289,12 +289,12 @@ def collect(owner: Owner, case_id: str) -> ReportView:
         allowed = as_decided(best_verdict(inputs, store.findings(case_id)), decision, inputs)
         verdict = Verdict(verdict=decision.final_draft_verdict, label=label(case.goal, decision.final_draft_verdict), headline=headline(case.goal, decision.final_draft_verdict, loan_request=has_loan_request(case)), step=step(case.goal, decision.final_draft_verdict, decision.missing_information), missing_information=decision.missing_information, best_verdict_allowed=decision.best_verdict_allowed, best_verdict_label=label(case.goal, decision.best_verdict_allowed),
                           rule_used=decision.rule_used, rule_reasons=allowed.reasons, conditions=allowed.conditions, confidence=decision.confidence, confidence_reason=decision.confidence_reason, decided_by=decision.decided_by, settled_because=decision.settled_because, notice=labels["verdict"], review_status=labels["review_status"])
-    run, found = store.latest_run(case_id), share_count(store, case)
-    worth = money(Decimal(case.intake.share_price) * Decimal(found.count), case.intake.share_price_currency) if found and case.intake.share_price else None
+    run, shares = store.latest_run(case_id), priced_shares(store, case)
+    worth = money(Decimal(case.intake.share_price) * shares, case.intake.share_price_currency) if shares and case.intake.share_price else None
     return ReportView(case=view(owner, case), report=report, verdict=verdict, decisions=store.decisions(case_id), ratios=store.ratios(case_id), findings=store.findings(case_id), conflicts=store.conflicts(case_id), claims=store.claims(case_id),
                       gaps=in_order(store.gaps(case_id), {question.id for question in store.questions(case_id) if question.critical}, case.goal, case.company_type), coverage=store.questions(case_id), facts=facts, sources=list(documents.values()), source_labels=citer.labels, citations=citations, models=run["models"] if run else {},
                       levels=level_rules(store.ratios(case_id), case.goal), valuation=valuation_view(_saved_valuation(store, case_id)), edited=bool(report and store.report_edit(case_id, report.id)),
-                      changes=_changes(stored, pages_of, case), started_without=[text.removeprefix(WITHOUT) for text in case.assumptions if text.startswith(WITHOUT)], left_out=[text for text in case.assumptions if LEFT_OUT.search(text)], price_note=price_lines(case, stored, pages_of, found.count if found else None), market_value=worth)
+                      changes=_changes(stored, pages_of, case), started_without=[text.removeprefix(WITHOUT) for text in case.assumptions if text.startswith(WITHOUT)], left_out=[text for text in case.assumptions if LEFT_OUT.search(text)], price_note=price_lines(case, stored, pages_of, str(shares) if shares else None), market_value=worth)
 
 
 def keep_version(owner: Owner, case_id: str) -> Callable[[], None]:

@@ -7,6 +7,7 @@ from __future__ import annotations
 import re
 from collections import Counter
 from datetime import date
+from decimal import Decimal
 from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import BaseModel
@@ -14,8 +15,9 @@ from pydantic import BaseModel
 from ..data.store import OwnerStore
 from ..rules.engine import about_a_loan
 from ..rules.figures import code as currency_code
-from ..rules.figures import company_words
+from ..rules.figures import SourceInfo, company_words
 from ..rules.prices import price_problem, say
+from ..rules.shares import priced_count
 from ..schemas import Case
 from ..settings import config
 from ..tools.market import NoPrice
@@ -165,6 +167,7 @@ class ShareCount(BaseModel):
     """How many shares the company has, as its own newest report says. Price x shares stands beside the price box, so a typing mistake is easy to see (A1.2)."""
     count: str
     source: str  # Such as: Tencent Holdings interim report 2026, page 97
+    printed_on: date | None = None
 
 
 def share_count(store: OwnerStore, case: Case) -> ShareCount | None:
@@ -182,8 +185,17 @@ def share_count(store: OwnerStore, case: Case) -> ShareCount | None:
         found = [entry for entry in note if size(entry[0]) >= max((size(number) for number, _ in said), default=0) / 2] or said
         if found:
             number, place = max(found, key=lambda entry: size(entry[0]))
-            return ShareCount(count=str(size(number)), source=f"{document.title}, page {place}")
+            return ShareCount(count=str(size(number)), source=f"{document.title}, page {place}", printed_on=document.published_on)
     return None
+
+
+def priced_shares(store: OwnerStore, case: Case) -> Decimal | None:
+    """The same number in the unit of the share price, so a later split or a US receipt doesn't make the company look many times too large."""
+    if (found := share_count(store, case)) is None:
+        return None
+    facts, documents = store.facts(case.id), {document.id: document for document in store.documents(case.id)}
+    sources = {fact.id: SourceInfo(document.tier, document.published_on) for fact in facts if (document := documents.get(store.page(case.id, fact.page_id).document_id))}
+    return priced_count(Decimal(found.count), found.printed_on, facts, sources, case.intake, case.company.legal_name, case.as_of_date)
 
 
 def _lender(store: OwnerStore, case: Case) -> list[Need]:

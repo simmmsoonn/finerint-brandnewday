@@ -4,6 +4,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from ..rules.engine import about_a_loan
+from ..rules.loans import answered
 from ..schemas import Case, Document, Question
 from ..settings import config
 from ..tools import call_tool
@@ -37,7 +38,7 @@ def stated_assumptions(case: Case, documents: list[Document] | None = None) -> l
     """One sentence for every unknown answer, written by code so none is missed."""
     if case.goal == "lender" and not about_a_loan(case, documents or []):
         return [NO_LOAN, *([ASSUMPTIONS["lender"]["ratio_limits"]] if not case.intake.ratio_limits else [])]
-    return [text for name, text in ASSUMPTIONS[case.goal].items() if getattr(case.intake, name) in (None, [], {})]
+    return [text for name, text in ASSUMPTIONS[case.goal].items() if (given := getattr(case.intake, name)) in (None, [], {}) or (isinstance(given, str) and not answered(given))]
 
 
 def run_intake(ctx: "Context") -> str:

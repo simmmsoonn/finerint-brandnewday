@@ -128,6 +128,7 @@ class History:
     part_now: Figures | None = None  # The newest part-year since then, and the same part of the year before
     part_before: Figures | None = None
     newer: Figures | None = None  # A balance sheet that is newer than the one behind the ratios. L8 and L9 are shown at its date too (A2.1)
+    part_year_loss: Fig | None = None  # A loss without cash in the newest part-year, inside the last 12 months, that the full-year figures don't have
     closed_years: set[date] = field(default_factory=set)  # Year ends in which the authorities closed the business, if that has ended (A4.7)
 
     @property
@@ -432,6 +433,7 @@ _ANY_LENGTH = {"monthly_net_burn", "net_burn_period", "new_recurring_revenue_per
                "sales_marketing_spend", "capex_next_12m", "dividends_and_distributions", *_QUARTER}
 _CORE_FLOWS = ("revenue", "operating_profit", "depreciation_amortisation", "adjusted_ebitda", "interest_expense", "net_profit", "operating_cash_flow", "capital_spending", "income_tax_expense")  # Not cash_tax: a half-year's shortened cash flow statement rarely has that line
 _SAME_DEBT = {"short_term_debt": "short_term_borrowings", "short_term_borrowings": "short_term_debt", "long_term_debt": "long_term_borrowings", "long_term_borrowings": "long_term_debt"}
+_ONE_OFF_LOSSES = ("one_off_losses_no_cash", "impairment_losses")  # Losses that are added back to EBITDA
 _ONE_DATE = ("cash_unrestricted", "short_term_debt", "short_term_borrowings", "long_term_debt", "long_term_borrowings", "total_equity", "total_assets")
 
 
@@ -509,14 +511,21 @@ def _twelve_months_to(end: date, parts: list[Fact], history: History, usable: li
         return f"The balance sheet of {end} is incomplete ({', '.join(missing)})"
     # The other flows follow where they can. One that can't keeps its full-year figure, and says so.
     for item, held in list(history.current.values.items()):
-        if kinds[item]["kind"] != "flow" or item in updated or item in _ANY_LENGTH:
+        whole_year = item == "dividends_and_distributions" and any(fact.id in held.facts and _is_year(fact) for fact in usable)  # A full year of dividends follows too. A single declared dividend doesn't
+        if kinds[item]["kind"] != "flow" or item in updated or (item in _ANY_LENGTH and not whole_year):
             continue
         new = [fact for fact in usable if fact.item == item and fact.period_end == end and fact.period_start and abs(fact.period_start - year_end) <= timedelta(days=3)]
         old = [fact for fact in usable if fact.item == item and fact.period_start and fact.period_end and not _is_year(fact)
                and 350 <= (end - fact.period_end).days <= 380 and abs((end - year_end) - (fact.period_end - fact.period_start)).days <= 4]
         now_part, old_part = choose(item, new, "part-year") if new else None, choose(item, old, "part-year before") if old else None
+        if item in _ONE_OFF_LOSSES and old_part and now_part is None:  # That part of the year's loss is older than 12 months, so it can't be added back
+            updated[item] = Fig(max(Decimal(0), held.value - old_part.value), _merge(held.facts, old_part.facts), held.estimate, held.notes).noted(f"The part of {item} that is older than 12 months is taken off")
+            continue
         updated[item] = held + now_part - old_part if now_part and old_part else held.noted(f"{item} is for the last full year, not the last 12 months")
     history.current.values.update(updated)
+    if "one_off_losses_no_cash" not in history.current.values:  # It was dropped without a word before. Lenovo's US$3,596 million warrant loss halved its EBITDA
+        lost = [fact for fact in usable if fact.item == "one_off_losses_no_cash" and fact.period_end == end and fact.period_start and abs(fact.period_start - year_end) <= timedelta(days=3)]
+        history.part_year_loss = choose("one_off_losses_no_cash", lost, "part-year") if lost else None
     for item, other in _SAME_DEBT.items():
         if item not in at_end and other in at_end:
             history.current.values.pop(item, None)  # The year-end figure under the other name

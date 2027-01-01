@@ -21,6 +21,11 @@ def growth(now: Fig | None, before: Fig | None) -> Fig | None:
     return (now - before) / before if now and before and before.value > 0 else None
 
 
+def sales_growth(history: History) -> Fig | None:
+    """The last full year against the year before. The last 12 months to a newer date would be set against a period that ended more than a year earlier."""
+    return growth((history.full_year or history.current).get("revenue"), history.before.get("revenue") if history.before else None)
+
+
 def average(now: Fig | None, before: Fig | None) -> Fig | None:
     if now is None:
         return None
@@ -257,12 +262,16 @@ def equity_ratios(history: History, intake: Intake) -> list[Ratio]:
     else:
         add("E9", None)
     for code, name, value, unit, formula in (
-        ("GROWTH", "Revenue growth", sold, "percent", "Revenue this year / revenue last year - 1"),
+        ("GROWTH", "Revenue growth", sales_growth(history), "percent", "Revenue in the last full year / revenue in the year before - 1"),
         ("FCF", "Free cash flow", free, "currency", "Operating cash flow - capital spending"),
         ("MARGIN", "EBITDA margin", base.ebitda / get("revenue") if base.ebitda and get("revenue") and get("revenue").value > 0 else None, "percent", "EBITDA / revenue"),
     ):
         if value:
-            ratios.append(make_ratio(code, value, name=name, unit=unit, formula=formula, period=period, sets_level=False))
+            year = history.full_year.label if code == "GROWTH" and history.full_year else period
+            ratios.append(make_ratio(code, value, name=name, unit=unit, formula=formula, period=year, sets_level=False))
+    newest = growth(history.part_now.get("revenue"), history.part_before.get("revenue")) if history.part_now and history.part_before else None
+    if newest:
+        ratios.append(make_ratio("GROWTH", newest, variant="latest part-year", name="Revenue growth", unit="percent", formula="Revenue in the latest part-year / revenue in the same part of the year before - 1", period=history.part_now.label, sets_level=False))
     return ratios
 
 
@@ -473,7 +482,7 @@ def dcf_method(history: History, intake: Intake, base: Base, price: Fig, equity_
     (cash, averaged), rate = starting_cash(history), exchange(history, intake)
     cash = cash if cash and cash.value > 0 else None
     shares = figures.get("shares_diluted") or figures.get("shares_outstanding")
-    sold = growth(figures.get("revenue"), history.before.get("revenue") if history.before else None)
+    sold = sales_growth(history)
     if not (cash and shares and rate and base.borrowings and base.cash and sold) or shares.value <= 0:
         out.notes.append("The default DCF recipe can't be used: positive cash flow, growth, debt, cash, share count or exchange rate is missing")
         return None

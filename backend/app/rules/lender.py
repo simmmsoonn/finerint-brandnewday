@@ -16,6 +16,7 @@ ON_DEMAND = "if the bank asks for everything"  # The second L17 of A3.3
 NO_OWNER_LOAN, OWNER_LINE = "without the owner's loan", "with the owner's undrawn loan"
 OUR_LOAN = "with our loan added"
 ENDLESS = Decimal("Infinity")
+LOSS_ADDED_BACK = "with the non-cash loss added back"
 LEASES_ONLY = "Large leases are a risk here"
 
 
@@ -510,6 +511,23 @@ def _lender_ratios(history: History, *, sector: str | None = None, sector_decide
     if base.maintenance and base.maintenance.estimate and base_now.ebitda and base.tax and (due := debt_service(base, base_now)) and due.value > 0:
         add("L1", (base_now.ebitda - base.tax) / due, variant="without the maintenance capex estimate", basis=base.basis, sets_level=False)
 
+    # A loss without cash in the newest part-year. It may be taken out only if a source shows that it won't repeat (A2.1), so it is shown beside the main result and sets no level
+    lost = history.part_year_loss
+    without_loss = replace(base, ebitda=base.ebitda + lost) if lost and lost.value > 0 and base.ebitda and base.basis == "unadjusted" and not stopped else None
+    if without_loss:
+        for case in ("base", "downside", "severe"):
+            now = strain(without_loss, case)
+            for code, value in (("L1", debt_service_cover(without_loss, now)), ("L16", interest_only_cover(now))):
+                if value:
+                    add(code, value, case=case, variant=LOSS_ADDED_BACK, basis=base.basis, sets_level=False, **({} if case == "base" else {"level": None}))
+        if base.interest and base.interest.value > 0:
+            add("L13", without_loss.ebitda / base.interest, variant=LOSS_ADDED_BACK, basis=base.basis, sets_level=False)
+            if base.clean_ebit:
+                add("L2", (base.clean_ebit + lost) / base.interest, variant=LOSS_ADDED_BACK, sets_level=False)
+        told = f"A loss of {history.current.currency or ''} {(lost.value / 10**6).quantize(Decimal('0.1')):,f} million that used no cash is still inside the ratios that decide, because the rules take a loss out only if a source shows that it won't repeat. The ratios with it added back stand beside them"
+        if told not in history.notes:
+            history.notes.append(told)
+
     # L2 and L13. A loss gives a negative number, below every minimum. Without interest, only the sign counts.
     for code, top, loss in (("L2", base.clean_ebit, "Operating loss"), ("L13", base.ebitda, "EBITDA is zero or negative")):
         basis = base.basis if code == "L13" else None
@@ -532,6 +550,9 @@ def _lender_ratios(history: History, *, sector: str | None = None, sector_decide
         other = "unadjusted" if base.basis == "adjusted" else "adjusted"
         leverage("L3", base.net_debt, base.other_ebitda, other, variant=other, sets_level=False)
         leverage("L4", base.total_debt, base.other_ebitda, other, variant=other, sets_level=False)
+    if without_loss and base.leverage_ebitda:
+        leverage("L3", base.net_debt, base.leverage_ebitda + lost, base.basis, variant=LOSS_ADDED_BACK, sets_level=False)
+        leverage("L4", base.total_debt, base.leverage_ebitda + lost, base.basis, variant=LOSS_ADDED_BACK, sets_level=False)
     if (write_downs := get("inventory_write_downs")) and base.leverage_ebitda:
         leverage("L3", base.net_debt, base.leverage_ebitda + write_downs, base.basis, variant="inventory write-downs added back", sets_level=False)
     if new_loan and base.leverage_ebitda and base.total_debt:  # Our own loan never sets a level here (A3.2)
@@ -543,6 +564,8 @@ def _lender_ratios(history: History, *, sector: str | None = None, sector_decide
         ratios.append(make_ratio("EBITDA", base.ebitda, **line))
         if base.reported_ebitda:
             ratios.append(make_ratio("EBITDA", base.reported_ebitda, variant="as reported", **line))
+        if without_loss:
+            ratios.append(make_ratio("EBITDA", without_loss.ebitda, variant=LOSS_ADDED_BACK, **line))
         if dividends := get("associate_dividends_received"):
             ratios.append(make_ratio("EBITDA", base.ebitda + dividends, variant="with cash dividends from associates and joint ventures", **line))
 

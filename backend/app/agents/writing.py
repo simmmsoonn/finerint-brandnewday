@@ -18,7 +18,7 @@ from ..settings import config, report_formats
 from ..tools.records import describe_fact, page_sources, wrong_act
 from .checking import outdone
 from .common import _NAMES, added_since, as_json, case_facts, new_first, prompt, recent
-from .crucial import WITHOUT, share_count
+from .crucial import WITHOUT, priced_shares
 from .deciding import final_decision
 from .formats import format_of, main_section, newest_section, takes_ratio, written_sections
 from .models import ModelFailed, run_agent
@@ -134,8 +134,8 @@ def _add_key_facts(ctx: "Context", report_id: str) -> None:
     case, facts, documents = ctx.case, ctx.store.facts(ctx.case_id), context_documents(ctx)
     lines = [_by_code(line["text"], line["facts"]) for line in key_lines(case, facts, documents, ctx.store.ratios(ctx.case_id), ctx.store.report(ctx.case_id))]
     _put(ctx, report_id, main_section(case.goal), lines)
-    shares = share_count(ctx.store, case)
-    _put(ctx, report_id, "valuation", [_by_code(line, []) for line in price_lines(case, facts, documents, shares.count if shares else None)], first=True)
+    shares = priced_shares(ctx.store, case)
+    _put(ctx, report_id, "valuation", [_by_code(line, []) for line in price_lines(case, facts, documents, str(shares) if shares else None)], first=True)
 
 
 def _add_changes(ctx: "Context", report_id: str) -> None:
