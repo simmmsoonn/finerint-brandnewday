@@ -630,7 +630,7 @@ export function usedIn(view: ReportView, at: { pageId: string; factId?: string |
     if (view.claims.some((claim) => claim.evidence_fact_ids?.includes(factId))) uses.push({ label: "A test of a claim", href: `/cases/${id}/report#claims` });
   }
   for (const item of view.report?.sections ?? []) {
-    if (item.key === "sources" || item.key === "coverage") continue;
+    if (item.key !== "actions") continue; // The other written sections aren't on this screen
     if (item.sentences?.some((sentence) => (own ? sentence.ratio_ids?.includes(own.id) : factId && sentence.fact_ids?.includes(factId)))) uses.push({ label: SECTIONS[item.key], href: `/cases/${id}/report#${item.key}` });
   }
   return [...new Map(uses.map((use) => [use.label, use])).values()];

@@ -38,6 +38,7 @@
   .tabs button[aria-selected=true]{font-weight:600;color:var(--ink);background:#fff;box-shadow:0 1px 3px rgb(22 20 15/14%)}
   .work .stack{gap:14px}
   .work .verdict{gap:8px;padding:16px 20px}.work .verdict h1{font-size:36px}.work .verdict p{max-width:none;font-size:16px}
+  .work .verdict .disclaimer{font-size:12.5px;line-height:1.4;color:var(--soft);text-align:right}
   .work .tests{gap:10px}.work .test{padding:12px 16px}.work .big{font-size:32px}
   .work .t :is(th,td){padding:6px 10px 6px 0}
   .work .files{gap:0;margin-top:8px!important}.app .work .file{padding:6px 10px}

@@ -12,15 +12,12 @@ export function Verdict() {
   if (!verdict)
     return (
       <section className="verdict">
-        <div className="row">
-          <Tag word={view.case.verdict_notice} tone="" />
-        </div>
+        <p className="disclaimer">{view.case.verdict_notice}</p>
         <h1>No decision yet</h1>
         <p>
           {view.case.stage_reason ? `${endStop(view.case.stage_reason)} ` : ""}
           {view.facts.length ? `This is what is known so far: ${plural(view.facts.length, "fact")} from ${plural(new Set(view.facts.map((fact) => fact.document_id)).size, "source")}.` : "No fact was saved yet."}
         </p>
-        {view.report && <p className="hint">The text below is from version {view.report.version} of the report, which this run hasn&apos;t replaced.</p>}
       </section>
     );
   // These reasons only name what is missing, such as "Share price at the cut-off date"
@@ -44,9 +41,7 @@ export function Verdict() {
   );
   return (
     <section className="verdict">
-      <div className="row">
-        <Tag word={verdict.notice} tone="" />
-      </div>
+      <p className="disclaimer">{verdict.notice}</p>
       <h1>Model result: {verdict.label}</h1>
       <p>
         {only && <b>{only} </b>}

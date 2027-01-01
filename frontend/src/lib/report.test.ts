@@ -109,6 +109,12 @@ describe("picks", () => {
     const view = viewOf({ facts: [fact("a", "1")], verdict: {} as ReportView["verdict"], ratios: [ratio("L16", "0.90", "high", { input_fact_ids: ["a"] }), ratio("L3", "2", "healthy", { input_fact_ids: ["a"] })] });
     expect(usedIn(view, { pageId: "p1", factId: "a", ratioId: "r_L16" }).map((use) => use.label)).toEqual(["Verdict", "Net leverage"]);
   });
+  it("links a fact only to parts that are on the report screen", () => {
+    const sentence = { id: "s1", text: "Debt is high.", kind: "fact", fact_ids: ["a"], ratio_ids: [], conflict_ids: [] };
+    const sections = ["decision_summary", "analysis", "contradictions", "risks_and_changes", "company_snapshot", "actions"].map((key) => ({ key, sentences: [sentence], actions: [] }));
+    const view = viewOf({ report: { id: "rep", version: 1, sections } as unknown as ReportView["report"] });
+    expect(usedIn(view, { pageId: "p1", factId: "a" }).map((use) => use.label)).toEqual(["What to do next"]);
+  });
   it("replaces rule codes with names", () => {
     const ratios = [ratio("L16", "0.9", "high"), ratio("L3", "6", "high")];
     expect(plain("Only L16 is below 1.00x. L3 Net leverage: 6.15x (A3.6, A11)", ratios)).toBe("Only Interest-only cover is below 1.00x. Net leverage: 6.15x");
