@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Conflict, Fact, Finding, LevelRule, Ratio, ReportView } from "@/api/types";
 import { paperBlocks, place } from "./paper";
-import { amount, bareValue, cardsOf, sum, group, keyTests, largeMoney, levelRows, limitText, money, onlyPart, period, plain, rangeOf, ratioRows, round, safeLink, scaleOf, shift, shortSummary, usedIn, webOnly } from "./report";
+import { amount, bareValue, cardsOf, sum, group, keyTests, largeMoney, levelRows, limitText, money, olderVersion, onlyPart, period, plain, rangeOf, ratioRows, reportHref, round, safeLink, scaleOf, shift, shortSummary, sourceHref, usedIn, webOnly } from "./report";
 
 const L3: LevelRule = { name: "Net leverage", better: "lower", healthy: "3.0", high: "5.0", unit: "x", formula: "Net debt / EBITDA", capped: false };
 const L16: LevelRule = { name: "Interest-only cover", better: "higher", healthy: "1.50", high: "1.00", unit: "x", formula: "Cash / interest", capped: false };
@@ -163,4 +163,13 @@ it("figures that stand only on tier D web pages are counted once", () => {
 it("a value that already names its currency doesn't get a second one", () => {
   expect(money(bareValue("HKD 1,779.46"), "HKD")).toBe("HK$1,779.46");
   expect(money(bareValue("779.46"), "HKD")).toBe("HK$779.46");
+});
+
+it("links from an older version stay in that version", () => {
+  const versions = [1, 2].map((version) => ({ version, created_at: "2027-01-01T00:00:00Z", available: true }));
+  const shown = (version: number) => viewOf({ versions, report: { id: "rep", version, sections: [] } as unknown as ReportView["report"] });
+  expect([olderVersion(shown(1)), olderVersion(shown(2)), olderVersion(viewOf({}))]).toEqual([1, undefined, undefined]);
+  expect(sourceHref(shown(1), "p1", "a", "r")).toBe("/cases/c1/source/p1?fact=a&ratio=r&version=1");
+  expect(sourceHref(shown(2), "p1", "a")).toBe("/cases/c1/source/p1?fact=a");
+  expect(reportHref("c1", olderVersion(shown(1)))).toBe("/cases/c1/report?version=1");
 });

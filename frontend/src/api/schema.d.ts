@@ -482,7 +482,7 @@ export interface paths {
         };
         /**
          * Get Report
-         * @description The report with its ratios, conflicts, gaps, coverage and sources. Partial results are shown before it is finished.
+         * @description The report with its ratios, conflicts, gaps, coverage and sources. Partial results are shown before it is finished. version: an older one, as it was.
          */
         get: operations["get_report_api_cases__case_id__report_get"];
         put?: never;
@@ -519,7 +519,7 @@ export interface paths {
         };
         /**
          * Get Document
-         * @description The person's copy if there is one. original=true gives the agents' report.
+         * @description The person's copy if there is one. original=true gives the agents' report. version: an older report. Only the newest can be edited.
          */
         get: operations["get_document_api_cases__case_id__report_document_get"];
         /**
@@ -1832,6 +1832,18 @@ export interface components {
             /** Sheets */
             sheets: components["schemas"]["Sheet"][];
         };
+        /** ReportVersion */
+        ReportVersion: {
+            /** Version */
+            version: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Available */
+            available: boolean;
+        };
         /** ReportView */
         ReportView: {
             case: components["schemas"]["CaseView"];
@@ -1887,6 +1899,8 @@ export interface components {
             /** Price Note */
             price_note?: string[];
             valuation?: components["schemas"]["ValuationView"] | null;
+            /** Versions */
+            versions?: components["schemas"]["ReportVersion"][];
         };
         /** Section */
         Section: {
@@ -3244,7 +3258,9 @@ export interface operations {
     };
     get_report_api_cases__case_id__report_get: {
         parameters: {
-            query?: never;
+            query?: {
+                version?: number | null;
+            };
             header?: never;
             path: {
                 case_id: string;
@@ -3311,6 +3327,7 @@ export interface operations {
         parameters: {
             query?: {
                 original?: boolean;
+                version?: number | null;
             };
             header?: never;
             path: {
@@ -3410,6 +3427,7 @@ export interface operations {
         parameters: {
             query?: {
                 design?: "house" | "nightline" | "broadsheet" | "mosaic" | "gallery" | "panorama" | "orbit" | "dusk" | "brick" | "cobalt" | "tide" | "pine" | "graphite";
+                version?: number | null;
             };
             header?: never;
             path: {
@@ -3443,6 +3461,7 @@ export interface operations {
         parameters: {
             query?: {
                 design?: "house" | "nightline" | "broadsheet" | "mosaic" | "gallery" | "panorama" | "orbit" | "dusk" | "brick" | "cobalt" | "tide" | "pine" | "graphite";
+                version?: number | null;
             };
             header?: never;
             path: {

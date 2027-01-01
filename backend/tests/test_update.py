@@ -164,3 +164,35 @@ def test_details_and_new_currency(store):
     told = prepare(store, store.get_case(case.id), Details(currency="USD", no_security=True), [])
     assert "amount" in told["changed"] and told["no_security"] and store.get_case(case.id).intake.collateral is None
     assert re.fullmatch(r"5000000", store.get_case(case.id).intake.amount)
+
+
+def test_an_older_version_stays_as_it_was(finished):
+    """An update and a new run work the ratios, findings and decision out again. The version before is kept whole, so a person can go back to it."""
+    client, alice, case_id, _ = finished
+    report, document = f"/api/cases/{case_id}/report", f"/api/cases/{case_id}/report/document"
+    get = lambda path, **query: client.get(path, params=query, headers=alice)
+    first, first_document = get(report).json(), get(document).json()
+    [only] = first.pop("versions")
+    assert (only["version"], only["available"]) == (1, True)
+    assert send(client, alice, case_id).json()["code"] == "nothing_new" and owner_store(client, alice).report_view(case_id, first["report"]["id"]) is None  # A refused update keeps nothing
+
+    send(client, alice, case_id, details={"purpose": "Refurbish two hotel towers"})
+    until(client, alice, case_id, "finished")
+    second = get(report).json()
+    assert second["report"]["version"] == 2 and [(one["version"], one["available"]) for one in second["versions"]] == [(1, True), (2, True)]
+    assert not {ratio["id"] for ratio in first["ratios"]} & {ratio["id"] for ratio in second["ratios"]}
+    old = get(report, version=1).json()
+    assert old.pop("versions") == second["versions"] and old == first
+    assert get(document, version=1).json() == first_document and get(document, version=2).json() == get(document).json()
+    assert get(f"{document}/pdf", version=1).content[:4] == b"%PDF" and get(f"{document}/docx", version=1).status_code == 200
+
+    client.post(f"/api/cases/{case_id}/runs", headers=alice)
+    assert get(report, version=1).json()["ratios"] == first["ratios"]  # Also while the next one is being made
+    until(client, alice, case_id, "finished")
+    assert [one["available"] for one in get(report).json()["versions"]] == [True] * 3 and get(report, version=2).json()["ratios"] == second["ratios"]
+
+    bob = register(client, "bob")
+    assert get(report, version=9).status_code == 404 and client.get(report, params={"version": 1}, headers=bob).status_code == 404
+    with owner_store(client, alice)._write() as db:
+        db.execute("DELETE FROM report_views")  # As for reports from before versions were kept
+    assert [one["available"] for one in get(report).json()["versions"]] == [False, False, True] and get(report, version=1).json()["code"] == "version_not_kept"

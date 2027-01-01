@@ -2,18 +2,19 @@
 import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, download, messageOf } from "@/api/client";
 import { keys, useCase, useReportDocument, useRestoreDocument } from "@/api/hooks";
 import type { Case, ReportDocument } from "@/api/types";
 import { Confirm } from "@/components/Confirm";
 import { Loading, Problem } from "@/components/Page";
 import { Shell } from "@/components/Shell";
-import { designOf } from "@/lib/designs";
+import { designOf, rememberDesign } from "@/lib/designs";
 import { casePath, GOAL_NAMES, shortName } from "@/lib/words";
 import "@/styles/editor.css";
 import "@/styles/designs.css";
 import { Outline } from "./Outline";
+import { reportPath } from "@/screens/report/returning";
 import { SheetPage } from "./SheetPage";
 import { Toolbar } from "./Toolbar";
 import { useAutosave, type SaveState } from "./useAutosave";
@@ -21,13 +22,14 @@ import { useAutosave, type SaveState } from "./useAutosave";
 /** The report as sheets of paper that a person can edit. The agents' own report is never changed. */
 export function EditorScreen({ id }: { id: string }) {
   const current = useCase(id);
-  const report = useReportDocument(id);
-  const notReady = (current.data && current.data.stage !== "finished") || (report.error instanceof ApiError && report.error.status === 409);
+  const version = Number(useSearchParams().get("version")) || undefined; // An older one. It can be read and downloaded, but not changed
+  const report = useReportDocument(id, version);
+  const notReady = (current.data && !version && current.data.stage !== "finished") || (report.error instanceof ApiError && report.error.status === 409);
   const failed = current.error ?? (notReady ? null : report.error);
   if (current.data && report.data && !notReady)
     return (
       <Shell page="editor" current={current.data} step="report" className="edapp" bare>
-        <Editor current={current.data} data={report.data} />
+        <Editor current={current.data} data={report.data} older={version} />
       </Shell>
     );
   return (
@@ -62,17 +64,18 @@ function statusWords({ step, words }: SaveState, edited: boolean): string {
 
 const EDITED = "AI-generated report, edited by a person. Edits were not checked against the sources.";
 
-function Editor({ current, data }: { current: Case; data: ReportDocument }) {
+function Editor({ current, data, older }: { current: Case; data: ReportDocument; older?: number }) {
   const { id } = current;
   const client = useQueryClient();
   const router = useRouter();
   const restore = useRestoreDocument(id);
   const design = designOf(useSearchParams().get("design"));
+  useEffect(() => rememberDesign(id, design.name), [id, design.name]);
   const room = useRef<HTMLDivElement>(null);
   const bodies = useRef(new Map<string, HTMLElement>());
   const register = useCallback((name: string, body: HTMLElement) => void bodies.current.set(name, body), []);
 
-  const [mode, setMode] = useState<"view" | "edit">("edit");
+  const [mode, setMode] = useState<"view" | "edit">(older ? "view" : "edit");
   const [loaded, setLoaded] = useState(data); // The document whose text is on the page
   const [touched, setTouched] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -102,7 +105,7 @@ function Editor({ current, data }: { current: Case; data: ReportDocument }) {
     setProblem("");
     setBusy(true);
     try {
-      if (await save.flush()) await download(`/api/cases/${id}/report/document/${kind}?design=${design.name}`, `report.${kind}`);
+      if (await save.flush()) await download(`/api/cases/${id}/report/document/${kind}?design=${design.name}${older ? `&version=${older}` : ""}`, `report.${kind}`);
       else if (!save.outdated()) setProblem("We couldn't save your last changes, so the file would miss them. Please try again.");
     } catch (error) {
       setProblem(messageOf(error));
@@ -115,7 +118,7 @@ function Editor({ current, data }: { current: Case; data: ReportDocument }) {
     window.location.reload();
   };
 
-  const back = `/cases/${id}/report`;
+  const back = reportPath(id, older);
   return (
     <main
       className="ed"
@@ -143,20 +146,20 @@ function Editor({ current, data }: { current: Case; data: ReportDocument }) {
               {shortName(current.company.legal_name)}, {GOAL_NAMES[current.goal].toLowerCase()} report
             </h1>
             <p className="hint" role="status">
-              {design.label} design. {statusWords(save.state, edited)}
+              {design.label} design. {older ? `Version ${older}, an older one. Only the newest can be edited` : statusWords(save.state, edited)}
             </p>
           </div>
-          {edited && save.state.step !== "outdated" && (
+          {edited && !older && save.state.step !== "outdated" && (
             <Confirm className="btn sq" label="Go back to the original" title="Go back to the original?" words="This deletes your version for good and shows the report as the agents wrote it." action="Delete my version" disabled={restore.isPending} onConfirm={goBack} />
           )}
-          <div className="modes" role="group" aria-label="View or edit">
+          {!older && <div className="modes" role="group" aria-label="View or edit">
             <button type="button" aria-pressed={mode === "view"} onClick={() => setMode("view")}>
               View
             </button>
             <button type="button" aria-pressed={mode === "edit"} onClick={() => setMode("edit")}>
               Edit
             </button>
-          </div>
+          </div>}
           <button className="btn sq" type="button" disabled={busy} onClick={() => void getFile("docx")}>
             Word
           </button>

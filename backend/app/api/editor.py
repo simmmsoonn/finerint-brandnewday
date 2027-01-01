@@ -14,7 +14,7 @@ from ..export.document import EDITED, ORIGINAL, Sheet, draw_sheets, rule_names
 from ..export.record import Chart, Content, content_of
 from .deps import CurrentOwner
 from .errors import ApiError
-from .reports import ReportView, as_file, collect
+from .reports import ReportView, as_file, read_version
 
 router = APIRouter(prefix="/api/cases/{case_id}/report/document", tags=["editor"])
 _ALL_SHEETS = 1_000_000  # Characters in one person's copy
@@ -41,8 +41,8 @@ class ReportEdit(BaseModel):
     sheets: list[Sheet] = Field(min_length=1, max_length=40)
 
 
-def _finished(owner: Owner, case_id: str) -> ReportView:
-    data = collect(owner, case_id)
+def _finished(owner: Owner, case_id: str, version: int | None = None) -> ReportView:
+    data = read_version(owner, case_id, version)
     if data.report is None or data.verdict is None or data.case.stage != "finished":
         raise ApiError(409, "The report isn't finished yet", "report_not_ready")
     return data
@@ -55,9 +55,9 @@ def _document(owner: Owner, data: ReportView, original: bool = False, content: C
 
 
 @router.get("")
-def get_document(case_id: str, owner: CurrentOwner, original: bool = False) -> ReportDocument:
-    """The person's copy if there is one. original=true gives the agents' report."""
-    return _document(owner, _finished(owner, case_id), original)
+def get_document(case_id: str, owner: CurrentOwner, original: bool = False, version: int | None = None) -> ReportDocument:
+    """The person's copy if there is one. original=true gives the agents' report. version: an older report. Only the newest can be edited."""
+    return _document(owner, _finished(owner, case_id, version), original)
 
 
 @router.put("")
@@ -86,20 +86,20 @@ def restore_original(case_id: str, owner: CurrentOwner) -> ReportDocument:
     return _document(owner, data)
 
 
-def _file(case_id: str, owner: Owner, format: str, design: DesignName) -> Response:
-    data = _finished(owner, case_id)
+def _file(case_id: str, owner: Owner, format: str, design: DesignName, version: int | None) -> Response:
+    data = _finished(owner, case_id, version)
     content = content_of(owner.store, data)
     made = _document(owner, data, content=content)
     return as_file(format, data, content, made.sheets, made.footnote, design)
 
 
 @router.get("/pdf", response_class=Response, responses={200: {"content": {"application/pdf": {}}}})
-def document_pdf(case_id: str, owner: CurrentOwner, design: DesignName = "house") -> Response:
+def document_pdf(case_id: str, owner: CurrentOwner, design: DesignName = "house", version: int | None = None) -> Response:
     """The person's copy as a PDF if there is one, otherwise the agents' report. design: how it looks. The words are the same in each."""
-    return _file(case_id, owner, "pdf", design)
+    return _file(case_id, owner, "pdf", design, version)
 
 
 @router.get("/docx", response_class=Response, responses={200: {"content": {"application/vnd.openxmlformats-officedocument.wordprocessingml.document": {}}}})
-def document_docx(case_id: str, owner: CurrentOwner, design: DesignName = "house") -> Response:
+def document_docx(case_id: str, owner: CurrentOwner, design: DesignName = "house", version: int | None = None) -> Response:
     """The same as a Word file."""
-    return _file(case_id, owner, "docx", design)
+    return _file(case_id, owner, "docx", design, version)

@@ -251,8 +251,15 @@ export function tidy(view: ReportView): ReportView {
 }
 
 // ------------------------------------------------------------------ links and citations
-export function sourceHref(caseId: string, pageId: string, factId?: string | null, ratioId?: string | null): string {
-  const query = new URLSearchParams({ ...(factId ? { fact: factId } : {}), ...(ratioId ? { ratio: ratioId } : {}) }).toString();
+/** The version on the screen, if it isn't the newest one. */
+export const olderVersion = (view: ReportView): number | undefined => (view.versions?.some(({ version }) => version > (view.report?.version ?? Infinity)) ? view.report?.version : undefined);
+
+export const reportHref = (caseId: string, version?: number) => `/cases/${caseId}/report${version ? `?version=${version}` : ""}`;
+
+export function sourceHref(view: ReportView, pageId: string, factId?: string | null, ratioId?: string | null, claimId?: string): string {
+  const caseId = view.case.id;
+  const version = olderVersion(view);
+  const query = new URLSearchParams({ ...(factId ? { fact: factId } : {}), ...(ratioId ? { ratio: ratioId } : {}), ...(claimId ? { claim: claimId } : {}), ...(version ? { version: String(version) } : {}) }).toString();
   return `/cases/${caseId}/source/${pageId}${query ? `?${query}` : ""}`;
 }
 
@@ -667,23 +674,23 @@ export type Use = { label: string; href: string };
 
 /** Everything in the report that rests on this fact or this ratio. */
 export function usedIn(view: ReportView, at: { pageId: string; factId?: string | null; ratioId?: string | null }): Use[] {
-  const { id } = view.case;
+  const report = reportHref(view.case.id, olderVersion(view));
   const { factId, ratioId } = at;
   const uses: Use[] = [];
   const codes = new Set(["L16", "L17", "L1", "T3", "K1", "N1", "S1", "RETURN"]);
   const { shown } = ratioRows(view.ratios);
   const using = factId ? shown.filter((ratio) => ratio.input_fact_ids?.includes(factId)) : [];
   const own = view.ratios.find((ratio) => ratio.id === ratioId);
-  if (view.verdict && (own ? codes.has(own.code) : using.some((ratio) => codes.has(ratio.code)) || view.ratios.some((ratio) => ratio.code === "RETURN" && factId && ratio.input_fact_ids?.includes(factId)))) uses.push({ label: "Verdict", href: `/cases/${id}/report` });
-  uses.push(...using.filter((ratio) => ratio.id !== ratioId).map((ratio) => ({ label: ratio.name, href: sourceHref(id, at.pageId, factId, ratio.id) })));
+  if (view.verdict && (own ? codes.has(own.code) : using.some((ratio) => codes.has(ratio.code)) || view.ratios.some((ratio) => ratio.code === "RETURN" && factId && ratio.input_fact_ids?.includes(factId)))) uses.push({ label: "Verdict", href: report });
+  uses.push(...using.filter((ratio) => ratio.id !== ratioId).map((ratio) => ({ label: ratio.name, href: sourceHref(view, at.pageId, factId, ratio.id) })));
   if (factId && !own) {
-    uses.push(...view.findings.filter((finding) => finding.source_type === "event" && finding.source_id === factId).map((finding) => ({ label: finding.summary, href: `/cases/${id}/report#found` })));
-    if (view.conflicts.some((conflict) => conflict.fact_ids?.includes(factId))) uses.push({ label: "A conflict between sources", href: `/cases/${id}/report#found` });
-    if (view.claims.some((claim) => claim.evidence_fact_ids?.includes(factId))) uses.push({ label: "A test of a claim", href: `/cases/${id}/report#claims` });
+    uses.push(...view.findings.filter((finding) => finding.source_type === "event" && finding.source_id === factId).map((finding) => ({ label: finding.summary, href: `${report}#found` })));
+    if (view.conflicts.some((conflict) => conflict.fact_ids?.includes(factId))) uses.push({ label: "A conflict between sources", href: `${report}#found` });
+    if (view.claims.some((claim) => claim.evidence_fact_ids?.includes(factId))) uses.push({ label: "A test of a claim", href: `${report}#claims` });
   }
   for (const item of view.report?.sections ?? []) {
     if (item.key !== "actions") continue; // The other written sections aren't on this screen
-    if (item.sentences?.some((sentence) => (own ? sentence.ratio_ids?.includes(own.id) : factId && sentence.fact_ids?.includes(factId)))) uses.push({ label: SECTIONS.actions, href: `/cases/${id}/report#${item.key}` });
+    if (item.sentences?.some((sentence) => (own ? sentence.ratio_ids?.includes(own.id) : factId && sentence.fact_ids?.includes(factId)))) uses.push({ label: SECTIONS.actions, href: `${report}#${item.key}` });
   }
   return [...new Map(uses.map((use) => [use.label, use])).values()];
 }
