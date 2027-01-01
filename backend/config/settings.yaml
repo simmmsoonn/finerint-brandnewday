@@ -45,12 +45,15 @@ limits:
   update_steps: 16  # For reading files that were added to a finished report
   update_minutes: 3
   cross_checker_steps: 16
+  lookups_at_once: 4  # Searches and pages that one agent asks for in one answer
   intake_steps: 14
   decision_runs: 3
   decision_retries: 1
   report_rewrites: 1
   shortest_section: 3  # A section that loses unsupported sentences is filled up to this many with the next facts
   upload_mb: 50
+  pdf_readers: 4  # Processes that share the pages of a long PDF
+  pdf_pages_to_share: 40
   own_report_seconds: 150  # For code to find and read the company's newest reports on its own website, before the researchers start
   filing_mb: 80  # The largest SEC filing that is read. HSBC's annual report has 65 MB, and takes about half a minute
   max_pages_per_document: 1500

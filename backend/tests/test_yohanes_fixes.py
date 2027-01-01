@@ -510,3 +510,59 @@ def test_y12_no_section_makes_more_points_than_it_may(store):
 def test_y12_what_we_couldnt_confirm_has_five_rows():
     from app.settings import report_formats
     assert report_formats()["shared"]["unconfirmed"]["most"] == 5
+
+
+# ------------------------------------------------------------------ speed, with the same answers
+def test_lookups_asked_for_together_run_together_and_keep_their_order(monkeypatch):
+    import threading
+    import time
+    from app.agents import models
+    from app.agents.models import ToolCall
+    running, most, lock, log = 0, 0, threading.Lock(), []
+
+    def slow(ctx, agent, name, arguments):
+        nonlocal running, most
+        with lock:
+            running += 1
+            most = max(most, running)
+        time.sleep(0.05)
+        with lock:
+            running -= 1
+            log.append(arguments)
+        return {"said": arguments}
+    monkeypatch.setattr(models, "call_tool", slow)
+    calls = [ToolCall(str(number), name, str(number)) for number, name in enumerate(["web_search", "read_page", "fetch_page", "save_fact", "save_fact", "read_page"])]
+    assert [result["said"] for result in models._run_calls(None, "goal", calls)] == ["0", "1", "2", "3", "4", "5"]
+    assert most == 3 and log[3:] == ["3", "4", "5"]  # Saving waits for what it needs, and never runs beside another save
+
+
+def test_a_page_that_still_stands_in_the_conversation_isnt_sent_twice():
+    from app.agents.models import _already_shown
+    message = {"role": "tool", "content": "the whole page"}
+    shown = {"page_1": (message, len(message["content"]))}
+    assert _already_shown({"page_id": "page_1", "text": "the whole page"}, shown) and not _already_shown({"page_id": "page_2", "text": "x"}, shown) and not _already_shown({"error": "x"}, {})
+    message["content"] = "the … [shortened]"  # An old page is cut when a conversation gets long
+    assert not _already_shown({"page_id": "page_1", "text": "the whole page"}, shown)
+
+
+def test_a_trace_says_which_thinking_level_was_really_used():
+    from app.observe.trace import thinking_of
+    assert [thinking_of(options) for options in ({}, {"reasoning_effort": "high"}, {"enable_thinking": False, "reasoning_effort": "low"})] == ["model default", "high", "off"]
+
+
+def test_a_long_pdf_reads_the_same_on_several_cores(monkeypatch):
+    import io
+    from reportlab.pdfgen.canvas import Canvas
+    from app.data import reader
+    held = io.BytesIO()
+    canvas = Canvas(held)
+    for number in range(45):
+        canvas.drawString(72, 700, f"Page {number + 1} says that revenue was RMB {number * 1000 + 7:,} million")
+        canvas.showPage()
+    canvas.save()
+    together = reader._read_together(held.getvalue(), 45)
+    shared = [page.text for page in reader.read_file(held.getvalue()).pages]
+    monkeypatch.setattr(reader, "_read_together", lambda content, count: None)
+    alone = [page.text for page in reader.read_file(held.getvalue()).pages]
+    assert shared == alone and len(alone) == 45 and alone[44].startswith("Page 45 says")
+    assert together is None or [index for index, _, _ in together] == list(range(45))  # None on a computer with one or two cores
