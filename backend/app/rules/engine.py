@@ -318,7 +318,11 @@ def _calculate(evidence: Evidence, prefer: tuple[str, ...] = ()) -> Results:
     inputs.regulator_action = case.goal == "startup" and any(finding.code == "regulator_action_main_business" and finding.confirmed for finding in events)
     if valuation:
         inputs.notes += valuation.notes
-    return Results(ratios, findings, inputs, best_verdict(inputs, findings), assumptions, history, valuation)
+    allowed = best_verdict(inputs, findings)
+    if allowed.missing_information and inputs.confidence == "high":
+        # "Hold, because information is missing" never stands beside "Confidence: high"
+        inputs.confidence, inputs.confidence_reason = "medium", f"The result itself waits for missing information: {allowed.reasons[0][0].lower()}{allowed.reasons[0][1:]}" if allowed.reasons else "The result itself waits for missing information"
+    return Results(ratios, findings, inputs, allowed, assumptions, history, valuation)
 
 
 def _core(number: Decimal | None, limit: Decimal) -> str:

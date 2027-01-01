@@ -72,3 +72,13 @@ def test_a_bond_falls_due_on_its_own_day_not_on_the_day_of_the_accounts(store):
     page = store.pages(case.id, store.add_document(case.id, title="Report", kind="filing", document_type="annual_report", tier="A", content=b"y", pages=[{"text": "The 2028 bonds of US$2,000 million are due January 8, 2028."}]).id)[0].id
     fact = keep(store, case, page, "bonds_due", "The 2028 bonds of US$2,000 million are due January 8, 2028.", text_value="The 2028 bonds of US$2,000 million are due 8 January 2028.", period_end=date(2026, 9, 30))
     assert _falls_due(fact) == "By 8 January 2028"
+
+
+def test_a_result_that_waits_for_information_never_has_high_confidence(monkeypatch):
+    from . import test_share_currency as made
+
+    answered = [question.model_copy(update={"status": "verified"}) for question in make_questions("equity")]
+    monkeypatch.setattr(made, "make_questions", lambda goal: answered)
+    waiting, whole = made.share("RMB"), made.share("RMB", ("HKD/RMB", "0.90"))
+    assert waiting.allowed.missing_information and waiting.inputs.confidence == "medium" and "missing information" in waiting.inputs.confidence_reason
+    assert not whole.allowed.missing_information and "missing information" not in whole.inputs.confidence_reason
