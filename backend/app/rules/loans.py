@@ -189,9 +189,10 @@ def repayment_plans(base: Base, cash: Fig | None, yearly_costs: Decimal, schedul
             when = None if start is None or year == 1 else add_months(start, 12 * (year - 1) - 6)
             asked.append(f"Get a signed repayment or refinancing plan for the {money(owed)} of other debt due in year {year}{f', by {when}' if when else ', before any money goes out'}. Cash covers only {money(ready)} of it")
         held = max(ZERO, ready - owed)
+    known += sum((due.value for year, due in schedule.items() if year > years), ZERO)
     left = base.borrowings.value - known if base.borrowings else ZERO
-    if base.borrowings and left > base.borrowings.value * config()["compare"]["debt_parts_tolerance"] and left > max(ZERO, cash.value - yearly_costs) and not any(year > 1 for year in schedule):
-        asked.append(f"Get the full repayment list of all other debt, before any money goes out. {money(left)} has no repayment date yet, and it could fall due during this loan")
+    if base.borrowings and left > base.borrowings.value * config()["compare"]["debt_parts_tolerance"] and left > max(ZERO, cash.value - yearly_costs):
+        asked.append(f"Get the full repayment list of all other debt, before any money goes out. {money(left)} has no known repayment year yet, and it could fall due during this loan")
     return asked
 
 

@@ -6,7 +6,7 @@ import pytest
 
 from app.agents.completing import _falls_due, by_code, same_event
 from app.data.quotes import years_ahead
-from app.rules.figures import Figures
+from app.rules.figures import Fig, Figures
 from app.rules.lender import total_borrowings
 from app.schemas import Sentence
 from app.tools.base import call_tool
@@ -357,3 +357,15 @@ def test_two_figures_whose_difference_is_explained_are_no_risk():
 
     row = by_code("Two figures differ, and the reason is known.", conflicts=["c1"], cells={"Likelihood": "High"})
     assert _no_risk(row, {}, {"c1": SimpleNamespace(state="explained")}) and not _no_risk(row, {}, {"c1": SimpleNamespace(state="open")})
+
+
+def test_only_debt_without_a_known_year_needs_a_repayment_list():
+    from types import SimpleNamespace
+
+    from app.rules.loans import repayment_plans
+
+    base = SimpleNamespace(cash=Fig(Decimal(6000 * 10**6)), principal=Fig(Decimal(345 * 10**6)), borrowings=Fig(Decimal(5762 * 10**6)))
+    def asked(schedule):
+        return [line for line in repayment_plans(base, Fig(Decimal(1000 * 10**6)), Decimal(900 * 10**6), {year: Fig(Decimal(value * 10**6)) for year, value in schedule.items()}, date(2026, 9, 30), 3, "USD") if "repayment list" in line]
+    assert "USD 5,417.0 million" in asked({})[0] and "USD 2,957.0 million" in asked({2: 2460})[0]  # Only the part that is known comes off
+    assert asked({2: 2460, 3: 896, 6: 2061}) == []
