@@ -317,6 +317,33 @@ def _debt_totals(debt: dict[str, list[tuple[str, str, tuple[str, str]]]], column
     return made
 
 
+def inside_borrowings(pages: list[str], totals: set[Decimal]) -> set[str]:
+    """Which kinds of debt are already inside the borrowings line of a balance sheet: {"convertible_bonds", "finance_leases"}.
+
+    One company prints its bonds beside its loans, another puts both in one line and splits them up only in the note. The note proves which it is:
+    its rows add up to that line. A live run added US$3.4 billion of bonds to a line that held them already. totals: the lines as printed.
+    """
+    found: set[str] = set()
+    for text in pages:
+        rows = []
+        for row in text.split("\n"):
+            numbers = re.search(rf"(?:^|\s)(?P<now>{_NUMBER})\s+(?P<before>{_NUMBER})$", plain_row(row))
+            rows.append((plain_row(row)[: numbers.start()].strip(), [abs(_amount(numbers[name]) or Decimal(0)) for name in ("now", "before")]) if numbers else None)
+        for place, held in enumerate(rows):
+            for column in (0, 1) if held else ():
+                if not held[1][column] or held[1][column] not in totals:
+                    continue
+                total, names = Decimal(0), []
+                for label, amounts in filter(None, rows[max(0, place - 10): place][::-1]):
+                    total += amounts[column]
+                    names.append(re.sub(r"\s*\([a-z]+\)$|\s*[–—-]\s*(non-)?current$", "", label.casefold()).strip() if amounts[column] else "")
+                    if total >= held[1][column]:
+                        break
+                if len(names) > 1 and abs(total - held[1][column]) <= 2:
+                    found |= {kind for kind, pattern in (("convertible_bonds", r".*\bconvertible\b.*"), ("finance_leases", r"(obligations under )?finance leases?( liabilities| obligations)?|lease liabilities")) if any(re.fullmatch(pattern, name) for name in names)}
+    return found
+
+
 def _adds_up(lines: list[Line]) -> bool:
     """Assets are liabilities and equity, and profit is profit before tax less tax. A statement that breaks this was misread."""
     by = {(line.item, line.end): line.amount for line in lines}

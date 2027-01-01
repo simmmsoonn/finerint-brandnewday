@@ -87,6 +87,7 @@ class Figures:
     currency: str | None = None
     period_end: date | None = None
     balance_date: date | None = None  # Later than period_end if the last 12 months end after the financial year
+    inside: frozenset[str] = frozenset()  # Debt that the borrowings line holds already, such as convertible_bonds. Never added to it again
 
     @classmethod
     def of(cls, values: dict[str, str], scale: str = "one", label: str = "latest", **rest: object) -> "Figures":
@@ -136,6 +137,12 @@ class History:
     @property
     def before(self) -> Figures | None:
         return self.earlier[0] if self.earlier else None
+
+    def borrowings_hold(self, kinds: Iterable[str]) -> None:
+        """Marks, for every date, which debt the borrowings line holds already. A company's accounts are laid out the same way each year."""
+        held = frozenset(f"{kind}_{when}" for kind in kinds for when in ("current", "noncurrent"))
+        for figures in filter(None, (self.current, *self.earlier, self.full_year, self.part_now, self.part_before, self.newer)):
+            figures.inside = held
 
     @property
     def full_years(self) -> list[Figures]:

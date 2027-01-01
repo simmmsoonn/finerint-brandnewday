@@ -105,6 +105,27 @@ def prints_nil(quote: str, newer: bool) -> bool:
     return False
 
 
+_COUNTED = {"one": 1, "first": 1, "two": 2, "second": 2, "three": 3, "third": 3, "four": 4, "fourth": 4, "five": 5, "fifth": 5}
+
+
+def years_ahead(row: str) -> tuple[int, int | None] | None:
+    """Which years a row of a repayment table covers: "Within 1 year" is (0, 1), "Over 1 to 2 years" is (1, 2), "After five years" is (5, None). None for other rows."""
+    words = re.split(r"\s+\(?\d{1,3}(?:,\d{3})+|\s+[–—-](?=\s|$)", row.casefold())[0]
+    if not re.search(r"\byears?\b", words) or re.search(r"\b(ended|ending)\b", words):
+        return None
+    counts = [_COUNTED.get(found) or int(found) for found in re.findall(rf"(?<![\d.])(\d{{1,2}}|{'|'.join(_COUNTED)})\b", words)]
+    counts = [count for count in counts if count <= 30]
+    if not counts:
+        return None
+    if re.search(r"\bin the\b.*\b(second|third|fourth|fifth)\b", words):  # "In the third to fifth years, inclusive"
+        return counts[0] - 1, counts[-1]
+    if len(counts) > 1 and counts[0] < counts[-1]:
+        return counts[0], counts[-1]
+    if re.search(r"\b(over|after|beyond|more than|later than|exceeding|above)\b", words) and not re.search(r"\b(not|no)\s+(later|more)|not exceeding", words):
+        return counts[0], None
+    return (0, counts[0]) if re.search(r"\b(within|less than|under|up to|not|no)\b", words) else None
+
+
 def in_cents(value: str, quote: str) -> bool:
     """Whether a row prints this amount per share in cents, such as "RMB48.18 cents", "US15.63 cents" or "(HK cents) 48.18"."""
     digits = re.escape(value.strip("()-"))

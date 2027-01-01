@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import Field, field_validator
 
-from ..data.quotes import about_something_else, find_quote, in_cents, in_percentage_row, is_percentage, number_in_quote, prints_nil
+from ..data.quotes import about_something_else, find_quote, in_cents, in_percentage_row, is_percentage, number_in_quote, prints_nil, years_ahead
 from ..data.store import NotFound, new_id
 from ..data.structure import plain_row, row_of
 from ..rules.checks import is_forecast
@@ -286,6 +286,13 @@ def save_fact(ctx: "Context", agent: str, args: SaveFact) -> dict[str, Any]:
             value = value.lstrip("-")
         if args.item == "income_tax_expense":
             value = tax_sign(value, args.quote)
+    if args.item == "debt_due_by_year" and value is not None and args.period_end and args.period_end <= ctx.case.as_of_date:
+        # "Over 1 to 2 years" was saved with the balance sheet date, like every other row, and the rows then looked like a conflict
+        band = years_ahead(next((row for row in args.quote.split("\n") if number_in_quote(value, row)), args.quote))
+        if band is None or band[1] is None or band[1] - band[0] != 1:
+            raise ToolProblem("debt_due_by_year is for one later year, and period_end is the end of that year. This row covers several years, or doesn't say which. Save it as a fact in words with the amount and the years")
+        end = args.period_end
+        args = args.model_copy(update={"period_end": date(end.year + band[1], end.month, min(end.day, 28) if end.month == 2 else end.day)})
     if currency:
         currency = _CURRENCIES.get(currency.strip().upper(), currency.strip().upper())
     if value is not None or args.text_value:

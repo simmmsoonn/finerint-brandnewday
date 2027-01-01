@@ -12,6 +12,7 @@ from ..rules.verdict import RANKED, Allowed, VerdictInputs, apply_judgements, be
 from ..schemas import Decision, Finding
 from ..settings import config
 from ..tools.records import describe_fact, page_sources
+from ..tools.statements import inside_borrowings
 from .checking import outdone
 from .common import added_since, as_json, case_facts, new_first, prompt, recent
 from .explain import in_words, truthful
@@ -25,7 +26,13 @@ if TYPE_CHECKING:
 def gather(store: OwnerStore, case_id: str) -> Evidence:
     documents = {document.id: document for document in store.documents(case_id)}
     pages = {page.id: documents[page.document_id] for page in store.pages(case_id) if page.document_id in documents}
-    return Evidence(store.get_case(case_id), store.facts(case_id), pages, store.questions(case_id), store.conflicts(case_id), store.claims(case_id))
+    facts = store.facts(case_id)
+    totals = {abs(Decimal(fact.value)) for fact in facts if fact.value is not None and fact.item in ("short_term_borrowings", "long_term_borrowings", "short_term_debt", "long_term_debt")}
+    own = {document.id for document in documents.values() if document.kind in ("filing", "upload")}
+    # Only needed if there is debt that could be counted twice
+    extras = any(fact.item.startswith(("convertible_bonds_", "finance_leases_")) for fact in facts)
+    inside = inside_borrowings([page.text for page in store.pages(case_id) if page.document_id in own], totals) if extras and totals else set()
+    return Evidence(store.get_case(case_id), facts, pages, store.questions(case_id), store.conflicts(case_id), store.claims(case_id), inside)
 
 
 def run_calculation(ctx: "Context") -> Results:

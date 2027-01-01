@@ -51,9 +51,30 @@ def rebuilt(sentence: Sentence, facts: dict[str, Fact], ratios: dict[str, Ratio]
     return by_code(" ".join(dict.fromkeys(words)), facts=[fact.id for fact in used], ratios=[] if used else [ratio.id for ratio in counted], conflicts=[] if used or counted else [conflict.id for conflict in fights], cells=cells)
 
 
+_DATES = re.compile(r"\d{1,2} (?:January|February|March|April|May|June|July|August|September|October|November|December) 20\d\d")
+_SMALL_WORDS = frozenset("the and for with from was were are its this that which than against into per year years month months half period company group has have had not also only about same their been more".split())
+
+
+def same_event(new: Sentence, other: Sentence) -> bool:
+    """Two rows of a table about one event, in other words. A live report listed one trading update four times and one sale of a business twice."""
+    if not new.cells or not other.cells or any(new.cells.get(name) != other.cells.get(name) for name in ("Company", "Part", "Topic", "Security")):
+        return False
+    dates = [set(_DATES.findall(f"{sentence.text} {' '.join(sentence.cells.values())}")) for sentence in (new, other)]
+    if all(dates) and not dates[0] & dates[1]:
+        return False
+    one, two = ({word for word in re.findall(r"[a-z]{3,}|\d[\d,.]*\d|\d", _DATES.sub("", sentence.text).casefold()) if word not in _SMALL_WORDS} for sentence in (new, other))
+    return min(len(one), len(two)) >= 6 and len(one & two) >= 0.7 * min(len(one), len(two))
+
+
 # ------------------------------------------------------------------ risks that may never be missing (R7, R8)
 def _row(text: str, likelihood: str, impact: str, when: str, **cited: list[str]) -> Sentence:
     return by_code(text, cells={"Likelihood": likelihood, "Impact": impact, "When": when}, **cited)
+
+
+def _when(period: str | None) -> str:
+    """"last 12 months to 2026-09-30" as a person writes it."""
+    words = re.sub(r"20\d\d-\d\d-\d\d", lambda found: day_words(date.fromisoformat(found.group(0))), period or "now")
+    return f"{words[0].upper()}{words[1:]}"
 
 
 def _day(fact: Fact) -> str:
@@ -102,6 +123,30 @@ def _serious(facts: list[Fact], company: str, as_of: date) -> list[Fact]:
     return found
 
 
+_MONTH = r"(?:January|February|March|April|May|June|July|August|September|October|November|December)"
+
+
+def _falls_due(fact: Fact) -> str:
+    """The day on which a debt described in words falls due. The date of the fact itself can be that of the balance sheet."""
+    text = fact.text_value or ""
+    found = re.search(rf"\b(?:due|matur\w+|repayable|redeem\w*|expir\w+)\b[^.;]{{0,40}}?\b(\d{{1,2}} {_MONTH} 20\d\d|{_MONTH} \d{{1,2}}, 20\d\d|{_MONTH} 20\d\d|20\d\d)\b", text, re.I)
+    return f"By {found.group(1)}" if found else f"By {_day(fact)}" if fact.period_end else "See the text"
+
+
+def main_risk_instead(ctx: "Context", cited: set[str]) -> Sentence | None:
+    """The gravest finding that isn't mentioned yet, in its own words. A live report had "Loan period is 36 months, which is Healthy" as its main risk."""
+    facts, ratios = {fact.id: fact for fact in ctx.store.facts(ctx.case_id)}, {ratio.id: ratio for ratio in ctx.store.ratios(ctx.case_id)}
+    order = {"critical": 0, "high": 1, "medium": 2}
+    grave = sorted((finding for finding in ctx.store.findings(ctx.case_id) if finding.severity_after in order), key=lambda finding: (finding.source_id in cited, order[finding.severity_after]))
+    for finding in grave:
+        name = finding.source_id
+        if name in ratios:
+            return by_code(_about_ratio(ratios[name]), ratios=[name], cells={"Part": "Main risk"})
+        if name in facts:
+            return by_code(in_words(facts[name]), facts=[name], cells={"Part": "Main risk"})
+    return None
+
+
 def missing_risks(ctx: "Context") -> list[Sentence]:
     """A row for each serious thing that "Main risks" doesn't mention: every Critical and High finding, large debts due during our loan, and serious events."""
     store, case = ctx.store, ctx.case
@@ -128,7 +173,7 @@ def missing_risks(ctx: "Context") -> list[Sentence]:
             continue
         if ratio:
             families.add(ratio.family)  # Two ratios of one family say the same thing
-            add(_row(_about_ratio(ratio), "Shown in the accounts", "It counts against the decision", f"At {ratio.period}" if ratio.period else "Now", ratios=[name]))
+            add(_row(_about_ratio(ratio), "Shown in the accounts", "It counts against the decision", _when(ratio.period), ratios=[name]))
         elif name in facts:
             add(_row(in_words(facts[name]), "It has happened" if finding.confirmed else "Not confirmed", "It counts against the decision", _day(facts[name]), facts=[name]))
         else:
@@ -139,7 +184,7 @@ def missing_risks(ctx: "Context") -> list[Sentence]:
         for fact in [*large_debts(list(facts.values()), case.company.legal_name, case.as_of_date, months), *_dated_notes(list(facts.values()), case.company.legal_name, case.as_of_date, months)[:2]]:
             if not told_already(fact.id):
                 text = in_words(fact) if fact.value is None else f"A large part of the debt falls due {out}: {in_words(fact)}"
-                add(_row(text, "On the repayment schedule", "The company must repay or refinance it", f"By {_day(fact)}" if fact.period_end else "See the text", facts=[fact.id]))
+                add(_row(text, "On the repayment schedule", "The company must repay or refinance it", f"By {_day(fact)}" if fact.value is not None else _falls_due(fact), facts=[fact.id]))
     for fact in _serious(list(facts.values()), case.company.legal_name, case.as_of_date)[:3]:
         if not told_already(fact.id):
             add(_row(in_words(fact), "It has happened", "It can hurt sales, costs or trust", _day(fact), facts=[fact.id]))
@@ -158,7 +203,9 @@ def add_risks(ctx: "Context", report_id: str) -> None:
         return
     section = next((section for section in ctx.store.report(ctx.case_id).sections if section.key == RISKS), Section(key=RISKS))
     kept = [sentence for sentence in section.sentences if sentence.cells or sentence.citation_reason != BY_CODE]  # "This section couldn't be written" is no longer true
-    ctx.store.save_section(ctx.case_id, report_id, Section(key=RISKS, sentences=[*kept, *rows], actions=section.actions))
+    told = [sentence for sentence in kept if not is_weak(sentence)]
+    fresh = [row for row in rows if not any(same_event(row, other) for other in told)]
+    ctx.store.save_section(ctx.case_id, report_id, Section(key=RISKS, sentences=[*kept, *fresh], actions=section.actions))
 
 
 # ------------------------------------------------------------------ sentences that contradict each other (A13)

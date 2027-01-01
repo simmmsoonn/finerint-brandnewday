@@ -1,0 +1,74 @@
+"""What the real runs on a large and a mid-size company showed."""
+from datetime import date
+from decimal import Decimal
+
+import pytest
+
+from app.agents.completing import _falls_due, same_event
+from app.data.quotes import years_ahead
+from app.rules.figures import Figures
+from app.rules.lender import total_borrowings
+from app.schemas import Sentence
+from app.tools.base import call_tool
+from app.tools.statements import inside_borrowings
+
+from .conftest import make_case, make_questions
+from .fakes import make_context
+
+NOTE = "14 BORROWINGS\n2026 2025\nUS$’000 US$’000\nCurrent liabilities\nShort-term loans (a) 300 200\nConvertible bonds (c) – 500\n300 700\nNon-current liabilities\nNotes (b) 2,000 2,000\nConvertible bonds (c) 3,000 1,000\n5,000 3,000"
+
+
+def test_the_note_proves_whether_the_borrowings_line_holds_the_bonds():
+    assert inside_borrowings([NOTE], {Decimal(5000), Decimal(300)}) == {"convertible_bonds"}
+    apart = "NON-CURRENT LIABILITIES\nInterest-bearing bank borrowings 19 116 256\nConvertible bonds 20 1,272 882\nTotal non-current liabilities 1,388 1,138"
+    assert inside_borrowings([apart], {Decimal(116), Decimal(256)}) == set()
+
+
+def test_bonds_inside_the_borrowings_line_are_never_added_again():
+    figures = Figures.of({"short_term_debt": "300", "short_term_borrowings": "300", "long_term_debt": "5000", "long_term_borrowings": "5000", "total_debt_reported": "5300",
+                          "convertible_bonds_current": "500", "convertible_bonds_noncurrent": "3000"})
+    assert total_borrowings(figures)[2].value == 8800  # Without proof the larger figure stays, and the note says why
+    figures.inside = frozenset({"convertible_bonds_current", "convertible_bonds_noncurrent"})
+    assert total_borrowings(figures)[2].value == 5300
+
+
+@pytest.mark.parametrize("row, years", [("Within 1 year 344,636 878,443", (0, 1)), ("Over 1 to 2 years 2,459,888 2,407,514", (1, 2)), ("Over 2 to 5 years 896,369 895,922", (2, 5)), ("Over 5 years 2,061,523 559,159", (5, None)),
+                                        ("In the second year 100 200", (1, 2)), ("In the third to fifth years, inclusive 100 200", (2, 5)), ("More than one year, but not exceeding two years 100 200", (1, 2)),
+                                        ("After one year but within two years 1,000 2,000", (1, 2)), ("Beyond five years – 3,000", (5, None)), ("For the year ended 31 December 100 200", None), ("Trade payables 100 200", None)])
+def test_which_years_a_repayment_row_covers(row, years):
+    assert years_ahead(row) == years
+
+
+def test_each_repayment_row_gets_the_end_of_its_own_year(store):
+    case = store.add_case(make_case(as_of=date(2027, 1, 2)))
+    store.set_questions(case.id, make_questions("lender"))
+    rows = "At 30 September 2026 and 31 March 2026 the borrowings were repayable as follows:\n30 September 31 March\n2026 2026\nUS$’000 US$’000\nWithin 1 year 344,636 878,443\nOver 1 to 2 years 2,459,888 2,407,514\nOver 2 to 5 years 896,369 895,922"
+    document = store.add_document(case.id, title="Interim report", kind="filing", document_type="interim_results", tier="A", content=b"x", pages=[{"text": rows}], published_on=date(2026, 12, 2))
+    page = store.pages(case.id, document.id)[0]
+    save = lambda value, quote: call_tool(make_context(store, case), "financial", "save_fact", {"question_id": "LEN-3", "page_id": page.id, "item": "debt_due_by_year", "period_end": "2026-09-30", "currency": "USD", "scale": "thousand", "value": value, "quote": quote})  # noqa: E731
+    save("344,636", "Within 1 year 344,636 878,443")
+    save("2,459,888", "Over 1 to 2 years 2,459,888 2,407,514")
+    assert [fact.period_end for fact in store.facts(case.id)] == [date(2027, 9, 30), date(2028, 9, 30)]
+    assert "several years" in save("896,369", "Over 2 to 5 years 896,369 895,922")["error"]
+
+
+def _row(text, **cells):
+    return Sentence(id="sent_x", text=text, kind="fact", fact_ids=["fact_1"], cells=cells)
+
+
+def test_one_event_is_listed_once_in_a_table():
+    first = _row("In its update dated 23 October 2026, Acme reported core brand retail sell-through down by a mid-single-digit rate, retail discounts at 25%-30% and inventory turnover at 4.5-5 months, while Beta grew mid single digit.", Date="23 October 2026")
+    again = _row("That same update put retail discounts at 25%-30% and inventory turnover at 4.5-5 months, while Beta sell-through grew mid single digit.", Date="23 October 2026")
+    later = _row("In its update dated 20 January 2027, Acme reported core brand retail sell-through down by a mid-single-digit rate, retail discounts at 25%-30% and inventory turnover at 4.5-5 months.", Date="20 January 2027")
+    other = _row("Acme declared an interim dividend of HK18.0 cents a share with a scrip option, lifting the payout ratio to 53.8%.", Date="23 October 2026")
+    assert same_event(again, first) and not same_event(later, first) and not same_event(other, first)
+
+
+def test_a_bond_falls_due_on_its_own_day_not_on_the_day_of_the_accounts(store):
+    from .test_overnight_report import keep
+
+    case = store.add_case(make_case(as_of=date(2027, 1, 2)))
+    store.set_questions(case.id, make_questions("lender"))
+    page = store.pages(case.id, store.add_document(case.id, title="Report", kind="filing", document_type="annual_report", tier="A", content=b"y", pages=[{"text": "The 2028 bonds of US$2,000 million are due January 8, 2028."}]).id)[0].id
+    fact = keep(store, case, page, "bonds_due", "The 2028 bonds of US$2,000 million are due January 8, 2028.", text_value="The 2028 bonds of US$2,000 million are due 8 January 2028.", period_end=date(2026, 9, 30))
+    assert _falls_due(fact) == "By 8 January 2028"

@@ -37,6 +37,7 @@ class Evidence:
     questions: list[Question] = field(default_factory=list)
     conflicts: list[Conflict] = field(default_factory=list)
     claims: list[Claim] = field(default_factory=list)
+    inside_borrowings: set[str] = field(default_factory=set)  # Kinds of debt that the borrowings line holds already, such as convertible_bonds
 
 
 @dataclass
@@ -111,6 +112,7 @@ def gather_history(evidence: Evidence, prefer: tuple[str, ...] = ()) -> History:
     sources = {fact.id: SourceInfo(document.tier, document.published_on) for fact in evidence.facts if (document := evidence.documents.get(fact.page_id))}
     case = evidence.case
     history = build_history(evidence.facts, sources, tested_company(case), allow_claims=case.goal == "startup", prefer=prefer)
+    history.borrowings_hold(evidence.inside_borrowings)
     _usable_peers_only(history, evidence.facts, evidence.documents, case.as_of_date)
     return in_priced_shares(history, evidence.facts, sources, case.intake, tested_company(case), case.as_of_date)
 

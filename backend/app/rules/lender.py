@@ -66,7 +66,7 @@ def total_borrowings(figures: Figures) -> tuple[Fig | None, Fig | None, Fig | No
     """
     def side(total: str, line: str, *others: str) -> Fig | None:
         stated, main = figures.get(total), figures.get(line)
-        parts = [figures.get(name) for name in others if figures.get(name)]
+        parts = [figures.get(name) for name in others if figures.get(name) and name not in figures.inside]
         built = plus(main or stated, *parts) if parts and (main or stated) else main
         if stated is None:
             return built.noted(f"{total.replace('_', ' ').capitalize()} added up from its balance sheet lines") if built else None
@@ -79,7 +79,7 @@ def total_borrowings(figures: Figures) -> tuple[Fig | None, Fig | None, Fig | No
     def holds_everything(total: str, line: str, *others: str) -> bool:
         """False if a "total" is no more than the borrowings line, although there are leases or bonds as well."""
         stated, main = figures.get(total), figures.get(line)
-        extras = any(figures.get(name) and figures.get(name).value > 0 for name in others)
+        extras = any(figures.get(name) and figures.get(name).value > 0 for name in others if name not in figures.inside)
         return stated is not None and (main is None or stated.value > main.value or (not extras and stated.value == main.value))
 
     now = ("short_term_debt", "short_term_borrowings", "finance_leases_current", "convertible_bonds_current")
@@ -111,7 +111,7 @@ def same_debt_parts(one: Figures, two: Figures) -> bool:
         total = total_borrowings(figures)[2]
         size = total.value if total else Decimal(0)
         lines = plus(*(figures.get(name) for name in ("short_term_borrowings", "long_term_borrowings")))
-        extras = {index: plus(*(figures.get(name) for name in names)) for index, names in enumerate(_EXTRAS)}
+        extras = {index: plus(*(figures.get(name) for name in names if name not in figures.inside)) for index, names in enumerate(_EXTRAS)}
         # The total says more than its lines if it is larger than the loans and the named extras, or if there are no lines to compare it with.
         # A stated total is whole even if it is no larger: the accounts then show that there were no bonds, so later ones are new debt and never hidden (A2.2)
         built = plus(lines, *extras.values())

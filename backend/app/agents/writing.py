@@ -17,7 +17,7 @@ from ..schemas import Conflict, Fact, Ratio, Section, Sentence
 from ..settings import config, report_formats
 from ..tools.records import describe_fact, page_sources, wrong_act
 from .checking import outdone
-from .completing import BY_CODE, add_risks, contradictions, is_weak, rebuilt
+from .completing import BY_CODE, add_risks, contradictions, is_weak, main_risk_instead, rebuilt, same_event
 from .common import _NAMES, added_since, as_json, case_facts, new_first, prompt, recent
 from .crucial import WITHOUT, priced_shares
 from .deciding import final_decision
@@ -414,7 +414,10 @@ def leave_out_unsupported(ctx: "Context") -> int:
             if sentence not in weak:
                 kept.append(sentence)
             elif section.key == "risks_and_changes" or sentence.cells.get("Part") in ("Main risk", "Reason"):  # A risk isn't dropped because it was badly written (A12)
-                if (again := rebuilt(sentence, *records)) and not _repeats(again, kept):
+                again = rebuilt(sentence, *records)
+                if sentence.cells.get("Part") == "Main risk" and not any(finding.source_id in {*sentence.fact_ids, *sentence.ratio_ids} for finding in ctx.store.findings(ctx.case_id) if finding.severity_after != "low"):
+                    again = main_risk_instead(ctx, {name for other in kept for name in (*other.fact_ids, *other.ratio_ids)}) or again
+                if again and not _repeats(again, kept):
                     kept.append(again)
                 elif again is None:
                     named.append("one main risk that another statement contradicted" if section.key == "risks_and_changes" else "one reason that another statement contradicted")
@@ -450,6 +453,8 @@ def _instead(ctx: "Context", key: str, kept: list[Sentence], lost: int) -> list[
 def _repeats(new: Sentence, others: list[Sentence]) -> bool:
     """True if a sentence says what another one already says. After a rewrite, a live report had its contradictions twice."""
     figures = lambda sentence: set(re.findall(r"\d[\d,.]*\d|\d", sentence.text))  # noqa: E731
+    if any(same_event(new, other) for other in others):
+        return True
     return any(SequenceMatcher(None, new.text.casefold(), other.text.casefold()).ratio() > 0.8 or (len(figures(new)) >= 2 and figures(new) == figures(other) and set(new.fact_ids) == set(other.fact_ids)) for other in others)
 
 
