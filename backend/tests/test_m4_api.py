@@ -19,6 +19,8 @@ from app.main import create_app
 from app.settings import Secrets
 
 from . import google_double
+from app.tools.market import MarketData
+
 from .conftest import GDS, register
 from .fakes import FakeEdgar, FakeGleif, FakeSearch, docx_file, pdf_file, scanned_pdf, web, xlsx_file
 from .scripted import GLEIF, Reply, ScriptedModels, call, edgar
@@ -28,7 +30,7 @@ NOTE = "AI-generated report. Not reviewed by a person"
 
 def make_client(tmp_path, models=None, **services):
     keys = Secrets(master_key=new_key(), data_dir=tmp_path / "var", llm_api_key="sk-test-secret", tavily_api_key="tvly-test-secret", sec_contact_email="test@example.com", google_client_id="test-client")
-    return TestClient(create_app(keys, verify=google_double.verify, services= Services(**{**dict(edgar=edgar(), gleif=GLEIF, search=FakeSearch(), web=web({}), models=models or ScriptedModels()), **services})), base_url="http://localhost:8000")
+    return TestClient(create_app(keys, verify=google_double.verify, services= Services(**{**dict(edgar=edgar(), gleif=GLEIF, search=FakeSearch(), web=web({}), market=MarketData(key=""), models=models or ScriptedModels()), **services})), base_url="http://localhost:8000")
 
 
 @pytest.fixture
@@ -78,11 +80,12 @@ def exported(client, headers, case_id) -> dict[str, str]:
 
 @pytest.mark.parametrize("words, widths, whole", [(60, [9, 42, 13, 36], True), (150, [9, 42, 13, 36], True), (340, [30, 30, 30, 10], False)])  # The last one is taller than a page
 def test_a_table_row_is_not_split_across_two_pages(words, widths, whole):
-    from app.export.content import Block, Content, Table
-    from app.export.pdf import make_pdf
-    rows = [[f"LEN-{number}", "A question", "Verified", f"start{number} " + "word " * words + f"end{number}"] for number in range(1, 16)]
-    content = Content("Report", "Example", "AI-generated", "footer", "Hold", [], [Block("7. Coverage", tables=[("", Table(["ID", "Question", "Status", "What to ask for"], rows, widths))])])
-    with pdfplumber.open(io.BytesIO(make_pdf(content))) as opened:
+    from app.export.document import Sheet
+    from app.export.sheets_pdf import make_sheets_pdf
+    rows = "".join(f"<tr><td>LEN-{number}</td><td>A question</td><td>Verified</td><td>start{number} {'word ' * words}end{number}</td></tr>" for number in range(1, 16))
+    top = "".join(f'<th style="width:{width}%">{name}</th>' for name, width in zip(("ID", "Question", "Status", "What to ask for"), widths))
+    sheets = [Sheet(id="cover", title="Cover", html="<h1>Example</h1>"), Sheet(id="one", title="1", html=f"<h2>Coverage</h2><table><thead><tr>{top}</tr></thead><tbody>{rows}</tbody></table>")]
+    with pdfplumber.open(io.BytesIO(make_sheets_pdf(sheets, company="Example", kind="Report", verdict="Hold", day="1 January 2027", footnote="AI-generated", review_status="Draft"))) as opened:
         pages = [page.extract_text() for page in opened.pages]
     joined = "".join("".join(pages).split())
     assert all(f"start{number}" in joined and f"end{number}" in joined for number in range(1, 16))
@@ -94,7 +97,7 @@ def test_a_table_row_is_not_split_across_two_pages(words, widths, whole):
 
 
 def test_long_text_in_an_export_is_cut_between_words():
-    from app.export.content import short
+    from app.export.record import short
     text = "Provide the internal top-20 counterparty list, or the large-exposure return, for the latest quarter"
     assert short(text, 200) == text
     assert short(text, 70) == "Provide the internal top-20 counterparty list, or the large-exposure …"
@@ -139,7 +142,7 @@ def test_the_whole_journey(server):
     base = f"/api/cases/{case_id}"
     data = server.get(f"{base}/report", headers=alice).json()
     assert data["verdict"]["verdict"] == "lend_with_conditions" and data["verdict"]["label"] == "Lend with conditions" and data["verdict"]["notice"] == "Draft recommendation. Not advice. A person decides."
-    assert len(data["report"]["sections"]) == 8 and len(data["coverage"]) == 9 and data["sources"] and data["models"]["research"]
+    assert len(data["report"]["sections"]) == 11 and len(data["coverage"]) == 9 and data["sources"] and data["models"]["research"]
     ratio = next(item for item in data["ratios"] if item["code"] == "L3" and item["variant"] == "main")
     assert ratio["display"] == "6.15x" and ratio["formula"] and ratio["input_fact_ids"]
     assert next(item for item in data["ratios"] if item["code"] == "L18")["level"] == "healthy" and data["findings"][0]["family"] and data["verdict"]["missing_information"] is False

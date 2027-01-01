@@ -416,6 +416,12 @@ def covers(base: Base, case: str = "base", **choices) -> dict[str, Decimal | Non
     return {"L1": _against(now.before_debt, debt_service(base, now)), "L16": _against(now.before_debt, now.interest), "L17": _against(*both) if both else None}
 
 
+def _with_shortfall(cover: Fig | None, now: Strain) -> Fig | None:
+    """The amount that is missing for the interest, for the table of worse cases. It changes no ratio and no level."""
+    cash, interest = now.before_debt, now.interest
+    return cover.noted(f"Shortfall after interest: {(interest.value - cash.value).quantize(Decimal(1)):f}") if cover and cash and interest and cash.value < interest.value else cover
+
+
 def cash_before_interest(figures: Figures | None) -> tuple[Fig | None, bool]:
     """L18's amount for one year, and whether its sign is certain. It isn't if interest was paid and the amount wasn't found."""
     cash = figures.get("operating_cash_flow") if figures else None
@@ -494,7 +500,7 @@ def _lender_ratios(history: History, *, sector: str | None = None, sector_decide
                 notes = (nothing, *(("The business loses cash, so this counts as below 1.00x",) if losing else ()))
                 add(code, None, result=NOT_MEANINGFUL, level=("high" if losing else "healthy") if case == "base" else None, case=case, basis=base.basis, notes=notes, inputs=(now.before_debt or now.after_interest).facts)
             else:
-                add(code, value, case=case, basis=base.basis, **shown)
+                add(code, _with_shortfall(value, now) if code == "L16" else value, case=case, basis=base.basis, **shown)
     if base.unproven_lines:
         add("L17", cash_cover(base, base_now, unproven=False), variant="without unproven lines", basis=base.basis, sets_level=False)
     if base.owner_line:

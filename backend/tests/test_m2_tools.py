@@ -202,8 +202,8 @@ def test_search_stays_inside_the_case(store, case):
 # ------------------------------------------------------------------ the tools
 def test_each_agent_has_only_its_own_tools(store, case):
     ctx = make_context(store, case)
-    assert len(TOOLS) == 21
-    assert set(AGENT_TOOLS["writer"]) == {"submit_section"} and set(AGENT_TOOLS["decision"]) == {"read_page", "submit_decision"}
+    assert len(TOOLS) == 22
+    assert set(AGENT_TOOLS["writer"]) == {"submit_section", "create_chart"} and set(AGENT_TOOLS["decision"]) == {"read_page", "submit_decision"}
     for agent in AGENT_TOOLS:
         web_tools = {"web_search", "fetch_page", "edgar_search", "edgar_figures"} & set(AGENT_TOOLS[agent])
         assert not web_tools or agent in ("financial", "legal", "business", "goal")

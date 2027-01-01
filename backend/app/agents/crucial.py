@@ -18,6 +18,7 @@ from ..rules.figures import company_words
 from ..rules.prices import price_problem, say
 from ..schemas import Case
 from ..settings import config
+from ..tools.market import NoPrice
 from ..tools.research import is_annual_report
 
 if TYPE_CHECKING:
@@ -258,11 +259,27 @@ def look_early(ctx: "Context") -> None:
     """Fetches the company's own reports before the plan is shown. What can't be read becomes a question to the person."""
     from .research import bring_own_reports
 
+    fetch_price(ctx)
     case = ctx.case
     if case.goal == "startup" or case.company.cik or not case.company.stock_code:
         return
     ctx.say("intake", "Checking if we can read the company's newest annual and interim reports", "started")
     bring_own_reports(ctx)
+
+
+def fetch_price(ctx: "Context") -> None:
+    """The closing price from the data service, if the person gave none. They see it on the plan page with its date and source, and can change it."""
+    case = ctx.case
+    if case.goal != "equity" or case.intake.share_price or not case.company.stock_code or not ctx.services.market.ready():
+        return
+    try:
+        quote = ctx.services.market.closing_price(case.company.stock_code, min(case.as_of_date, date.today()))
+    except NoPrice as problem:
+        ctx.say("intake", f"{problem}, so we'll ask you for the share price")
+        return
+    intake = case.intake.model_copy(update={"share_price": quote.price, "share_price_currency": quote.currency, "share_price_date": quote.day, "share_price_source": quote.source})
+    ctx.store.update_case(ctx.case_id, intake=intake)
+    ctx.say("intake", f"Found the closing price of {quote.day}: {quote.currency} {quote.price}")
 
 
 def company_key(case: Case) -> str:

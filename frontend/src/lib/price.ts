@@ -3,6 +3,8 @@ import { shownCode } from "./company";
 
 export type Price = { amount: string; currency: string; day: string; source: string };
 export const NO_PRICE: Price = { amount: "", currency: "HKD", day: "", source: "Yahoo Finance" };
+/** The source of a price that the app fetched itself. The backend uses the same words. */
+export const AUTOMATIC = "Marketstack closing price";
 export const PRICE_CURRENCIES = ["HKD", "RMB", "USD"];
 
 /** "0700" is https://finance.yahoo.com/quote/0700.HK/. Null if there is no Hong Kong stock code, so a wrong page is never offered. */
@@ -13,6 +15,17 @@ export function yahooLink(code: string | null | undefined): string | null {
 
 /** A counter from 80000 to 89999 is traded in renminbi beside the Hong Kong dollar one. */
 export const listingCurrency = (code: string | null | undefined): string => (/^8\d{4}$/.test(shownCode(code)) ? "RMB" : "HKD");
+
+/** What the boxes should hold now that the price service has answered. Null: leave them as they are. typed: the person wrote or emptied a price, which is never replaced. */
+export function filledPrice(price: Price, found: { available: boolean; price?: string | null; currency?: string | null; day?: string | null } | undefined, typed: boolean): Price | null {
+  const own = price.source === AUTOMATIC;
+  if (!own && (typed || price.amount)) return null;
+  if (found?.available && found.price && found.day) {
+    const next = { amount: found.price, currency: found.currency ?? price.currency, day: found.day, source: AUTOMATIC };
+    return own && price.amount === next.amount && price.day === next.day && price.currency === next.currency ? null : next;
+  }
+  return own ? { ...NO_PRICE, currency: price.currency } : null; // It was of another company or day
+}
 
 /** Digits and one point only, such as 348.20. */
 export const cleanPrice = (text: string) => text.replace(/[^\d.]/g, "").replace(/(\..*)\./g, "$1").slice(0, 14);

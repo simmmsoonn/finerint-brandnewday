@@ -62,7 +62,7 @@ def _months(fact: Fact) -> int:
 _COUNT = {3: "three", 6: "six", 9: "nine"}
 
 
-def latest_changes(facts: list[Fact], sources: dict[str, SourceInfo], company: str) -> list[Change]:
+def latest_changes(facts: list[Fact], sources: dict[str, SourceInfo], company: str, company_type: str = "ordinary") -> list[Change]:
     """Only from the company's own or official documents, and only for dates after the last full year. Money of one currency is never compared with another."""
     own = [fact for fact in facts if fact.value is not None and fact.period_end and fact.scope == "group" and sources.get(fact.id, SourceInfo("D")).tier in ("A", "B") and same_company(fact.company, company)]
     years = [fact.period_end for fact in own if _is_year(fact) and re.fullmatch(_LINES[0][2] + "|net_profit|operating_cash_flow", fact.item)]
@@ -83,14 +83,15 @@ def latest_changes(facts: list[Fact], sources: dict[str, SourceInfo], company: s
         return now, old[0] if old else None
 
     made: list[Change] = []
-    for key, name, pattern, better in _LINES:
+    lender_like = company_type in ("bank", "insurer")  # Its loans and deposits run through its cash flow, so free cash flow and net cash say nothing about it (A4.9)
+    for key, name, pattern, better in _LINES[:2] if lender_like else _LINES:
         found = pair(pattern, key.startswith("net_"))
         if not found:
             continue
         now, old = found
         amount, then = _signed(now), _signed(old) if old else None
         made.append(_change(key, "Net profit attributable to shareholders" if now.item == "net_profit_attributable" else name, _when(now, key), amount, then, code(now.currency), [now.id, *([old.id] if old else [])], better))
-    if not any(change.key == "free_cash_flow" for change in made) and (worked := _free_cash(own, closed)):
+    if not lender_like and not any(change.key == "free_cash_flow" for change in made) and (worked := _free_cash(own, closed)):
         made.insert(2, worked)
     return made
 

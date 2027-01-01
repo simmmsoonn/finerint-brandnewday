@@ -11,6 +11,7 @@ from app.agents.explain import true_ratios
 from app.agents.gaps import in_order, tidy_gaps
 from app.agents.graph import begin_run
 from app.agents.research import _fill, _look_for_peers, fill_exchange_rate, missing_peers
+from app.agents.formats import written_sections
 from app.agents.selecting import explained_twice, fallback, for_section, key_lines, price_lines, rank_facts, wrong_direction
 from app.data.net import WebReader
 from app.rules.changes import latest_changes, say
@@ -345,8 +346,18 @@ def test_no_fact_is_lost_however_many_there_are(store):
     documents = {page: store.document(case.id, store.page(case.id, page).document_id)}
     extra = [store.add_fact(case.id, question_id="COM-2", company=case.company.legal_name, scope="group", item="chief_executive", text_value="A new chief executive started in March 2026", page_id=page, quote="Annual Report 2025", saved_by="test")]
     choice = rank_facts([*made, *extra], documents, [], [], [])
-    given = {one.id for key in ("company_snapshot", "analysis", "risks_and_changes") for one in for_section(key, choice, [], [], [], [])}
-    assert given == {one.id for one in [*made, *extra]} and extra[0] in for_section("company_snapshot", choice, [], [], [], [])
+    sections = written_sections(case)
+    given = {key: for_section(section, choice, [], [], [], []) for key, section in sections.items()}
+    assert extra[0] in given["risks_and_changes"] and extra[0] not in given["valuation"] and all(len(facts) <= 80 for facts in given.values())
+    from types import SimpleNamespace
+
+    from app.api.reports import collect
+    from app.export.record import Builder
+    store.start_report(case.id)
+    data = collect(SimpleNamespace(store=store, user_id="u"), case.id)
+    data.verdict = SimpleNamespace(verdict="hold", review_status="Draft", settled_because=None, disclosure="About", conditions=[])
+    table = next(item for item in Builder(data).appendix() if item.caption.startswith("Every saved fact"))
+    assert len(table.rows) == len(store.facts(case.id))  # The appendix has every one (O9)
 
 
 def test_what_the_decision_rests_on_comes_first_and_the_same_figure_once(store):

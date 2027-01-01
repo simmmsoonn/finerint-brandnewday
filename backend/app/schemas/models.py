@@ -22,8 +22,9 @@ Stage = Literal[
     "writing", "verifying", "finished", "out_of_scope", "stopped", "failed",
 ]
 CitationResult = Literal["supported", "partly_supported", "unsupported"]
-SectionKey = Literal["decision_summary", "company_snapshot", "analysis", "contradictions", "risks_and_changes",
-                     "actions", "coverage", "sources"]
+# In the order of the report. company_snapshot and analysis are only in reports from before 2 January 2027
+SectionKey = Literal["decision_summary", "company_snapshot", "analysis", "business", "request", "borrower", "company_offer", "team", "market", "latest_results", "financial_check", "repayment", "numbers", "results_over_time", "worse_cases", "peers", "valuation",
+                     "price_events", "security", "round", "conditions", "contradictions", "risks_and_changes", "actions", "coverage", "sources"]
 
 _NUMBER = re.compile(r"^-?\d+(\.\d+)?$")
 
@@ -359,6 +360,7 @@ class Sentence(Strict):
     fact_ids: list[str] = Field(default_factory=list)
     ratio_ids: list[str] = Field(default_factory=list)
     conflict_ids: list[str] = Field(default_factory=list)
+    cells: dict[str, str] = Field(default_factory=dict, description="The other cells of its table row, such as Likelihood. The text itself is one cell too")
     citation_result: CitationResult | None = None
     citation_reason: str | None = None
 

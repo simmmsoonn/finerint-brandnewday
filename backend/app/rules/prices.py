@@ -5,6 +5,15 @@ from datetime import date, timedelta
 
 from ..settings import config
 
+AUTOMATIC = "Marketstack closing price"  # The source of a price that code fetched. Any other source was written by a person
+
+
+def price_origin(source: str | None) -> str:
+    """Who gave the price, in words: fetched by code from the data service, or entered by the user."""
+    if source == AUTOMATIC:
+        return "fetched automatically from the market data service Marketstack"
+    return f"entered by the user{f' from {source}' if source else ''}"
+
 
 def last_trading_day(day: date) -> date:
     """The last day on or before this one on which Hong Kong shares were traded. Public holidays are in settings.yaml."""

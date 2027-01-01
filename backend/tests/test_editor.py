@@ -17,7 +17,7 @@ from .conftest import register
 from .scripted import ScriptedModels
 from .test_m4_api import approved_run, make_client, until
 
-CLASSES = {"lead", "num", "two2", "side", "call", "rule", "cap", "dt", "sv"}
+CLASSES = {"lead", "num", "two2", "side", "call", "rule", "cap", "note", "chart", "dt", "sv"}
 VERDICTS = {"lender": "lend_with_conditions", "equity": "hold", "startup": "invest_with_conditions"}
 
 
@@ -48,10 +48,10 @@ def test_the_document_shows_the_real_report(finished):
     assert (made["edited"], made["updated_at"], made["footnote"]) == (False, None, "AI-generated report. Not reviewed by a person.")
     assert made["date"] == long_date(date.fromisoformat(data["case"]["as_of_date"]))
     names = [sheet["id"] for sheet in made["sheets"]]
-    assert names[:2] == ["cover", "view"] and names[-1] == "sources" and len(set(names)) == len(names)
+    assert names[:2] == ["cover", "view"] and names[-2:] == ["sources", "appendix"] and len(set(names)) == len(names)
     assert [sheet["title"].split(".")[0] for sheet in made["sheets"][2:]] == [str(number) for number in range(1, len(names) - 1)]
     html = "".join(sheet["html"] for sheet in made["sheets"])
-    for sentence in (item for section in data["report"]["sections"] if section["key"] in ("company_snapshot", "analysis", "risks_and_changes") for item in section["sentences"]):
+    for sentence in (item for section in data["report"]["sections"] if section["key"] not in ("decision_summary", "coverage", "sources") for item in section["sentences"]):
         assert _no_codes(sentence["text"], {ratio["code"]: ratio["name"] for ratio in data["ratios"]}).rstrip(".") in html
     assert not re.search(r"\b(?:COM|LEN|EQ|STA)-\d|\((?:[LEKST]\d{1,2})\)", html)  # A reader doesn't know the rule codes
     assert data["verdict"]["rule_used"] in html and "Request the refinancing plan with dates" in html and '<a href="#source-1">1, p.1</a>' in html and '<tr id="source-1">' in html
@@ -222,14 +222,15 @@ def test_long_content_flows_over_the_pages():
 
 
 def test_the_pdf_of_odd_edits():
-    pages = pdf_of("", "<p>中文報告 简体 한국 Łódź ≥1.5x → 😀</p><p><a href='#source-9'>[9]</a> <a href='https://example.com/?a=1&b=2'>link</a></p>", "<ul><li><ol><li>only inner</li></ol></li></ul><hr><div class='two2'><div>left</div><div>right</div></div>", verdict="Model result: Lend with conditions (covers the borrower only, not a specific loan)", company="中文公司 " * 40)
+    pages = pdf_of("", "<p>中文報告 简体 한국 Łódź ≥1.5x → 😀</p><p><a href='#source-9'>[9]</a> <a href='https://example.com/?a=1&b=2'>link</a></p>", "<ul><li><ol><li>only inner</li></ol></li></ul><hr><div class='two2'><div>left</div><div>right</div></div>", verdict="Analysis result: Lend with conditions (covers the borrower only, not a specific loan)", company="中文公司 " * 40)
     text = "\n".join(pages)
     assert "Łódź" in text and "link" in text and "only inner" in text and "left right" in text and "Covers the borrower only" in pages[0]
     assert all("Draft levels, not yet reviewed" in page for page in pages)  # Deleted beside the ratios, so it moves to the foot
     assert pdf_of("<p>Draft levels, not yet reviewed.</p>")[0].count("Draft levels") == 1
 
 
-def test_missing_parts_are_left_out(lender):
+def test_missing_parts_say_so(lender):
+    """An empty section keeps its title and says why it is empty. It never disappears without a word (O8)."""
     from app.api.reports import ReportView
     client, alice, base = lender
     data = json.loads(client.get(base, headers=alice).text)
@@ -237,23 +238,27 @@ def test_missing_parts_are_left_out(lender):
     for name in ("ratios", "findings", "facts", "gaps", "coverage", "decisions", "sources"):
         data[name] = []
     data["case"]["assumptions"], data["citations"] = [], {}
-    sheets = build_sheets(ReportView(**data))
-    assert [sheet.id for sheet in sheets] == ["cover", "view"] and "Rule behind the decision" in sheets[1].html and "None" not in sheets[1].html
+    sheets = {sheet.id: sheet.html for sheet in build_sheets(ReportView(**data))}
+    assert all("Not found" in sheets[name] for name in ("borrower", "results-over-time", "worse-cases", "risks-and-changes")) and "Rule behind the decision" in sheets["view"] and ">None<" not in "".join(sheets.values())
+    assert "No two sources" in sheets["contradictions"] and "No gap is on record" in sheets["unconfirmed"]
 
 
 @pytest.mark.parametrize("swapped", [False, True])
 def test_good_and_bad_reasons_are_told_apart_by_their_ratios(lender, swapped):
-    """The agent's "for" can mean for lending, or for refusing. The ratios it names decide, not the name of the list."""
+    """For a report without checked reasons. The agent's "for" can mean for lending, or for refusing. The ratios it names decide, not the name of the list."""
     from app.api.reports import ReportView
     client, alice, base = lender
     data = client.get(base, headers=alice).json()
+    for section in data["report"]["sections"]:
+        if section["key"] == "decision_summary":
+            section["sentences"] = [item for item in section["sentences"] if not item["cells"]]
     good, bad = ["12-month cash cover is 2.10x and EBITDA interest cover is 3.31x."], ["Net leverage is 6.15x and gross leverage is 8.80x."]
     data["decisions"][-1].update(reasons_for=bad if swapped else good, reasons_against=good if swapped else bad)
     view = build_sheets(ReportView(**data))[1].html
-    assert view.index("<h3>Why</h3>") < view.index("6.15x") < view.index("<h3>What is good</h3>") < view.index("3.31x")
+    assert view.index("<h3>Reasons</h3>") < view.index("6.15x") < view.index("<h3>What is good</h3>") < view.index("3.31x")
     data["decisions"][-1].update(reasons_for=["Cash is fine"], reasons_against=["Debt is not"])
     view = build_sheets(ReportView(**data))[1].html
-    assert "What is good" not in view and "<h3>Why</h3>" not in view and view.index("Reasons on both sides") < view.index("Cash is fine") < view.index("Debt is not")
+    assert "What is good" not in view and view.index("<h3>Reasons</h3>") < view.index("Cash is fine") < view.index("Debt is not")
 
 
 @pytest.mark.parametrize("text, said", [

@@ -219,6 +219,17 @@ def _rank(fact: Fact, sources: dict[str, SourceInfo], prefer: frozenset[str]) ->
     return (fact.id not in prefer, {"group": 0, "company": 1, "segment": 2}[fact.scope], _wrong_row(fact), TIER_ORDER[source.tier], not fact.restated, newest, not _own_label(fact), _caution(fact), fact.id)
 
 
+def peer_name(known: dict[str, dict[str, Fig]], company: str, item: str, value: Decimal) -> str:
+    """One name for each peer. "Baidu (9888.HK)" and "Baidu (SEHK:9888)" are one company, and so are "Kuaishou" and "Kuaishou Technology" with the same ratio. Counted twice, a peer would move the median."""
+    bare = lambda name: company_words(re.sub(r"\s*\([^)]*\)", "", name))  # noqa: E731
+    mine = bare(company)
+    for name, values in known.items():
+        words = bare(name)
+        if words and mine and (words == mine or ((words <= mine or mine <= words) and item in values and values[item].value == value)):
+            return name
+    return company
+
+
 def build_history(facts: list[Fact], sources: dict[str, SourceInfo], company: str, *, allow_claims: bool = False, prefer: Iterable[str] = (), years: int = 4) -> History:
     """Picks one fact for each figure and period: group scope first, then the best tier, then the newest source."""
     kinds = figure_names()
@@ -232,7 +243,7 @@ def build_history(facts: list[Fact], sources: dict[str, SourceInfo], company: st
         tier = sources.get(fact.id, SourceInfo("D")).tier
         if fact.item.startswith("peer_"):
             if (value := fact_amount(fact)) is not None:
-                history.peers.setdefault(fact.company, {})[fact.item] = Fig(value, (fact.id,))
+                history.peers.setdefault(peer_name(history.peers, fact.company, fact.item, value), {}).setdefault(fact.item, Fig(value, (fact.id,)))
             continue
         if not same_company(fact.company, company) or fact.scope == "segment":
             continue

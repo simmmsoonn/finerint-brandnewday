@@ -280,3 +280,27 @@ All 74 changes of the [finance team's list](../RULES_CODE_CHANGES.md) are built.
 - **"One Tier A source with nothing against it"** (PRD section 8) is read strictly. If a weaker source contradicts it, the question is "single source" even when the conflict is explained, so confidence is Medium at best.
 - **Rules that wait for a reviewer** can say so beside the ratio (`awaiting_confirmation` in `settings.yaml`). None does at the moment.
 - **Not in version 1:** comparing runs (R13), custom templates (R15), Traditional Chinese reports and later goals.
+
+## The report: content and design
+
+Content and design are separate, as `OUTPUT_FORMAT_FIXES.md` asks.
+
+- **What each type must show** is in `config/report_formats.yaml`: the sections, the facts and ratios each may use, the most points, the tables and the charts. The finance rules win if the two disagree.
+- **Code fills every table, chart and cover number** (`app/export/record.py`, `app/rules/results.py`). The writer agent only explains them. Every other saved fact is in the appendix.
+- **One record for each report.** It is saved once. The web page, the PDF and the Word file are drawn from the same sheets, so they have the same words, figures and order.
+- **Designs** are in the same settings file, by ID. Choosing one never runs an agent and never changes a word. An unknown ID gives the first design. To add one, add an entry, and its photo in `app/export/photos` and `frontend/public/designs`.
+
+| Address | What it does |
+|---|---|
+| `GET /api/designs` | Every design, the default first |
+| `PUT /api/cases/{id}/report/document/design` | Chooses one: `{"design": "nightline"}` |
+| `GET /api/cases/{id}/report/document/pdf` or `/docx` | The report, with the person's own edits, in the chosen design |
+
+## The share price
+
+With `MARKETSTACK_API_KEY` in `backend/.env`, the app fills in the last closing price by itself, with its date and source. The person can always change it. Without a key they type it, as before.
+
+1. Make a free account at https://marketstack.com/signup/free. The free plan covers the Hong Kong exchange, closing prices only, 100 requests a month, for non-commercial use (checked on 1 January 2027).
+2. Copy the access key into `backend/.env` and restart the backend.
+
+The app never reads prices from Yahoo Finance or StockAnalysis: their terms forbid automated collection. The market bar on "My cases" shows sample data and says so.

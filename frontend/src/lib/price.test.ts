@@ -1,5 +1,5 @@
-import { expect, it } from "vitest";
-import { cleanPrice, listingCurrency, looksOld, NO_PRICE, priceProblem, wholeValue, yahooLink } from "./price";
+import { describe, expect, it } from "vitest";
+import { AUTOMATIC, cleanPrice, filledPrice, listingCurrency, looksOld, NO_PRICE, priceProblem, wholeValue, yahooLink } from "./price";
 
 it("builds the link from the stock code, whatever its length", () => {
   expect(yahooLink("700")).toBe("https://finance.yahoo.com/quote/0700.HK/");
@@ -28,4 +28,19 @@ it("shows what the whole company is worth at a price", () => {
   expect(wholeValue("35060", "HKD", "9092234841")).toBe("HKD 318,773.8 billion"); // A missing point is easy to see
   expect(wholeValue("0.50", "HKD", "400000000")).toBe("HKD 200.0 million");
   expect([wholeValue("", "HKD", "1000"), wholeValue("5", "HKD", null)]).toEqual([null, null]);
+});
+
+describe("the price that fills itself in", () => {
+  const found = { available: true, price: "350.6", currency: "HKD", day: "2026-12-31" };
+  const filled = { amount: "350.6", currency: "HKD", day: "2026-12-31", source: AUTOMATIC };
+  it("fills empty boxes", () => expect(filledPrice(NO_PRICE, found, false)).toEqual(filled));
+  it("never replaces what the person typed, or emptied", () => {
+    expect(filledPrice({ ...NO_PRICE, amount: "12" }, found, true)).toBeNull();
+    expect(filledPrice(NO_PRICE, found, true)).toBeNull();
+  });
+  it("goes when the company or the date changes, until there is a new one", () => {
+    expect(filledPrice(filled, undefined, false)).toEqual(NO_PRICE);
+    expect(filledPrice(filled, { ...found, price: "81.4" }, false)?.amount).toBe("81.4");
+    expect(filledPrice(filled, found, false)).toBeNull();
+  });
 });

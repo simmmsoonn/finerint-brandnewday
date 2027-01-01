@@ -19,7 +19,7 @@ from ..rules.sources import home_of, on_site, origin_of, tier_for, web_document_
 from ..schemas import Company, Page
 from ..settings import CONFIG, config, figure_names, load_yaml
 from .base import Arguments, ToolProblem, clipped, tool
-from .companies import fill_in, from_edgar, hong_kong_listing, listing_in, merge, same_record, twice
+from .companies import can_hold, fill_in, from_edgar, hong_kong_listing, listing_in, merge, owner_of, same_record, twice
 from .services import ANNUAL_FORMS, Filing, has_id_number
 
 if TYPE_CHECKING:
@@ -50,13 +50,16 @@ def find_company(ctx: "Context", agent: str, args: FindCompany) -> dict[str, Any
         except ServiceError as error:
             problems.append(str(error))
     matches += [company for company in ctx.store.company_names() if company.confirmed_by_user and same_company(company.legal_name, args.name)]
+    owner = owner_of(code)
+    if owner and same_company(owner.legal_name, args.name) and can_hold(Company(legal_name=args.name), code):
+        matches.insert(0, owner)  # Most of these companies don't file with the SEC, so public records alone can't show their code
     merged = merge(matches) or [Company(legal_name=args.name, scope_evidence="No public record was found under this name")]
     listing = hong_kong_listing(services, args.name, code, next((company.cik for company in merged if company.cik), None), ctx.case.as_of_date)
     if not listing.code:
         problems += [f"The Hong Kong listing couldn't be checked: {problem}" for problem in listing.problems]
     results = []
     for company in merged:
-        if listing.code and company.stock_code in (None, listing.code):
+        if listing.code and company.stock_code in (None, listing.code) and can_hold(company, listing.code):
             company = company.model_copy(update={"listed_on_hkex": True, "stock_code": listing.code, "scope_evidence": f"{listing.evidence}. {company.scope_evidence or ''}".strip()})
         results.append(company.model_copy(update={"confirmed_by_user": False}))
     if agent == "intake":

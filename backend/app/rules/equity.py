@@ -12,6 +12,7 @@ from ..settings import config
 from .figures import D, Fig, Figures, History, code, into_accounts, plus
 from .lender import Base, clean_base, total_borrowings
 from .levels import NOT_MEANINGFUL, grade, make_ratio
+from .prices import price_origin
 
 ONE, ZERO = Decimal(1), Decimal(0)
 
@@ -116,7 +117,7 @@ def without_gains(earned: Fig, figures: Figures) -> Fig | None:
 
 def share_price(figures: Figures, intake: Intake) -> Fig | None:
     if intake.share_price:
-        return Fig(D(intake.share_price), notes=(f"Share price given by the user{f' from {intake.share_price_source}' if intake.share_price_source else ''}{f', dated {intake.share_price_date}' if intake.share_price_date else ''}",))
+        return Fig(D(intake.share_price), notes=(f"Share price {price_origin(intake.share_price_source)}{f', dated {intake.share_price_date}' if intake.share_price_date else ''}",))
     return figures.get("share_price")
 
 

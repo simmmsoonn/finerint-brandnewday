@@ -18,3 +18,25 @@
   @media(max-width:480px){.home .row>.field{flex:1 1 140px;width:auto!important} }
 }
 @keyframes seek{0.00%{background-position-x:0px}5.79%{background-position-x:-92px}8.50%{background-position-x:-184px}11.21%{background-position-x:-276px}13.92%{background-position-x:0px}18.63%{background-position-x:-368px}19.89%{background-position-x:-460px}21.16%{background-position-x:-552px}22.42%{background-position-x:-644px}23.69%{background-position-x:-736px}24.95%{background-position-x:-828px}26.22%{background-position-x:-920px}27.49%{background-position-x:-1012px}33.27%{background-position-x:-1104px}35.99%{background-position-x:-1196px}38.70%{background-position-x:-1288px}41.41%{background-position-x:-1012px}46.11%{background-position-x:-1380px}47.38%{background-position-x:-1472px}48.64%{background-position-x:-1564px}49.91%{background-position-x:-1656px}51.18%{background-position-x:-1748px}52.44%{background-position-x:-1840px}68.72%{background-position-x:-1932px}69.98%{background-position-x:-2024px}71.25%{background-position-x:-2116px}72.51%{background-position-x:-2208px}73.78%{background-position-x:-2300px}75.05%{background-position-x:-2392px}80.83%{background-position-x:-2484px}83.54%{background-position-x:-2392px}86.26%{background-position-x:-2576px}88.97%{background-position-x:-2392px}93.67%{background-position-x:-2668px}94.94%{background-position-x:-2760px}96.20%{background-position-x:-2852px}97.47%{background-position-x:-2944px}98.73%{background-position-x:-3036px} }
+
+/* the market bar and the cards, from the design "My cases with stock ticker" */
+.pg-cases {
+  .top{padding-inline:28px}
+  .market{padding:6px 28px 0}
+  .mhead{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}.app .mhead h2{font-size:20px}.mhead small{white-space:nowrap}
+  .mtabs{display:flex;gap:4px}.mtabs button{min-height:36px;padding:4px 14px;font-size:14px;color:var(--soft);background:none;border:1px solid transparent;border-radius:20px;cursor:pointer}
+  .mtabs button:hover{color:var(--ink)}.mtabs button[aria-pressed=true]{font-weight:600;color:var(--ink);background:var(--accent-soft);border-color:var(--accent)}
+  .marrows{display:flex;gap:6px;margin-left:auto}.marrows button{display:grid;place-items:center;width:36px;height:36px;padding:0 0 3px;font-size:22px;line-height:1;background:var(--ground);border:1px solid var(--line);border-radius:50%;cursor:pointer}.marrows button:hover{background:var(--accent-soft)}
+  .app .tiles{display:flex;gap:8px;margin-top:12px;padding-bottom:4px;overflow-x:auto;scrollbar-width:none;scroll-snap-type:x proximity}.tiles::-webkit-scrollbar{display:none}
+  .tile{flex:0 0 200px;scroll-snap-align:start;padding:10px 0 0;overflow:hidden;background:var(--ground);border:1px solid var(--line);border-radius:8px}.tile.index{flex-basis:250px;background:var(--accent-soft);border-color:#f2c5a4}
+  .tile p{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:0 12px}.tile b{font-size:14px}.tile span{font-size:13px;color:var(--soft)}
+  .tile strong{font-family:var(--head);font-size:20px;font-weight:400}.tile em{padding:1px 7px;font-size:13px;font-style:normal;font-weight:600;color:var(--good);background:var(--good-soft);border-radius:4px}.tile.down em{color:var(--bad);background:var(--bad-soft)}.tile.index p{justify-content:flex-start}
+  .tile svg{display:block;width:100%;height:30px;margin-top:4px}.tile .line{fill:none;stroke:var(--good);stroke-width:1.5;vector-effect:non-scaling-stroke}.tile .shade{fill:var(--good-soft)}.tile.down .line{stroke:var(--bad)}.tile.down .shade{fill:var(--bad-soft)}
+  .app .home{padding-top:28px}.cards{grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px}
+  .card{gap:6px;padding:22px;border-radius:12px}.chead{display:flex;gap:12px;align-items:center;justify-content:space-between;width:100%}.gicon{display:grid;place-items:center;width:44px;height:44px;background:var(--accent-soft);border-radius:8px}
+  .app .card h2{margin-top:12px;font-size:24px}.card .tag{padding:4px 10px;font-weight:600}
+  .del{top:auto;bottom:8px}
+  .another{display:grid}.app .another a{display:grid;gap:2px;place-content:center;justify-items:center;min-height:170px;padding:22px;text-align:center;text-decoration:none;border:1.5px dashed var(--edge);border-radius:12px}.app .another a:hover{background:var(--ground);border-color:var(--accent)}
+  .another b{font-size:30px;font-weight:400;line-height:1;color:var(--accent)}.another span{font-family:var(--head);font-size:21px}
+  @media(max-width:600px){.market,.top{padding-inline:16px}.marrows{display:none}.tile{flex-basis:170px} }
+}

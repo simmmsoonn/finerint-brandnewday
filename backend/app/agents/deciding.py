@@ -47,7 +47,7 @@ def _brief(ctx: "Context", inputs: VerdictInputs, allowed: Allowed, findings: li
     facts = ctx.store.facts(ctx.case_id)
     weaker, by_id = outdone(facts, sources), {fact.id: fact for fact in facts}
     documents, usable = context_documents(ctx), new_first(ctx, [fact for fact in recent(facts, ctx.case.as_of_date) if fact.id not in weaker])
-    changes = changes_of(facts, documents, ctx.case.company.legal_name)
+    changes = changes_of(facts, documents, ctx.case.company.legal_name, ctx.case.company_type)
     facts = rank_facts(usable, documents, findings, ratios, changes, added_since(ctx, usable)).facts
     shown = [ratio for ratio in ratios if ratio.result != "not_found"]
     return {**case_facts(ctx), "allowed_verdicts_most_positive_first": RANKED[inputs.goal], "best_verdict_allowed": allowed.verdict, "missing_information": allowed.missing_information, "rule_used": allowed.row, "rule_reasons": allowed.reasons, "conditions": allowed.conditions,

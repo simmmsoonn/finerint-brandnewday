@@ -101,6 +101,9 @@ search_depth: advanced
 
 # Price sites whose terms forbid automated collection (checked on 1 January 2027). The app never opens them. A person can, through the link beside the price box.
 no_automated_reading: [finance.yahoo.com, stockanalysis.com]
+# Closing prices of Hong Kong shares, from a service that allows it. The key is MARKETSTACK_API_KEY in backend/.env. Without it the person types the price.
+# Checked on 1 January 2027: the free plan has the Hong Kong exchange (XHKG), closing prices, 100 requests a month, for non-commercial use.
+market_data: {url: "https://api.marketstack.com/v2/eod", exchange: XHKG, look_back_days: 14, timeout_seconds: 12, keep_seconds: 21600, keep_failures_seconds: 600}
 # Hong Kong public holidays, when shares aren't traded. Source: www.1823.gov.hk/common/ical/en.json, read on 1 January 2027. Add 2028 when it is published.
 hk_holidays: [2025-01-01, 2025-01-29, 2025-01-30, 2025-01-31, 2025-04-04, 2025-04-18, 2025-04-19, 2025-04-21, 2025-05-01, 2025-05-05, 2025-05-31, 2025-07-01, 2025-10-01, 2025-10-07, 2025-10-29, 2025-12-25, 2025-12-26, 2026-01-01, 2026-02-17, 2026-02-18, 2026-02-19, 2026-04-03, 2026-04-04, 2026-04-06, 2026-04-07, 2026-05-01, 2026-05-25, 2026-06-19, 2026-07-01, 2026-09-26, 2026-10-01, 2026-10-19, 2026-12-25, 2026-12-26, 2027-01-01, 2027-02-06, 2027-02-08, 2027-02-09, 2027-03-26, 2027-03-27, 2027-03-29, 2027-04-05, 2027-05-01, 2027-05-13, 2027-06-09, 2027-07-01, 2027-09-16, 2027-10-01, 2027-10-08, 2027-12-25, 2027-12-27]
 # Exchange rates of the Hong Kong Monetary Authority, an open data service of the government. Currency code -> its column.
@@ -122,7 +125,7 @@ labels:
   review_status: "Draft levels, not yet reviewed"
   verdict: "Draft recommendation. Not advice. A person decides."
   export_note: "AI-generated report. Not reviewed by a person"  # At the top of every exported page
-  model_result: "Model result"  # Before every decision (A2.7)
+  model_result: "Analysis result"  # Before every decision. Hans chose these words on 1 January 2027. A2.7 of the finance reference still says "Model result"
   borrower_only: "covers the borrower only, not a specific loan"  # Beside a lender's decision if no loan was requested
   # Close to the decision in every report (A2.7). {company} is filled in. The last sentence is left out if there is no target price.
   disclosure_start: "We prepared this report on {company} with our own AI agent, as an independent student project, using public information and any documents provided."

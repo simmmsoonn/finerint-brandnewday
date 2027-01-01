@@ -12,10 +12,11 @@ from typing import TYPE_CHECKING, Any
 
 from ..rules.changes import Change, latest_changes, say
 from ..rules.figures import SourceInfo, _is_year, code, fact_amount, same_company
-from ..rules.prices import price_problem
+from ..rules.prices import AUTOMATIC, price_origin, price_problem
 from ..rules.prices import say as day_words
 from ..schemas import Case, Conflict, Document, Fact, Finding, Ratio, Report, Sentence
 from ..settings import config, figure_names
+from .formats import takes_ratio
 
 if TYPE_CHECKING:
     from .context import Context
@@ -23,9 +24,9 @@ if TYPE_CHECKING:
 _TIERS = {"A": 0, "B": 1, "C": 2, "D": 3}
 
 
-def changes_of(facts: list[Fact], documents: dict[str, Document], company: str) -> list[Change]:
+def changes_of(facts: list[Fact], documents: dict[str, Document], company: str, company_type: str = "ordinary") -> list[Change]:
     """What changed since the last annual accounts. documents: page ID -> its document."""
-    return latest_changes(facts, {fact.id: SourceInfo(documents[fact.page_id].tier, documents[fact.page_id].published_on) for fact in facts if fact.page_id in documents}, company)
+    return latest_changes(facts, {fact.id: SourceInfo(documents[fact.page_id].tier, documents[fact.page_id].published_on) for fact in facts if fact.page_id in documents}, company, company_type)
 
 
 @dataclass
@@ -70,28 +71,36 @@ def rank_facts(facts: list[Fact], documents: dict[str, Document], findings: list
     return Choice(kept, twins)
 
 
-_TOPICS = {  # Section -> the questions that it answers. What fits nowhere goes to the analysis
-    "company_snapshot": r"COM-[123]$",
-    "risks_and_changes": r"COM-[45]$|EQ-5$|LEN-5$",
-}
+def must_appear(findings: list[Finding], ratios: list[Ratio], changes: list[Change]) -> set[str]:
+    """The facts behind every Critical and High finding, and the newer figures that are worse. They stand in the report even if a section is full."""
+    made, needed = {ratio.id: ratio for ratio in ratios}, set()
+    for finding in findings:
+        if finding.severity_after in ("critical", "high"):
+            needed.update([finding.source_id, *(made[finding.source_id].input_fact_ids if finding.source_id in made else ())])
+    return needed | {fact_id for change in changes if change.worse for fact_id in change.facts}
 
 
-def for_section(key: str, choice: Choice, conflicts: list[Conflict], changes: list[Change], findings: list[Finding], ratios: list[Ratio]) -> list[Fact]:
-    """The facts that one section needs, best first. Together the sections get every fact."""
+def for_section(section: dict[str, Any], choice: Choice, conflicts: list[Conflict], changes: list[Change], findings: list[Finding], ratios: list[Ratio]) -> list[Fact]:
+    """The facts that one section may use, best first (config/report_formats.yaml). Every other fact is in the appendix."""
     fought = {fact_id for conflict in conflicts for fact_id in conflict.fact_ids}
-    moved = {fact_id for change in changes for fact_id in change.facts}
-    causes = {finding.source_id for finding in findings} | {fact_id for ratio in ratios if ratio.id in {finding.source_id for finding in findings} for fact_id in ratio.input_fact_ids}
-    if key == "contradictions":
+    if section["key"] == "contradictions":
         return [fact for fact in choice.facts if fact.id in fought]
-    if key == "actions":
-        return [fact for fact in choice.facts if fact.id in causes | fought | moved][:60]
-    if key == "decision_summary":
-        return choice.facts[:80]
-    topic = _TOPICS.get(key)
-    if topic is None:  # The analysis: everything that isn't the topic of another section, and the figures behind the ratios
-        others = re.compile("|".join(_TOPICS.values()))
-        return [fact for fact in choice.facts if not others.match(fact.question_id) or fact.value is not None or fact.id in causes]
-    return [fact for fact in choice.facts if re.match(topic, fact.question_id) or (key == "risks_and_changes" and fact.id in causes | moved)]
+    if section["key"] == "decision_summary":
+        return choice.facts[:60]
+    needed = must_appear(findings, ratios, changes) if section.get("must") or section.get("main") else set()
+    if section.get("ratios"):  # A ratio can only be explained with the amounts it was made from
+        needed = needed | {fact_id for ratio in ratios if ratio.case_name == "base" and ratio.variant == "main" and takes_ratio(section, ratio) for fact_id in ratio.input_fact_ids}
+    questions, items = set(section.get("questions", [])), section.get("items")
+
+    def fits(fact: Fact) -> bool:
+        if fact.id in needed:
+            return True
+        if fact.value is not None and items and re.fullmatch(items, fact.item):
+            return True
+        # A figure with a name of its own that no list knows, such as a market share, goes with the words of its question
+        loose = fact.value is None or fact.item not in figure_names()
+        return loose and (fact.question_id in questions or (section.get("main", False) and fact.question_id.startswith("USER")))
+    return [fact for fact in choice.facts if fits(fact)][:80]
 
 
 # ------------------------------------------------------------------ key facts
@@ -141,13 +150,12 @@ def price_lines(case: Case, facts: list[Fact], documents: dict[str, Document], s
     if case.goal != "equity":
         return []
     if intake.share_price:
-        source = f" from {intake.share_price_source}" if intake.share_price_source else ""
         when = f" at {day_words(intake.share_price_date)}" if intake.share_price_date else ""
         late = price_problem(intake.share_price_date, case.as_of_date) if intake.share_price_date else "Its date wasn't given"
         count = next((fact for fact in sorted(facts, key=lambda fact: -(fact.period_end.toordinal() if fact.period_end else 0)) if fact.item in ("shares_outstanding", "shares_diluted") and fact.value and fact.page_id in documents and documents[fact.page_id].tier != "D" and same_company(fact.company, case.company.legal_name)), None)
         number = Decimal(shares) if shares else fact_amount(count) if count else None
         whole = [f"At this price the whole company is worth about {say(Decimal(intake.share_price) * number, intake.share_price_currency)}. If that looks wrong, check the price for a typing mistake."] if number else []
-        return [f"The share price used is {intake.share_price_currency or ''} {intake.share_price}{when}, entered by the user{source}.".replace("  ", " "), *whole, *([f"{late}."] if late else []), "The share price was entered by the user and wasn't checked by our AI agent. The return changes if the price changes."]
+        return [f"The share price used is {intake.share_price_currency or ''} {intake.share_price}{when}, {price_origin(intake.share_price_source)}.".replace("  ", " "), *whole, *([f"{late}."] if late else []), "The return changes if the price changes." if intake.share_price_source == AUTOMATIC else "The share price was entered by the user and wasn't checked by our AI agent. The return changes if the price changes."]
     found = next((fact for fact in sorted(facts, key=lambda fact: -(fact.period_end.toordinal() if fact.period_end else 0)) if fact.item == "share_price" and fact.value and fact.page_id in documents and documents[fact.page_id].tier != "D"), None)
     if found is None:
         return ["No share price was given, so we can't work out a return or target price."]
@@ -186,7 +194,7 @@ def explained_twice(report: Report) -> dict[str, list[Sentence]]:
             continue
         for place, sentence in enumerate(section.sentences):
             figures, cites = set(re.findall(r"\d[\d,]*\.\d+|\d{1,3}(?:,\d{3})+", sentence.text)), frozenset([*sentence.fact_ids, *sentence.ratio_ids])
-            if sentence.kind != "fact" or not figures or not cites:
+            if sentence.kind != "fact" or not figures or not cites or sentence.cells:  # A row of a table stands for itself
                 continue
             following = section.sentences[place + 1] if place + 1 < len(section.sentences) else None
             leads = following is not None and following.kind == "judgement"  # The next sentence says what this one means, and would hang in the air without it
@@ -203,7 +211,7 @@ def fallback(section_key: str, facts: list[Fact], documents: dict[str, Document]
     return [fact for fact in facts if fact.id not in cited and fact.text_value and fact.value is None and 30 <= len(fact.text_value) <= 400 and not re.match(r"(yes|no)\b", fact.text_value, re.I) and fact.page_id in documents and documents[fact.page_id].tier in ("A", "B") and fact.saved_by != "user"]
 
 
-__all__ = ["Choice", "changes_of", "explained_twice", "fallback", "for_section", "key_lines", "price_lines", "rank_facts", "wrong_direction"]
+__all__ = ["Choice", "changes_of", "explained_twice", "fallback", "for_section", "key_lines", "must_appear", "price_lines", "rank_facts", "wrong_direction"]
 
 
 def context_documents(ctx: "Context") -> dict[str, Document]:

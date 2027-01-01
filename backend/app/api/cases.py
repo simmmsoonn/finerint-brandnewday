@@ -14,7 +14,7 @@ from ..agents.scope import hkex_code, in_scope
 from ..data.store import new_id, now
 from ..observe.jsonl import forget_case
 from ..observe.settings import observe_settings
-from ..rules.prices import price_problem
+from ..rules.prices import AUTOMATIC, price_problem
 from ..rules.verdict import label
 from ..schemas import BorrowerType, Case, Company, CompanyType, DecimalText, Goal, Intake, Question
 from ..settings import checklist, config
@@ -196,6 +196,8 @@ def edit_plan(case_id: str, body: PlanEdit, owner: CurrentOwner) -> Plan:
         case = owner.store.update_case(case_id, assumptions=list(dict.fromkeys([NOTHING[body.nothing], *case.assumptions])))
     if body.company and (body.company.legal_name, body.company.stock_code) != (case.company.legal_name, case.company.stock_code):
         drop_early(owner.store, case)  # Reports that were fetched for the other company
+        if case.intake.share_price_source == AUTOMATIC and not body.price:  # And its price
+            case = owner.store.update_case(case_id, intake=case.intake.model_copy(update={"share_price": None, "share_price_currency": None, "share_price_date": None, "share_price_source": None}))
     if body.company:
         case = owner.store.update_case(case_id, company=body.company.model_copy(update={"confirmed_by_user": True}))
     if body.borrower_type:

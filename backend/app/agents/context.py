@@ -17,6 +17,7 @@ from ..data.store import OwnerStore
 from ..observe.trace import QUIET
 from ..schemas import Case
 from ..settings import config
+from ..tools.market import MarketData
 from ..tools.services import Edgar, Gleif, SearchHit, Tavily
 
 
@@ -74,6 +75,7 @@ class Services:
     gleif: Any = field(default_factory=Gleif)
     search: Any = field(default_factory=Tavily)
     web: Any = field(default_factory=WebReader)
+    market: Any = field(default_factory=MarketData)
     models: Any = None
 
     def __post_init__(self) -> None:

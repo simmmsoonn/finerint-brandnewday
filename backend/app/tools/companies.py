@@ -227,6 +227,20 @@ def _own(row: dict[str, Any]) -> Found:
     return Found(_listed(company, code, f"Listed on HKEX as {code}, from {OURS}"), [OURS], listed_by=OURS)
 
 
+def owner_of(code: str | None) -> Company | None:
+    """The large company that our own checked list has under this Hong Kong stock code."""
+    from ..agents.scope import hkex_code
+
+    row = next((row for row in own_list() if code and hkex_code(str(row["code"])) == code), None)
+    return _own(row).company if row else None
+
+
+def can_hold(company: Company, code: str) -> bool:
+    """False if our own list gives this code to another company. A live run read on a web page that 0700.HK was Tencent Music, and the report then doubted that the company was Tencent Holdings."""
+    owner = owner_of(code)
+    return owner is None or company_words(company.legal_name) <= company_words(owner.legal_name)
+
+
 def _look_in_edgar(services: "Services", board: _Board, companies: list[tuple[int, str]], today: date) -> None:
     def one(cik: int, title: str) -> None:
         company = twice(lambda: from_edgar(services, cik, title))

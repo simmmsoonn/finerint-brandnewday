@@ -8,13 +8,15 @@ import { Loading, Problem } from "@/components/Page";
 import { Shell } from "@/components/Shell";
 import { casePath, caseTitle, shortName } from "@/lib/words";
 import { DeleteCase } from "./cases/DeleteCase";
-import { caseLine, caseStatus, pickCases, type Order } from "./cases/status";
+import { MarketBar } from "./cases/MarketBar";
+import { caseLine, caseStatus, pickCases, readyWords, type Order } from "./cases/status";
 import "@/styles/cases.css";
 
 export function Cases() {
   const cases = useCases();
   return (
     <Shell page="cases">
+      <MarketBar />
       {cases.data ? <List cases={cases.data} /> : cases.isError ? <Problem error={cases.error} retry={() => void cases.refetch()} /> : <Loading words="Opening your cases…" />}
     </Shell>
   );
@@ -28,7 +30,10 @@ function List({ cases }: { cases: Case[] }) {
   return (
     <main className="home">
       <div className="row">
-        <h1>My cases</h1>
+        <div className="grow">
+          <h1>My cases</h1>
+          {cases.length > 0 && <p className="hint">{readyWords(cases)}</p>}
+        </div>
         {cases.length > 0 && (
           <>
             <input className="field" style={{ width: 220 }} type="search" aria-label="Search cases" placeholder="Search" value={search} onChange={(event) => setSearch(event.target.value)} />
@@ -61,6 +66,13 @@ function List({ cases }: { cases: Case[] }) {
               {shown.map((item) => (
                 <Card key={item.id} item={item} onDelete={() => setLeaving(item)} />
               ))}
+              <li className="another">
+                <Link href="/cases/new">
+                  <b aria-hidden>+</b>
+                  <span>Check another company</span>
+                  <small>Lending, a start-up or listed shares</small>
+                </Link>
+              </li>
             </ul>
           ) : (
             <p className="nomatch">
@@ -81,12 +93,16 @@ function Card({ item, onDelete }: { item: Case; onDelete: () => void }) {
   const status = caseStatus(item);
   return (
     <li className="card">
-      <GoalIcon goal={item.goal} />
+      <div className="chead">
+        <span className="gicon">
+          <GoalIcon goal={item.goal} size={24} />
+        </span>
+        <span className={`tag ${status.tone}`}>{status.words}</span>
+      </div>
       <h2>
         <Link href={casePath(item)}>{shortName(item.company.legal_name)}</Link>
       </h2>
       <p className="hint">{caseLine(item)}</p>
-      <span className={`tag ${status.tone}`}>{status.words}</span>
       <button className="del" type="button" aria-label={`Delete ${caseTitle(item)}`} title="Delete this case" onClick={onDelete}>
         <Cross />
       </button>

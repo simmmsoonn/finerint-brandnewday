@@ -33,6 +33,12 @@ export function caseLine(item: Case): string {
   return [GOAL_NAMES[item.goal], shortDate(item.created_at), read > 0 && plural(read, early ? "file" : "source")].filter(Boolean).join(" · ");
 }
 
+/** "2 reports ready to read", under the title. */
+export function readyWords(cases: Case[]): string {
+  const ready = cases.filter((item) => item.stage === "finished").length;
+  return ready ? `${plural(ready, "report")} ready to read` : "No report is ready yet";
+}
+
 export type Order = "recent" | "name";
 
 export function pickCases(cases: Case[], search: string, order: Order): Case[] {

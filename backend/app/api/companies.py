@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import re
 import threading
 import time
 from datetime import date
@@ -13,6 +14,7 @@ from pydantic import BaseModel, Field
 from ..agents.scope import hkex_code
 from ..schemas import Company
 from ..tools.companies import SAVED, Found, LookupResult, closest_first, fits, join, look_up, proof, scope_of
+from ..tools.market import NoPrice
 from .deps import CurrentOwner
 from .errors import ApiError
 
@@ -25,7 +27,7 @@ class _WithoutSearch(logging.Filter):
     """The web server's log shows each address. What someone searched for is left out of it."""
 
     def filter(self, record: logging.LogRecord) -> bool:
-        if isinstance(record.args, tuple) and len(record.args) == 5 and "/companies/lookup?" in str(record.args[2]):
+        if isinstance(record.args, tuple) and len(record.args) == 5 and re.search(r"/companies/(lookup|price)\?", str(record.args[2])):
             record.args = (*record.args[:2], str(record.args[2]).partition("?")[0], *record.args[3:])
         return True
 
@@ -65,6 +67,29 @@ class Lookups:
                     del self._kept[next(iter(self._kept))]
                 self._kept[key] = (now + KEEP_SECONDS, result)
         return result
+
+
+class SharePriceView(BaseModel):
+    """The last closing price on or before a date, for the price boxes. The person can always change it."""
+    available: bool  # False: show empty boxes, and `reason`
+    price: str | None = None
+    currency: str | None = None
+    day: date | None = None
+    source: str | None = None
+    reason: str | None = None
+
+
+@router.get("/price")
+def share_price(owner: CurrentOwner, request: Request, stock_code: Annotated[str, Query(max_length=20)], as_of: Annotated[date | None, Query()] = None) -> SharePriceView:
+    """From a market data service that allows it. Never an error: without a key or an answer, the person types the price."""
+    code, day = hkex_code(stock_code), min(as_of or date.today(), date.today())
+    if not code:
+        return SharePriceView(available=False, reason="Add the Hong Kong stock code first")
+    try:
+        quote = request.app.state.jobs.services.market.closing_price(code, day)
+    except NoPrice as problem:
+        return SharePriceView(available=False, reason=str(problem))
+    return SharePriceView(available=True, price=quote.price, currency=quote.currency, day=quote.day, source=quote.source)
 
 
 @router.get("/lookup")

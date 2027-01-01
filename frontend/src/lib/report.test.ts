@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Conflict, Fact, Finding, LevelRule, Ratio, ReportView } from "@/api/types";
 import { paperBlocks, place } from "./paper";
-import { amount, cardsOf, sum, group, keyTests, largeMoney, levelRows, limitText, money, onlyPart, period, plain, rangeOf, ratioRows, round, safeLink, scaleOf, shift, shortSummary, usedIn, webOnly } from "./report";
+import { amount, bareValue, cardsOf, sum, group, keyTests, largeMoney, levelRows, limitText, money, onlyPart, period, plain, rangeOf, ratioRows, round, safeLink, scaleOf, shift, shortSummary, usedIn, webOnly } from "./report";
 
 const L3: LevelRule = { name: "Net leverage", better: "lower", healthy: "3.0", high: "5.0", unit: "x", formula: "Net debt / EBITDA", capped: false };
 const L16: LevelRule = { name: "Interest-only cover", better: "higher", healthy: "1.50", high: "1.00", unit: "x", formula: "Cash / interest", capped: false };
@@ -158,4 +158,9 @@ it("figures that stand only on tier D web pages are counted once", () => {
   const sources = [{ id: "web", kind: "web_extract", tier: "D" }, { id: "deck", kind: "upload", tier: "D" }, { id: "report", kind: "filing", tier: "A" }] as ReportView["sources"];
   const facts = [fact("1", "revenue", "web", "D"), fact("2", "revenue", "web", "D"), fact("3", "net_profit", "web", "D"), fact("4", "net_profit", "report", "A"), fact("5", "forecast", "deck", "D"), fact("6", "owner", "web", "D", null)];
   expect(webOnly({ facts, sources })).toBe(1);
+});
+
+it("a value that already names its currency doesn't get a second one", () => {
+  expect(money(bareValue("HKD 1,779.46"), "HKD")).toBe("HK$1,779.46");
+  expect(money(bareValue("779.46"), "HKD")).toBe("HK$779.46");
 });

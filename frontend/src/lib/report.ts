@@ -53,6 +53,9 @@ export function money(text: string, currency?: string | null, scale = ""): strin
   return `${minus ? "-" : ""}${currency ? (SIGNS[currency] ?? `${currency} `) : ""}${group(minus ? text.slice(1) : text)}${scale ? ` ${scale}` : ""}`;
 }
 
+/** "HKD 1,779.46" is 1779.46. Newer reports write the currency in the value itself. */
+export const bareValue = (text: string) => text.replace(/^[A-Z]{3}\s*/, "").replaceAll(",", "");
+
 /** A whole amount such as 3365300000 in the size that people read: RMB 3,365.3 million. */
 export function largeMoney(text: string, currency?: string | null): string {
   const digits = text.replace("-", "").split(".")[0]!.length;
@@ -293,7 +296,7 @@ export function sourceGroups(view: ReportView): { groups: SourceGroup[]; unused:
 }
 
 // ------------------------------------------------------------------ the verdict
-const BY_CODE = /^(Model result:|This result was made without:|Verdict:|Conditions:|12-month target|The numbers behind it:|Rule used:|Confidence:)/;
+const BY_CODE = /^(Analysis result:|Model result:|This result was made without:|Verdict:|Conditions:|12-month target|The numbers behind it:|Rule used:|Confidence:)/;
 export const finalDecision = (view: ReportView) => view.decisions.findLast((decision) => decision.final_draft_verdict);
 export const section = (view: ReportView, key: Section["key"]) => view.report?.sections?.find((item) => item.key === key);
 
@@ -503,7 +506,7 @@ function shareTests(view: ReportView): KeyTest[] {
   if (value?.value && value.price != null && value.above != null) {
     const { above } = value;
     const tag = above === 0 ? { word: "The same", tone: "" as const } : above > 0 ? { word: `${above}% above`, tone: "ok" as const } : { word: `${-above}% below`, tone: "high" as const };
-    tests.push({ question: second, big: money(value.value.display.replaceAll(",", ""), value.currency), tag, ratio: value.value, hint: `Our estimate per share. The price is ${money(value.price, value.currency)}${value.priceFact?.period_end ? ` on ${day(value.priceFact.period_end)}` : ""}` });
+    tests.push({ question: second, big: money(bareValue(value.value.display), value.currency), tag, ratio: value.value, hint: `Our estimate per share. The price is ${money(value.price, value.currency)}${value.priceFact?.period_end ? ` on ${day(value.priceFact.period_end)}` : ""}` });
   } else tests.push({ question: second, big: "Not found", hint: value?.price ? `The price is ${money(value.price, value.currency)}. ${why}` : why });
   return tests;
 }
@@ -659,7 +662,7 @@ export function cardCounts(cards: Card[]): { word: string; tone: Tone }[] {
 }
 
 // ------------------------------------------------------------------ where a fact is used
-export const SECTIONS: Record<Section["key"], string> = { decision_summary: "Why this result", company_snapshot: "The company", analysis: "The analysis in words", contradictions: "Contradictions", risks_and_changes: "Risks and what could change", actions: "What to do next", coverage: "Questions we asked", sources: "Sources" };
+export const SECTIONS: Partial<Record<Section["key"], string>> & { actions: string; coverage: string } = { decision_summary: "Why this result", company_snapshot: "The company", analysis: "The analysis in words", contradictions: "Contradictions", risks_and_changes: "Risks and what could change", actions: "What to do next", coverage: "Questions we asked", sources: "Sources" };
 export type Use = { label: string; href: string };
 
 /** Everything in the report that rests on this fact or this ratio. */
@@ -680,7 +683,7 @@ export function usedIn(view: ReportView, at: { pageId: string; factId?: string |
   }
   for (const item of view.report?.sections ?? []) {
     if (item.key !== "actions") continue; // The other written sections aren't on this screen
-    if (item.sentences?.some((sentence) => (own ? sentence.ratio_ids?.includes(own.id) : factId && sentence.fact_ids?.includes(factId)))) uses.push({ label: SECTIONS[item.key], href: `/cases/${id}/report#${item.key}` });
+    if (item.sentences?.some((sentence) => (own ? sentence.ratio_ids?.includes(own.id) : factId && sentence.fact_ids?.includes(factId)))) uses.push({ label: SECTIONS.actions, href: `/cases/${id}/report#${item.key}` });
   }
   return [...new Map(uses.map((use) => [use.label, use])).values()];
 }

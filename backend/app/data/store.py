@@ -36,6 +36,8 @@ READABLE: dict[str, dict[str, str]] = {
     "tool_calls": {"id": "TEXT PRIMARY KEY", "case_id": "case", "run_id": "TEXT", "created_at": "TEXT NOT NULL"},
     "messages": {"id": "TEXT PRIMARY KEY", "case_id": "case", "position": "INTEGER NOT NULL", "created_at": "TEXT NOT NULL"},
     "report_edits": {"id": "TEXT PRIMARY KEY", "case_id": "case", "report_id": "TEXT NOT NULL REFERENCES reports(id) ON DELETE CASCADE", "updated_at": "TEXT NOT NULL"},
+    "report_contents": {"id": "TEXT PRIMARY KEY", "case_id": "case", "report_id": "TEXT NOT NULL REFERENCES reports(id) ON DELETE CASCADE"},
+    "report_designs": {"id": "TEXT PRIMARY KEY", "case_id": "case"},
 }
 ENCRYPTED: dict[str, tuple[str, ...]] = {
     "cases": ("goal", "borrower_type", "company_type", "company", "as_of_date", "report_language", "intake", "assumptions", "stage_reason", "company_matches"),
@@ -55,6 +57,8 @@ ENCRYPTED: dict[str, tuple[str, ...]] = {
     "tool_calls": ("agent", "tool", "input", "result", "error", "milliseconds"),
     "messages": ("body",),
     "report_edits": ("body",),
+    "report_contents": ("body",),
+    "report_designs": ("body",),
 }
 TRANSITIONS: dict[str, set[str]] = {
     "intake": {"awaiting_approval", "out_of_scope"},
@@ -580,6 +584,29 @@ class OwnerStore:
             db.execute("DELETE FROM report_edits WHERE case_id = ? AND report_id = ?", [case_id, report_id])
             self._insert_sealed(db, "report_edits", row)
         return saved_at
+
+    def report_content(self, case_id: str, report_id: str) -> dict[str, Any] | None:
+        """The content record of one report version, which every design draws."""
+        found = self._rows("report_contents", case_id=case_id, report_id=report_id)
+        return found[-1]["body"] if found else None
+
+    def save_report_content(self, case_id: str, report_id: str, body: dict[str, Any]) -> None:
+        row = self._seal_row("report_contents", {"id": new_id("cont"), "case_id": case_id, "report_id": report_id, "body": body})
+        with self._write() as db:
+            db.execute("DELETE FROM report_contents WHERE case_id = ? AND report_id = ?", [case_id, report_id])
+            self._insert_sealed(db, "report_contents", row)
+
+    def report_design(self, case_id: str) -> str | None:
+        """The ID of the design that the person chose for this case. It stays for the next version of the report."""
+        found = self._rows("report_designs", case_id=case_id)
+        return found[-1]["body"]["design"] if found else None
+
+    def set_report_design(self, case_id: str, design: str) -> None:
+        self.get_case(case_id)
+        row = self._seal_row("report_designs", {"id": new_id("look"), "case_id": case_id, "body": {"design": design}})
+        with self._write() as db:
+            db.execute("DELETE FROM report_designs WHERE case_id = ?", [case_id])
+            self._insert_sealed(db, "report_designs", row)
 
     def delete_report_edit(self, case_id: str, report_id: str) -> None:
         with self._write() as db:

@@ -14,7 +14,7 @@ from bs4.element import NavigableString, Tag
 LONGEST = 400_000  # Characters in one sheet
 PILLS = {"#8c1d18", "#b3261e", "#a85b00", "#22633d", "#555a63"}  # Critical, High, Warning, Healthy, and no level
 _GONE = {"script", "style", "iframe", "object", "svg", "math", "template", "noscript", "textarea", "select", "head", "title", "audio", "video", "canvas", "applet", "frameset", "noframes", "noembed", "xmp", "plaintext"}  # With everything inside
-_CLASSES = {"p": {"lead", "num", "call", "rule", "cap"}, "div": {"two2", "side"}}
+_CLASSES = {"p": {"lead", "num", "call", "rule", "cap", "note"}, "div": {"two2", "side"}}
 _HEADINGS = {"h1": "h1", "h2": "h2", "h3": "h3", "h4": "h3", "h5": "h3", "h6": "h3"}
 _LINES = {"p", "h1", "h2", "h3"}  # Hold words, never another block
 _BLOCKS = _LINES | {"ul", "ol", "li", "table", "div", "aside", "hr"}
@@ -23,6 +23,7 @@ _ALIGN = {"left": "left", "start": "left", "center": "center", "-webkit-center":
 _NAMED = {"yellow": "#ffff00", "orange": "#ffa500", "lime": "#00ff00", "aqua": "#00ffff", "cyan": "#00ffff", "pink": "#ffc0cb", "red": "#ff0000"}
 _ADDRESS = re.compile(r"https?://[^\s\"'<>\\]{1,2000}", re.I)
 _PLACE = re.compile(r"#source-\d{1,3}")
+_CHART = re.compile(r"[a-z]{2,20}(?:-[a-z]{2,20}){0,3}")  # The name of a chart. Its figures stay on the server, so nobody can type others
 _WIDTH = re.compile(r"(\d{1,3}(?:\.\d{1,2})?)%")
 _UNSEEN = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\u200b\u2060\ufeff\ud800-\udfff]")
 _DEEPEST = 60
@@ -78,7 +79,7 @@ def words(piece: Piece) -> str:
 
 
 def _filled(piece: Piece) -> bool:
-    return bool(piece.strip()) if isinstance(piece, str) else piece.tag in ("br", "hr") or any(map(_filled, piece.children))
+    return bool(piece.strip()) if isinstance(piece, str) else piece.tag in ("br", "hr") or "data-chart" in piece.attributes or any(map(_filled, piece.children))
 
 
 def _inline(pieces: list[Piece]) -> list[Piece]:
@@ -180,8 +181,11 @@ def _element(tag: Tag, depth: int) -> list[Piece]:
         return [Node(name)]
     if name == "table":
         return _table(tag, depth)
-    inside, styles = _children(tag, depth + 1), _styles(tag)
     classes = tag.get("class") or []
+    if name == "div" and "chart" in classes:  # Whatever the page drew inside it is drawn again
+        place = str(tag.get("data-chart") or "")
+        return [Node("div", {"class": "chart", "data-chart": place})] if _CHART.fullmatch(place) else []
+    inside, styles = _children(tag, depth + 1), _styles(tag)
     chosen = next((item for item in classes if item in _CLASSES.get(name, ())), None)
     given = {"class": chosen} if chosen else {}
     if name == "a":

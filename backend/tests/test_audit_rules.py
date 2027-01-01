@@ -81,8 +81,7 @@ def test_a_very_long_company_name_still_gives_a_word_file():
 
     import docx
 
-    from app.export.content import Content
-    from app.export.docx import make_docx
-    fields = {name: field.default_factory() if field.default_factory is not MISSING else field.default if field.default is not MISSING else [] if "list" in str(field.type) else "" for name, field in Content.__dataclass_fields__.items()}
-    made = docx.Document(io.BytesIO(make_docx(Content(**{**fields, "company": "中國工商銀行" * 50, "title": "Report", "note": "n" * 400}))))
+    from app.export.document import Sheet
+    from app.export.sheets_docx import make_sheets_docx
+    made = docx.Document(io.BytesIO(make_sheets_docx([Sheet(id="cover", title="Cover", html="<h1>x</h1>")], company="中國工商銀行" * 50, kind="Report", verdict="Hold", day="1 January 2027", footnote="n" * 400)))
     assert len(made.core_properties.title) == 255

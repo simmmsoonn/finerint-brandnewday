@@ -12,7 +12,8 @@ from app.agents.research import fill_bank_notes, run_research
 from app.agents.writing import _repeats, mixed_profit, unproven_numbers
 from app.data.reader import read_file
 from app.data.store import new_id
-from app.export.content import build, plain
+from app.export.document import draw_sheets
+from app.export.record import build_content
 from app.rules.engine import Evidence, about_a_loan, run_rules
 from app.rules.verdict import confidence, headline
 from app.schemas import Company, Conflict, Intake, Question, Sentence
@@ -165,8 +166,8 @@ def test_without_a_loan_request_the_loan_questions_are_left_out(store):
     assert len(store.questions(case.id)) == 9 and store.get_case(case.id).assumptions == ["It is tested as a bank"]
     assert stated_assumptions(case)[0] == NO_LOAN and len(stated_assumptions(case)) == 2
     asked = icbc(intake=Intake(amount="1000000", purpose="general"))
-    assert about_a_loan(asked) and headline("lender", "lend", loan_request=True) == "Model result: Lend"
-    assert headline("lender", "lend", loan_request=False) == "Model result: Lend (covers the borrower only, not a specific loan)"
+    assert about_a_loan(asked) and headline("lender", "lend", loan_request=True) == "Analysis result: Lend"
+    assert headline("lender", "lend", loan_request=False) == "Analysis result: Lend (covers the borrower only, not a specific loan)"
     # An uploaded application is a request too.
     store.add_document(case.id, title="Application", kind="upload", document_type="loan_application", tier="D", content=b"x", pages=[{"text": "We ask for HK$5 million"}], published_on=case.as_of_date)
     assert len(plan_rules(ctx)) == 12
@@ -327,12 +328,10 @@ def test_the_export_shows_the_scope_the_dates_and_what_rests_on_news(store):
     ctx = whole_run(store, ScriptedModels())
     owner = SimpleNamespace(store=store, user_id="u", username="u")
     data = collect(owner, ctx.case_id)
-    assert data.verdict.headline == "Model result: Lend with conditions (covers the borrower only, not a specific loan)" and data.verdict.label == "Lend with conditions"
-    cited = next(sentence for section in data.report.sections if section.key == "analysis" for sentence in section.sentences if sentence.fact_ids)
+    assert data.verdict.headline == "Analysis result: Lend with conditions (covers the borrower only, not a specific loan)" and data.verdict.label == "Lend with conditions"
     data = data.model_copy(update={"facts": [item.model_copy(update={"tier": "D"}) for item in data.facts], "ratios": [ratio.model_copy(update={"period": "2026-09-30", "notes": ["At 2026-09-30"]}) for ratio in data.ratios]})
-    content = build(data)
-    assert content.verdict.startswith("Model result: Lend with conditions (covers the borrower only")
-    analysis = content.blocks[2]
-    assert any("Outside report only, not confirmed" in plain(note) for text, note in analysis.paragraphs if text == cited.text) or cited.ratio_ids
-    assert analysis.tables[0][1].heading[4] == "As at" and [name for name, _ in analysis.tables][-1] in ("Notes on the ratios", "Stress test")
-    assert any(text.startswith("Left out: the questions about a loan's purpose") for text, _ in content.blocks[6].paragraphs)
+    content = build_content(data)
+    assert (content.decision, content.scope, content.result_label) == ("Lend with conditions", "Covers the borrower only, not a specific loan", "Analysis result")
+    html = {sheet.id: sheet.html for sheet in draw_sheets(content)}
+    assert "outside report only, not confirmed by an official source" in "".join(html.values()) and "30 Sep 2026" in html["repayment"] and "Three cases" in html["worse-cases"]
+    assert "Left out: the questions about a loan's purpose" in html["unconfirmed"]

@@ -612,8 +612,8 @@ def test_a_document_decides_the_sector_level():  # (43)
 
 # ------------------------------------------------------------------ 6. What the report must show
 def test_how_a_decision_is_written():  # (44), (45)
-    assert headline("equity", "buy", loan_request=False) == "Model result: Buy"
-    assert headline("lender", "lend", loan_request=False) == "Model result: Lend (covers the borrower only, not a specific loan)"
+    assert headline("equity", "buy", loan_request=False) == "Analysis result: Buy"
+    assert headline("lender", "lend", loan_request=False) == "Analysis result: Lend (covers the borrower only, not a specific loan)"
     loan, share = disclosure("lender", "ICBC"), disclosure("equity", "ICBC", target=True)
     assert "on ICBC with our own AI agent" in loan and "not an offer or approval of a loan" in loan and "target range" not in loan
     assert "buy or sell any security" in share and share.endswith("should be treated as an illustration.") and "target" not in disclosure("equity", "ICBC")
