@@ -3,7 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { tidy } from "@/lib/report";
 import { api } from "./client";
-import type { Case, ChatMessage, ChatTurn, CompanyLookup, LoggedIn, NewCase, PageView, Plan, PlanEdit, ReportDocument, ReportView, Sheet, SourceDocument, User } from "./types";
+import type { Case, ChatMessage, ChatTurn, CompanyLookup, LoggedIn, NewCase, PageView, Plan, PlanEdit, ReportDocument, ReportView, Sheet, SourceDocument, UpdateForm, UpdateRequest, User } from "./types";
 
 export const keys = {
   me: ["me"] as const,
@@ -70,6 +70,9 @@ export function useCaseAction<Input = void, Output = unknown>(id: string, run: (
   });
 }
 export const useStartRun = (id: string) => useCaseAction(id, () => api<Case>(`/api/cases/${id}/runs`, { method: "POST" }));
+/** Works the report out again with what was missing. There is no new research, so it takes a few minutes. */
+export const useUpdateReport = (id: string) => useCaseAction(id, (body: UpdateRequest) => api<Case>(`/api/cases/${id}/update`, { method: "POST", body }));
+export const useUpdateForm = (id: string) => useQuery({ queryKey: ["update", id], queryFn: () => api<UpdateForm>(`/api/cases/${id}/update`), gcTime: 0, staleTime: Infinity }); // Read once: a later answer must not change what somebody is typing
 export const useStopRun = (id: string) => useCaseAction(id, () => api<Case>(`/api/cases/${id}/stop`, { method: "POST" }));
 export const useEditPlan = (id: string) => useCaseAction(id, (body: PlanEdit) => api<Plan>(`/api/cases/${id}/plan`, { method: "PUT", body }));
 export const useApprovePlan = (id: string) => useCaseAction(id, () => api<Case>(`/api/cases/${id}/plan/approve`, { method: "POST" }));

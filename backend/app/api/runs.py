@@ -7,7 +7,10 @@ from typing import Annotated, Any, AsyncIterator
 from anyio import CapacityLimiter, to_thread
 from fastapi import APIRouter, Header, Request
 from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, ConfigDict, Field
 
+from ..agents.graph import begin_run
+from ..agents.updating import Details, can_update, fields_for, prepare, unfinished_update
 from ..data.encryption import KeyDropped
 from ..data.store import NotFound
 from ..rules.verdict import VerdictInputs
@@ -36,6 +39,57 @@ def start_run(case_id: str, owner: CurrentOwner, request: Request) -> CaseView:
         raise ApiError(409, "This company is out of scope. Create a new case for another company", "out_of_scope")
     jobs.start(owner, case_id)
     return view(owner, owner.store.get_case(case_id))
+
+
+class UpdateItem(BaseModel):
+    gap_id: str
+    item: str  # What is missing
+    request: str  # What to ask for
+    fields: list[str] = Field(description="The details that fill it, such as purpose. Empty: it needs words or a file")
+
+
+class UpdateForm(BaseModel):
+    """What a person can add to a finished report."""
+    possible: bool  # False: there is no decision yet, so only a whole run helps
+    unfinished: bool  # An update was stopped or failed. Sending nothing new goes on with it
+    details: Details  # As they are now
+    items: list[UpdateItem]
+
+
+class Answer(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    gap_id: str
+    text: str = Field(min_length=1, max_length=500)
+
+
+class Update(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    details: Details = Field(default_factory=Details)
+    answers: list[Answer] = Field(default_factory=list, max_length=40)
+
+
+@router.get("/update")
+def update_form(case_id: str, owner: CurrentOwner) -> UpdateForm:
+    """The missing points of a finished report, each with the details that would fill it."""
+    case = owner.store.get_case(case_id)
+    known = {name: getattr(case.intake, name) for name in Details.model_fields if name != "no_security"}
+    return UpdateForm(possible=can_update(owner.store, case), unfinished=unfinished_update(owner.store, case_id) is not None, details=Details(**known), items=[UpdateItem(gap_id=gap.id, item=gap.item, request=gap.request, fields=list(fields_for(case, gap))) for gap in owner.store.gaps(case_id)])
+
+
+@router.post("/update", status_code=202)
+def start_update(case_id: str, body: Update, owner: CurrentOwner, request: Request) -> CaseView:
+    """Works the report out again with what was missing, in a few minutes. No web research: the stored facts are kept, and only files added since the last run are read."""
+    jobs, case, store = request.app.state.jobs, owner.store.get_case(case_id), owner.store
+    if jobs.is_running(owner, case_id):
+        raise ApiError(409, "This case is already running", "already_running")
+    if not can_update(store, case):
+        raise ApiError(409, "This case has no decision yet. Run the research again instead", "no_decision")
+    if (told := prepare(store, case, body.details, [answer.model_dump() for answer in body.answers])) is None:
+        raise ApiError(422, "Fill in at least one point, or add a file", "nothing_new")
+    begin_run(store, store.get_case(case_id), {"update": told})
+    store.set_stage(case_id, "researching")
+    jobs.start(owner, case_id)
+    return view(owner, store.get_case(case_id))
 
 
 @router.post("/stop")

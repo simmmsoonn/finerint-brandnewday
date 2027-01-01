@@ -3,7 +3,7 @@ import { endStop, keyTests, onlyPart, plain, shortSummary } from "@/lib/report";
 import { plural } from "@/lib/words";
 import { RatioCite, Said, Tag, useData } from "./parts";
 
-/** The decision in a few words, with its notice always beside it. */
+/** The decision in a few words. Who made it is said in the line below. */
 export function Verdict() {
   const { view } = useData();
   const { verdict } = view;
@@ -17,7 +17,6 @@ export function Verdict() {
           {view.case.stage_reason ? `${endStop(view.case.stage_reason)} ` : ""}
           {view.facts.length ? `This is what is known so far: ${plural(view.facts.length, "fact")} from ${plural(new Set(view.facts.map((fact) => fact.document_id)).size, "source")}.` : "No fact was saved yet."}
         </p>
-        <p className="disclaimer">{view.case.verdict_notice}</p>
       </section>
     );
   // These reasons only name what is missing, such as "Share price at the cut-off date"
@@ -41,7 +40,7 @@ export function Verdict() {
   );
   return (
     <section className="verdict">
-      <h1>Model result: {verdict.label}</h1>
+      <h1>{verdict.label}</h1>
       <p>
         {only && <b>{only} </b>}
         {summary.length ? summary.map((sentence) => <span key={sentence.id}><Said sentence={sentence} /> </span>) : reasons}
@@ -57,7 +56,6 @@ export function Verdict() {
         </p>
       )}
       <p className="hint">{verdict.disclosure}</p>
-      <p className="disclaimer">{verdict.notice}</p>
     </section>
   );
 }

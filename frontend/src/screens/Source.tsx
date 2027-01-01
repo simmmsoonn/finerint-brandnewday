@@ -80,7 +80,7 @@ function Paper({ shown, caseId, claim, quoted }: { shown: PageView; caseId: stri
         <div className="grow">
           <h2>{source.title}</h2>
           <small>
-            {documentType(source.document_type)} · tier {source.tier} · page {page.number}
+            {documentType(source.document_type)} · page {page.number}
           </small>
         </div>
         <Link className="btn" href={reportPath(caseId)} scroll={false} suppressHydrationWarning>
@@ -234,7 +234,7 @@ function FactSide({ fact }: { fact: Fact }) {
           ["Restated", fact.restated ? "Yes, by a later report" : ""],
           ["Publisher", document?.publisher ?? ""],
           ["Published", fact.published_on ? day(fact.published_on) : "Date unknown"],
-          ["Kind of source", document ? `${documentType(document.document_type)}, tier ${fact.tier}` : `Tier ${fact.tier}`],
+          ["Kind of source", document ? documentType(document.document_type) : "Stored source"],
         ]}
       />
       <Quote text={fact.quote} />
@@ -269,7 +269,7 @@ function PageSide({ shown }: { shown: PageView }) {
       <h2>About this source</h2>
       <Details
         rows={[
-          ["Kind of source", `${documentType(source.document_type)}, tier ${source.tier}`],
+          ["Kind of source", documentType(source.document_type)],
           ["Publisher", source.publisher ?? ""],
           ["Published", source.published_on ? day(source.published_on) : "Date unknown"],
           [source.kind === "upload" ? "Uploaded" : "Read", day(source.retrieved_at)],

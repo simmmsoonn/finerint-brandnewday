@@ -463,6 +463,11 @@ class OwnerStore:
         self._insert("gaps", {"id": gap.id, "case_id": case_id, "created_at": now().isoformat(), "body": gap.model_dump(mode="json")})
         return gap
 
+    def remove_gaps(self, case_id: str, gap_ids: list[str]) -> None:
+        """Gaps that the person has filled in."""
+        with self._write() as db:
+            db.executemany("DELETE FROM gaps WHERE case_id = ? AND id = ?", [(case_id, gap_id) for gap_id in gap_ids])
+
     def gaps(self, case_id: str) -> list[Gap]:
         return [Gap(**row["body"]) for row in self._rows("gaps", ["id", "body"], case_id=case_id)]
 

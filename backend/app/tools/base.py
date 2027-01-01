@@ -71,6 +71,7 @@ AGENT_TOOLS: dict[str, tuple[str, ...]] = {
     "legal": (*_RESEARCH, "edgar_search", "find_company"),
     "business": _RESEARCH,
     "goal": (*_RESEARCH, "edgar_search", "edgar_figures", "save_claim"),
+    "updater": ("search_documents", "read_page", "save_fact", "report_gap"),  # Reads files that were added to a finished report
     "cross_checker": ("list_facts", "read_page", "compare_facts", "log_conflict", "set_question_status", "report_gap"),
     "decision": ("read_page", "submit_decision"),
     "writer": ("submit_section",),

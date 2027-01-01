@@ -7,12 +7,13 @@ from typing import TypedDict
 
 from langgraph.graph import END, START, StateGraph
 
-from ..data.store import NotFound
+from ..data.store import NotFound, OwnerStore
 from ..observe.jsonl import forget_case
 from ..observe.settings import observe_settings
 from ..observe.trace import open_trace, start_of
 from ..rules.equity import describe_valuation
 from ..rules.verdict import VerdictInputs
+from ..schemas import Case
 from ..settings import config
 from .checking import run_cross_check, worth_another_round
 from .context import Context, Stopped
@@ -20,6 +21,7 @@ from .deciding import run_calculation, run_decision
 from .intake import OUT_OF_SCOPE, run_intake
 from .models import ModelFailed
 from .research import run_research
+from .updating import check_update, run_update
 from .writing import WritingFailed, leave_out_unsupported, run_verification, run_writing
 
 log = logging.getLogger("finerint")
@@ -56,12 +58,18 @@ def build_graph(ctx: Context):
         return move(stage, OUT_OF_SCOPE if stage == "out_of_scope" else None)
 
     def researching(state: RunState) -> dict:
+        if told := _saved(ctx).get("update"):
+            run_update(ctx, told)
+            return move("cross_checking", research_finished=True)
         if run_research(ctx):
             return move("cross_checking")
         move("cross_checking", research_finished=True)
         return {"stage": "cross_checking"}
 
     def cross_checking(state: RunState) -> dict:
+        if told := _saved(ctx).get("update"):
+            check_update(ctx, told)
+            return move("calculating", research_finished=True)
         run_cross_check(ctx)
         if not _saved(ctx).get("research_finished") and worth_another_round(ctx):
             ctx.round += 1
@@ -112,6 +120,12 @@ def build_graph(ctx: Context):
     return graph.compile()
 
 
+def begin_run(store: OwnerStore, case: Case, state: dict | None = None) -> str:
+    """The record of a new run. state: what it starts with, such as the answers for a quick update."""
+    limits = {name: str(value) for name, value in config()["limits"].items()}
+    return store.start_run(case.id, dict(config()["models"]), {"rule_version": config()["rule_version"], "limits": limits, "as_of_date": str(case.as_of_date)}, state or {})
+
+
 def run_case(ctx: Context) -> None:
     """Runs a case from its saved stage until it pauses or ends. Partial results are always kept."""
     problem: BaseException | None = None
@@ -121,8 +135,7 @@ def run_case(ctx: Context) -> None:
             return
         run = ctx.store.latest_run(ctx.case_id)
         if run is None or run["ended_at"]:
-            limits = {name: str(value) for name, value in config()["limits"].items()}
-            ctx.run_id = ctx.store.start_run(ctx.case_id, dict(config()["models"]), {"rule_version": config()["rule_version"], "limits": limits, "as_of_date": str(case.as_of_date)}, {})
+            ctx.run_id = begin_run(ctx.store, case)
         else:
             ctx.run_id, ctx.round = run["id"], run["state"].get("round", 1)
             ctx.progress.restore(ctx.key, run["state"].get("log") or [])

@@ -38,12 +38,12 @@
   .tabs button[aria-selected=true]{font-weight:600;color:var(--ink);background:#fff;box-shadow:0 1px 3px rgb(22 20 15/14%)}
   .work .stack{gap:14px}
   .work .verdict{gap:8px;padding:16px 20px}.work .verdict h1{font-size:36px}.work .verdict p{max-width:none;font-size:16px}
-  .work .verdict .disclaimer{font-size:12.5px;line-height:1.4;color:var(--soft);text-align:right}
   .work .tests{gap:10px}.work .test{padding:12px 16px}.work .big{font-size:32px}
   .work .t :is(th,td){padding:6px 10px 6px 0}
   .work .files{gap:0;margin-top:8px!important}.app .work .file{padding:6px 10px}
   .work .facts>div{padding:6px 0}
-  .app .fgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .app .fgrid,.app .fgrid>ul{display:flex;gap:10px}
+  .app .fgrid>ul{flex:1 1 0;flex-direction:column;min-width:0}
   .fgrid .fcard{display:flex;flex-direction:column;padding:14px 16px}
   .app .fgrid .fcard h3{font-size:18px}.fgrid .fcard header p{margin-top:2px;font-size:14px;color:var(--soft)}
   .fgrid .fbody{grid-template-columns:minmax(0,1fr);gap:12px;margin-top:10px;padding-top:10px}
@@ -54,16 +54,15 @@
   .fgrid .hbar{gap:2px 10px;margin-bottom:6px;font-size:14px}.fgrid .hbar>div{height:12px}
   .app .fgrid .gap{padding-top:4px;font-size:14px}.fgrid .gap b{font-size:20px}
   .fgrid .versus>div{padding:8px 12px}.fgrid .versus b{margin:0;font-size:24px}
-  .app .fgrid .fcard .then{margin-top:auto;padding:10px 0 0;font-size:14px;background:none}
-  .fgrid .fcard:last-child:nth-child(odd){grid-column:1/-1}
-  .fgrid .fcard:last-child:nth-child(odd) .fbody{grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+  .app .fgrid .fcard .then{margin-top:0;padding:10px 0 0;font-size:14px;background:none}
+  .fgrid>ul:only-child .fbody{grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
   .chat{display:flex;flex:1;flex-direction:column;gap:14px;min-height:460px}
   .msgs{display:flex;flex:1;flex-direction:column;gap:16px}
   .msgs>div{max-width:640px}
   .msgs .me{align-self:flex-end;padding:9px 14px;background:var(--raised);border-radius:12px 12px 3px}
   .mcites{display:flex;flex-wrap:wrap;gap:6px}.agent .mcites:not(:empty){margin-top:8px}
   .ask{display:flex;flex-direction:column;gap:10px;padding-top:12px;border-top:1px solid var(--line)}
-  @media(max-width:900px){.work,.app .fgrid,.fgrid .fcard:last-child:nth-child(odd) .fbody{grid-template-columns:minmax(0,1fr)} }
+  @media(max-width:900px){.work,.fgrid>ul:only-child .fbody{grid-template-columns:minmax(0,1fr)}.app .fgrid{flex-direction:column}.app .fgrid>ul{display:contents} }
   .tight>section:not(.verdict){padding:16px 18px;background:rgb(255 255 255/50%);border:1px solid rgb(22 20 15/8%);border-radius:12px}
   .app .tight{gap:16px}
   .work aside.panel{gap:10px;padding:14px 12px}

@@ -41,6 +41,8 @@ limits:
   round_minutes: 5  # A slow researcher stops here, and its open questions become gaps. Keeps a run near the 15-minute target
   questions_per_assignment: 3
   supervisor_steps: 8
+  update_steps: 16  # For reading files that were added to a finished report
+  update_minutes: 3
   cross_checker_steps: 16
   intake_steps: 14
   decision_runs: 3

@@ -11,7 +11,7 @@ from ..schemas import Decision, Finding
 from ..settings import config
 from ..tools.records import describe_fact, page_sources
 from .checking import outdone
-from .common import as_json, case_facts, prompt, recent
+from .common import as_json, case_facts, prompt, new_first, recent
 from .explain import in_words, truthful
 from .models import ModelFailed, run_agent
 
@@ -43,7 +43,7 @@ def _brief(ctx: "Context", inputs: VerdictInputs, allowed: Allowed, findings: li
     ratios, sources = ctx.store.ratios(ctx.case_id), page_sources(ctx)
     facts = ctx.store.facts(ctx.case_id)
     weaker, by_id = outdone(facts, sources), {fact.id: fact for fact in facts}
-    facts = [fact for fact in recent(facts, ctx.case.as_of_date) if fact.id not in weaker]
+    facts = new_first(ctx, [fact for fact in recent(facts, ctx.case.as_of_date) if fact.id not in weaker])
     shown = [ratio for ratio in ratios if ratio.result != "not_found"]
     return {**case_facts(ctx), "allowed_verdicts_most_positive_first": RANKED[inputs.goal], "best_verdict_allowed": allowed.verdict, "missing_information": allowed.missing_information, "rule_used": allowed.row, "rule_reasons": allowed.reasons, "conditions": allowed.conditions,
             "confidence": f"{inputs.confidence}: {inputs.confidence_reason}", "findings": [finding.model_dump(include={"id", "code", "family", "severity", "confirmed", "can_lower", "summary"}) for finding in findings],

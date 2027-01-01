@@ -284,7 +284,7 @@ export function sourceGroups(view: ReportView): { groups: SourceGroup[]; unused:
   const claimed = new Set(view.claims.map((claim) => claim.page_id));
   const rows = view.sources.map((document): SourceRow => {
     const official = document.kind === "filing" || document.kind === "figures";
-    return { document, name: (official && view.source_labels[document.id]) || document.title, about: `${documentType(document.document_type)} · tier ${document.tier}`, kind: fileKind(document), fact: first.get(document.id) };
+    return { document, name: (official && view.source_labels[document.id]) || document.title, about: documentType(document.document_type), kind: fileKind(document), fact: first.get(document.id) };
   });
   const place = ({ document }: SourceRow) => (document.kind === "upload" ? (view.case.goal === "startup" && PITCH.has(document.document_type) ? "Pitch documents" : "Your files") : document.kind !== "web_extract" || OFFICIAL.has(document.document_type) ? "Filings and registers" : "News and web");
   const used = rows.filter((row) => row.fact || row.document.kind === "upload" || claimed.size === 0 && view.facts.length === 0);
@@ -319,12 +319,14 @@ export function shortSummary(view: ReportView): Sentence[] {
 }
 
 export const answered = (view: ReportView) => view.coverage.filter((question) => question.status === "verified" || question.status === "single_source").length;
+/** The start of a gap's name, such as "Purpose of the requested loan". */
+export function gapShort(item: string): string {
+  const [start = ""] = gapName(item).split(/: |; /);
+  return start.length <= 110 ? start : `${start.slice(0, 110).replace(/\s+\S*$/, "")}…`;
+}
 /** What is still missing, in a few plain words and without repeats. The coverage list has the whole text. */
 export function missing(view: ReportView): string[] {
-  const names = view.gaps.map((gap) => {
-    const [start = ""] = gapName(gap.item).split(/: |; /);
-    return start.length <= 110 ? start : `${start.slice(0, 110).replace(/\s+\S*$/, "")}…`;
-  });
+  const names = view.gaps.map((gap) => gapShort(gap.item));
   return [...new Map(names.map((name) => [name.toLowerCase(), name])).values()];
 }
 
@@ -492,6 +494,35 @@ function shareTests(view: ReportView): KeyTest[] {
 export type Bar = { label: string; value: string; share: number; tone: "good" | "bad" | "plain" };
 export type Figure = { kind: "scale"; caption: string; scale: Scale } | { kind: "bars"; caption: string; bars: Bar[] } | { kind: "versus"; caption: string; boxes: { top: string; value: string; bottom: string }[] };
 export type Card = { id: string; tone: Tone; word: string; title: string; text: string; figure: Figure | null; evidence: Fact[]; ratio?: Ratio; notes: { lead: string; text: string }[] };
+
+/** Roughly how tall a card is, in lines of text. Only good enough to compare two columns. */
+function heightOf({ title, text, figure, evidence, notes }: Card): number {
+  const lines = (words: string, wide: number) => Math.ceil(words.length / wide);
+  const rows = evidence.slice(0, 4).reduce((sum, fact) => sum + (fact.value == null ? 1.5 + lines(fact.text_value ?? "", 55) : 1.5), 0);
+  return 3 + lines(title, 38) + lines(text, 60) + (figure ? 6 : 0) + (rows ? rows + 2 : 0) + notes.reduce((sum, note) => sum + lines(`${note.lead} ${note.text}`, 60) + 0.3, 0);
+}
+const TRIED = 12; // 2,048 ways at most. Further cards go to the shorter column
+/** Shares the cards between two columns so that both end at about the same place, and no card waits for a taller neighbour. heights: as measured on the screen, if known. */
+export function twoColumns(cards: Card[], heights: number[] = []): { card: Card; order: number }[][] {
+  const tall = heights.length === cards.length ? heights : cards.map((card) => heightOf(card) * 21);
+  const first = Math.min(cards.length, TRIED);
+  let best: { sides: number[]; sums: [number, number]; cost: number } | null = null;
+  for (let way = 0; way < 2 ** Math.max(0, first - 1); way += 1) {
+    const sides = Array.from({ length: first }, (_, index) => (index === 0 ? 0 : (way >> (index - 1)) & 1)); // The most serious one stays at the top left
+    const sums: [number, number] = [0, 0];
+    sides.forEach((side, index) => (sums[side]! += tall[index]!));
+    const cost = Math.abs(sums[0] - sums[1]) + (sides[1] === 1 ? 0 : 80); // The second most serious one is best at the top right
+    if (!best || cost < best.cost) best = { sides, sums, cost };
+  }
+  const columns: { card: Card; order: number }[][] = [[], []];
+  const { sides, sums } = best!;
+  cards.forEach((card, order) => {
+    const side = sides[order] ?? (sums[1] < sums[0] ? 1 : 0);
+    if (order >= first) sums[side]! += tall[order]!;
+    columns[side]!.push({ card, order });
+  });
+  return columns.filter((column) => column.length);
+}
 
 const SHARES: Record<string, [string, string]> = { S5: ["Share of revenue", "Largest customer"], S7: ["Share of revenue", "From an event that won't last"], L11: ["Share of revenue", "Largest customer"], K9: ["Share of deposits", "Without deposit protection"], E8: ["Share of the controlling holder's shares", "Pledged for loans"] };
 const RANK = { critical: 0, high: 1, medium: 2, low: 3 };

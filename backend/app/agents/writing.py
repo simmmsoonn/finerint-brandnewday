@@ -17,7 +17,7 @@ from ..schemas import Conflict, Fact, Ratio, Section, Sentence
 from ..settings import config
 from ..tools.records import describe_fact, page_sources, wrong_act
 from .checking import outdone
-from .common import _NAMES, as_json, case_facts, prompt, recent
+from .common import _NAMES, as_json, case_facts, prompt, new_first, recent
 from .deciding import final_decision
 from .models import ModelFailed, run_agent
 
@@ -46,7 +46,7 @@ def _material(ctx: "Context", inputs: VerdictInputs) -> dict[str, Any]:
     ratios = [ratio for ratio in ctx.store.ratios(ctx.case_id) if ratio.result != "not_found"]
     everything = ctx.store.facts(ctx.case_id)
     weaker = outdone(everything, sources)
-    facts = [{name: value for name, value in describe_fact(fact, sources).items() if name not in ("page_id", "origin", "question_id")} for fact in recent(everything, ctx.case.as_of_date) if fact.id not in weaker]
+    facts = [{name: value for name, value in describe_fact(fact, sources).items() if name not in ("page_id", "origin", "question_id")} for fact in new_first(ctx, recent(everything, ctx.case.as_of_date)) if fact.id not in weaker]
     scope = {} if inputs.goal != "lender" or about_a_loan(ctx.case, ctx.store.documents(ctx.case_id)) else {"scope": NO_LOAN}
     return {**case_facts(ctx), **scope, "verdict": label(inputs.goal, decision.final_draft_verdict), "step": step(inputs.goal, decision.final_draft_verdict, decision.missing_information), "missing_information": decision.missing_information, "rule_used": decision.rule_used, "rule_reasons": allowed.reasons, "conditions": allowed.conditions,
             "decided_by": decision.decided_by, "confidence": f"{decision.confidence}: {decision.confidence_reason}", "reasons_for": decision.reasons_for, "reasons_against": decision.reasons_against, "would_change_verdict": decision.would_change_verdict,

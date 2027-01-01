@@ -160,6 +160,7 @@ Langfuse shows the same runs on a website: steps, agents, model calls and tool c
 1. `POST /api/cases`, then upload any files, then `POST /api/cases/{id}/runs`.
 2. Follow `GET /api/cases/{id}/progress`. At `awaiting_approval`, confirm the company with `PUT /plan` and call `POST /plan/approve`.
 3. At `finished`, read `GET /report` and download `GET /export`. There is nothing to confirm.
+4. Optional: `GET /update` lists what is still missing, and `POST /update` works the report out again with those answers and any new files. It keeps the stored facts and doesn't search the web, so it takes about 3 minutes instead of 15. What a person types is Tier D and shown as "not checked".
 
 The stage is saved after every step. After a server restart, a run continues when its owner next logs in, because only then can their key be unlocked.
 

@@ -6,6 +6,7 @@ import { useStartRun } from "@/api/hooks";
 import { Confirm } from "@/components/Confirm";
 import { ErrorNote } from "@/components/Page";
 import { answered, finalDecision, missing, plain } from "@/lib/report";
+import { AddMissing } from "./AddMissing";
 import { useData } from "./parts";
 
 /** The right side: the decision's limits, what is still open, and what a person can do next. */
@@ -69,11 +70,12 @@ export function Decision() {
           <p className="hint">Downloaded files aren&apos;t encrypted.</p>
         </div>
       )}
+      {verdict && <AddMissing current={view.case} some={gaps.length > 0} />}
       <Confirm
         className="btn wide"
         label={again.isPending ? "Starting…" : "Run again"}
         title="Run the research again?"
-        words="It takes 10 to 20 minutes and uses the same files and facts. The decision, ratios and findings on this screen are worked out again."
+        words="This repeats the whole research. It takes 10 to 20 minutes and uses the same files and facts. The decision, ratios and findings on this screen are worked out again."
         action="Run again"
         disabled={again.isPending}
         onConfirm={() => again.mutate(undefined, { onSuccess: () => router.push(`/cases/${id}/research`) })}

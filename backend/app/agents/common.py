@@ -24,6 +24,15 @@ def recent(facts: list[Any], as_of: date) -> list[Any]:
     return [fact for fact in facts if fact.value is None or fact.period_end is None or (as_of - fact.period_end).days <= 800]
 
 
+def new_first(ctx: "Context", facts: list[Any]) -> list[Any]:
+    """After a quick update, what was added comes first, because a brief only holds so many facts. Of two answers to the same point, only the newest is used."""
+    run = ctx.store.latest_run(ctx.case_id)
+    known = (run["state"].get("update") or {}).get("known") if run else None
+    newest = {fact.item: fact.id for fact in facts if fact.saved_by == "user"}
+    facts = [fact for fact in facts if fact.saved_by != "user" or newest[fact.item] == fact.id]
+    return facts if known is None else sorted(facts, key=lambda fact, old=set(known): fact.id in old)
+
+
 def as_json(value: Any) -> str:
     return json.dumps(value, ensure_ascii=False, default=str, separators=(",", ":"))
 

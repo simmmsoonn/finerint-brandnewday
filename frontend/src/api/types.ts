@@ -30,6 +30,8 @@ export type ReportDocument = S["ReportDocument"];
 export type Sheet = S["Sheet"];
 export type ChatMessage = S["ChatMessage"];
 export type ChatTurn = S["ChatTurn"];
+export type UpdateForm = S["UpdateForm"];
+export type UpdateRequest = S["Update"];
 export type Goal = Case["goal"];
 export type Stage = NonNullable<Case["stage"]>;
 

@@ -263,6 +263,7 @@ All addresses start with `/api`. Every request except `GET /health`, `/auth/goog
 | `GET /cases/{id}/documents/{document_id}/first-page` | Open a source from the list, without a fact | Report | `documents.py` |
 | `GET /cases/{id}/pages/{page_id}` | Page text, image, quote position, and the previous and next page | Source | `documents.py` |
 | `POST /cases/{id}/runs` | Start the intake step. After a run has ended, start a new one on the same documents and facts | NewCase | `runs.py` |
+| `GET /cases/{id}/update`, `POST /cases/{id}/update` | The missing points of a finished report, and a quick update with the answers and any new files. No web research | AddMissing | `runs.py`, `updating.py` |
 | `GET /cases/{id}/progress` | Live progress as a stream | Progress | `runs.py` |
 | `POST /cases/{id}/stop` | Stop and keep partial results | Progress | `runs.py` |
 | `GET /cases/{id}/report` | Report, verdict, decisions, ratios, findings, conflicts, claims, gaps, coverage, facts, sources, `citations`, `source_labels` and models. Works before the report is finished | Report | `reports.py` |

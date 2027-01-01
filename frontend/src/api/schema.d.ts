@@ -328,6 +328,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/cases/{case_id}/update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Update Form
+         * @description The missing points of a finished report, each with the details that would fill it.
+         */
+        get: operations["update_form_api_cases__case_id__update_get"];
+        put?: never;
+        /**
+         * Start Update
+         * @description Works the report out again with what was missing, in a few minutes. No web research: the stored facts are kept, and only files added since the last run are read.
+         */
+        post: operations["start_update_api_cases__case_id__update_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/cases/{case_id}/stop": {
         parameters: {
             query?: never;
@@ -508,6 +532,13 @@ export interface components {
             when: string;
             /** Finding Id */
             finding_id: string;
+        };
+        /** Answer */
+        Answer: {
+            /** Gap Id */
+            gap_id: string;
+            /** Text */
+            text: string;
         };
         /**
          * CaseView
@@ -802,6 +833,43 @@ export interface components {
             settled_because?: string | null;
             /** Problems */
             problems?: string[];
+        };
+        /**
+         * Details
+         * @description Answers with a field of their own. What is left out stays as it was.
+         */
+        Details: {
+            /** Amount */
+            amount?: string | null;
+            /** Currency */
+            currency?: string | null;
+            /** Tenor Months */
+            tenor_months?: number | null;
+            /**
+             * Interest Rate
+             * @description A fraction: 0.06 is 6% a year
+             */
+            interest_rate?: string | null;
+            /** Purpose */
+            purpose?: string | null;
+            /** Facility Type */
+            facility_type?: ("working_capital" | "general" | "equipment" | "property") | null;
+            /** Repayment Source */
+            repayment_source?: string | null;
+            /** Collateral */
+            collateral?: string | null;
+            /** Guarantor */
+            guarantor?: string | null;
+            /** Share Price */
+            share_price?: string | null;
+            /** Share Price Currency */
+            share_price_currency?: string | null;
+            /**
+             * No Security
+             * @description True if the borrower offers no security and no guarantee
+             * @default false
+             */
+            no_security: boolean;
         };
         /** Document */
         Document: {
@@ -1657,6 +1725,39 @@ export interface components {
             /** Note */
             note?: string | null;
         };
+        /** Update */
+        Update: {
+            details?: components["schemas"]["Details"];
+            /** Answers */
+            answers?: components["schemas"]["Answer"][];
+        };
+        /**
+         * UpdateForm
+         * @description What a person can add to a finished report.
+         */
+        UpdateForm: {
+            /** Possible */
+            possible: boolean;
+            /** Unfinished */
+            unfinished: boolean;
+            details: components["schemas"]["Details"];
+            /** Items */
+            items: components["schemas"]["UpdateItem"][];
+        };
+        /** UpdateItem */
+        UpdateItem: {
+            /** Gap Id */
+            gap_id: string;
+            /** Item */
+            item: string;
+            /** Request */
+            request: string;
+            /**
+             * Fields
+             * @description The details that fill it, such as purpose. Empty: it needs words or a file
+             */
+            fields: string[];
+        };
         /** User */
         User: {
             /** Name */
@@ -2442,6 +2543,72 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaseView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_form_api_cases__case_id__update_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                case_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdateForm"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_update_api_cases__case_id__update_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                case_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Update"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             202: {
