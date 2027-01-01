@@ -1145,6 +1145,18 @@ export interface components {
              * @default false
              */
             restated: boolean;
+            /** Parts */
+            parts?: components["schemas"]["Part"][];
+            /** Status */
+            status?: ("checked" | "not_checked" | "disagrees") | null;
+            /** Check */
+            check?: string | null;
+            /**
+             * Basis
+             * @default actual
+             * @enum {string}
+             */
+            basis: "actual" | "forecast" | "pro_forma";
             /** Document Id */
             document_id: string;
             /** Document Title */
@@ -1605,6 +1617,20 @@ export interface components {
             previous_page_id?: string | null;
             /** Next Page Id */
             next_page_id?: string | null;
+        };
+        /**
+         * Part
+         * @description One printed amount that is part of a figure, such as one of three rows of depreciation.
+         */
+        Part: {
+            /** Label */
+            label: string;
+            /** Value */
+            value: string;
+            /** Page Id */
+            page_id: string;
+            /** Quote */
+            quote: string;
         };
         /** Plan */
         Plan: {
