@@ -68,7 +68,7 @@ class MarketData:
         rule = config()["market_data"]
         if time.monotonic() < self._resting_until:
             return NoPrice("The price service has no requests left this month")
-        asked = {"access_key": self._key if self._key is not None else secrets().market_data_key, "symbols": f"{number}.{rule['exchange']}", "date_from": str(as_of - timedelta(days=rule["look_back_days"])), "date_to": str(as_of), "sort": "DESC", "limit": "5"}
+        asked = {"access_key": self._key if self._key is not None else secrets().market_data_key, "symbols": f"{number}.{rule['suffix']}", "date_from": str(as_of - timedelta(days=rule["look_back_days"])), "date_to": str(as_of), "sort": "DESC", "limit": "10"}
         try:
             client = self._client or httpx.Client(verify=tls(), timeout=httpx.Timeout(rule["timeout_seconds"]), trust_env=False)
             try:
@@ -91,11 +91,17 @@ class MarketData:
 
 
 def _read(row: Any, number: str, as_of: date) -> Quote | None:
-    """One day, if it is this share, has a real closing price, and isn't from after the date."""
+    """One day, if it is this share, was really traded, and isn't from after the date.
+
+    The service can have a row for the newest day before that day's figures arrive: no trades, and one number four times. On 31 December 2026 it gave 349.00 for
+    Tencent in this way, and the real closing price was 350.60.
+    """
     try:
         code = str(row["symbol"]).split(".")[0].lstrip("0").zfill(4)
         price, day = Decimal(str(row["close"])), date.fromisoformat(str(row["date"])[:10])
     except (KeyError, TypeError, ValueError, InvalidOperation):
+        return None
+    if row.get("volume") is not None and not row["volume"]:
         return None
     if code != number or not price.is_finite() or price <= 0 or day > as_of:
         return None

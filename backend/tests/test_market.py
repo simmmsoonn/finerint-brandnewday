@@ -17,7 +17,7 @@ from .fakes import make_context
 from .test_fix_list import listed_case
 from .test_m4_api import make_client, new_case
 
-ROWS = [{"symbol": "0700.XHKG", "exchange": "XHKG", "close": 350.6, "date": "2026-12-31T00:00:00+0000", "price_currency": "HKD"}, {"symbol": "0700.XHKG", "close": 352.8, "date": "2026-12-30T00:00:00+0000"}]
+ROWS = [{"symbol": "0700.HK", "exchange": "XHKG", "close": 350.6, "date": "2026-12-31T00:00:00+0000", "price_currency": "HKD"}, {"symbol": "0700.HK", "close": 352.8, "date": "2026-12-30T00:00:00+0000"}]
 
 
 def service(reply, asked=None, key="secret-key-123"):
@@ -33,16 +33,26 @@ def test_the_last_closing_price_with_its_date():
     market = service({"data": ROWS}, asked)
     quote = market.closing_price("0700.HK", date(2027, 1, 1))
     assert (quote.price, quote.currency, quote.day, quote.source) == ("350.6", "HKD", date(2026, 12, 31), AUTOMATIC)
-    assert asked[0]["symbols"] == "0700.XHKG" and asked[0]["date_to"] == "2027-01-01"
+    assert asked[0]["symbols"] == "0700.HK" and asked[0]["date_to"] == "2027-01-01"
     market.closing_price("700.HK", date(2027, 1, 1))
     assert len(asked) == 1  # Kept, because the free plan has 100 requests a month
     assert set(asked[0]) == {"access_key", "symbols", "date_from", "date_to", "sort", "limit"}  # Nothing about the case or the person
 
 
-@pytest.mark.parametrize("data, as_of", [([{**ROWS[0], "date": "2027-01-04T00:00:00+0000"}], date(2027, 1, 1)), ([{**ROWS[0], "symbol": "7000.XHKG"}], date(2027, 1, 1)), ([{**ROWS[0], "close": 0}], date(2027, 1, 1)), ([{**ROWS[0], "close": None}], date(2027, 1, 1)), ([], date(2027, 1, 1)), ([{}], date(2027, 1, 1))])
+@pytest.mark.parametrize("data, as_of", [([{**ROWS[0], "date": "2027-01-04T00:00:00+0000"}], date(2027, 1, 1)), ([{**ROWS[0], "symbol": "7000.HK"}], date(2027, 1, 1)), ([{**ROWS[0], "close": 0}], date(2027, 1, 1)), ([{**ROWS[0], "close": None}], date(2027, 1, 1)), ([], date(2027, 1, 1)), ([{}], date(2027, 1, 1))])
 def test_a_later_another_or_an_empty_price_is_never_used(data, as_of):
     with pytest.raises(NoPrice):
         service({"data": data}).closing_price("0700.HK", as_of)
+
+
+def test_a_day_without_trading_isnt_a_closing_price():
+    """A real answer of the service: its row for the newest day came before that day's figures."""
+    empty = {"symbol": "0700.HK", "open": 349.0, "high": 349.0, "low": 349.0, "close": 349.0, "volume": 0.0, "date": "2026-12-31T00:00:00+0000", "price_currency": "HKD"}
+    real = {"symbol": "0700.HK", "close": 352.8, "volume": 17828244.0, "date": "2026-12-30T00:00:00+0000", "price_currency": "HKD"}
+    quote = service({"data": [empty, real]}).closing_price("0700.HK", date(2027, 1, 1))
+    assert (quote.price, quote.day) == ("352.8", date(2026, 12, 30))
+    with pytest.raises(NoPrice):
+        service({"data": [empty]}).closing_price("0700.HK", date(2027, 1, 1))
 
 
 @pytest.mark.parametrize("reply", [httpx.Response(401, json={"error": {"code": "invalid_access_key", "message": "secret-key-123 is wrong"}}), httpx.Response(429, json={"error": {"code": "rate_limit_reached"}}), httpx.Response(500, text="secret-key-123"), httpx.Response(200, text="<html>"), httpx.Response(200, json=[1])])
@@ -55,7 +65,7 @@ def test_a_failure_gives_plain_words_and_never_the_key(reply, caplog):
 
 def test_the_plan_gets_the_price_and_the_report_says_where_it_is_from(store):
     case = listed_case(store, intake=Intake())
-    ctx = make_context(store, case, market=service({"data": [{**row, "symbol": "0999.XHKG", "date": row["date"].replace("-31T", "-28T").replace("-30T", "-24T")} for row in ROWS]}))
+    ctx = make_context(store, case, market=service({"data": [{**row, "symbol": "0999.HK", "date": row["date"].replace("-31T", "-28T").replace("-30T", "-24T")} for row in ROWS]}))
     fetch_price(ctx)
     intake = store.get_case(case.id).intake
     assert (intake.share_price, intake.share_price_date, intake.share_price_source) == ("350.6", date(2026, 12, 28), AUTOMATIC)
