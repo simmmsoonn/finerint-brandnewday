@@ -1,4 +1,4 @@
-"""The sheets of the report as a PDF, with reportlab only. The look is that of the editor: a dark skyline cover, orange rules and dark table heads.
+"""The sheets of the report as a PDF, with reportlab only. The looks are those of the editor: see designs.py. The pages around the text are in covers.py.
 
 Nothing here may fail on an edited report: long text flows on, a row taller than a page is split, and a lost link becomes plain words.
 """
@@ -10,13 +10,12 @@ import os
 import re
 import unicodedata
 from dataclasses import dataclass, replace
-from functools import lru_cache
+from functools import lru_cache, partial
 from typing import Any
 from xml.sax.saxutils import escape, quoteattr
 
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_CENTER, TA_JUSTIFY, TA_LEFT, TA_RIGHT
-from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import mm
 from reportlab.pdfbase import pdfmetrics
@@ -26,6 +25,7 @@ from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import BaseDocTemplate, CondPageBreak, Flowable, Frame, HRFlowable, NextPageTemplate, PageBreak, PageTemplate, Paragraph, Spacer, Table, TableStyle
 
 from .clean import Node, Piece, parse, words
+from .designs import DESIGNS, DesignName, Palette
 from .document import Sheet
 
 log = logging.getLogger("finerint")
@@ -41,16 +41,12 @@ pdfmetrics.registerFont(TTFont(_OTHER_BOLD, "VeraBd.ttf"))
 _BODY = {(False, False): "Helvetica", (True, False): "Helvetica-Bold", (False, True): "Helvetica-Oblique", (True, True): "Helvetica-BoldOblique"}
 _HEAD = {(False, False): "Times-Roman", (True, False): "Times-Bold", (False, True): "Times-Italic", (True, True): "Times-BoldItalic"}
 
-_INK, _SOFT, _ORANGE, _LINE, _SHADE = (colors.HexColor(value) for value in ("#1a1d22", "#555a63", "#b93a17", "#b9bcc4", "#eeeef1"))
 _PLAIN = str.maketrans({"\u2011": "-", "\u2010": "-", "\u2212": "-", "\u202f": " ", "\u2009": " ", "\u2002": " ", "\u2003": " ", "\u200c": "", "\u200d": "", "\ufe0f": "", "\t": " "})
 _CJK = re.compile(r"[\u2e80-\u9fff\uf900-\ufaff\uff00-\uffef\uac00-\ud7a3]")
 _SYMBOLS = set("≥≤≠≈→←↑↓∞√∑πΔΩμ")  # In the Symbol font, which reportlab finds by itself
 
-_WIDTH, _HEIGHT = A4
-_LEFT, _WIDE = 18 * mm, _WIDTH - 36 * mm
-_TOP, _BOTTOM = 27 * mm, 24 * mm
-_TALL = _HEIGHT - _TOP - _BOTTOM  # One page of text
-_SKY = _WIDTH * 470 / 760  # The cover picture keeps the design's proportions
+_LEFT, _TOP, _BOTTOM = 18 * mm, 27 * mm, 24 * mm
+_GAP = 10 * mm  # Between two columns of text
 
 
 # ------------------------------------------------------------------ words
@@ -124,8 +120,8 @@ def _runs(text: str, faces: dict, bold: bool, italic: bool) -> list[tuple[str, s
 class _Words:
     """Turns clean HTML into reportlab markup. Each run carries its whole look, so tags never cross."""
 
-    def __init__(self, places: set[str]):
-        self.places = places
+    def __init__(self, places: set[str], palette: Palette):
+        self.places, self.palette = places, palette
 
     def markup(self, pieces: list[Piece], faces: dict, look: _Look = _Look(), lead: str | None = None) -> str:
         """lead: the colour of bold words, as in the points of a list."""
@@ -159,6 +155,8 @@ class _Words:
 
     def _run(self, text: str, faces: dict, look: _Look) -> str:
         made = []
+        if look.back and not look.pill:  # A highlight is always light, and the words around it can be white
+            look = replace(look, ink="#1a1d22")
         for font, run in _runs(text, faces, look.bold, look.italic):
             given = f'name="{font}"' + (f' color="{look.ink}"' if look.ink else "") + (f' backColor="{look.back}"' if look.back else "")
             run = f"<font {given}>{escape(run)}</font>"
@@ -166,32 +164,56 @@ class _Words:
         whole = "".join(made)
         if look.link and (not look.link.startswith("#") or look.link[1:] in self.places):  # A place that was deleted can't be opened
             outside = not look.link.startswith("#")
-            whole = f'<a href={quoteattr(look.link)}{" color=" + chr(34) + "#8f2d12" + chr(34) if outside and not look.ink else ""}>{whole}</a>'
+            whole = f'<a href={quoteattr(look.link)}{f' color="{self.palette.link}"' if outside and not look.ink else ""}>{whole}</a>'
         return whole
 
 
 # ------------------------------------------------------------------ blocks
-def _style(size: float, leading: float, *, head: bool = False, ink=_INK, bold: bool = False, **rest) -> ParagraphStyle:
-    return ParagraphStyle("words", fontName=(_HEAD if head else _BODY)[bold, False], fontSize=size, leading=leading, textColor=ink, splitLongWords=1, allowWidows=0, allowOrphans=0, **rest)
-
-
 _ALIGN = {"left": TA_LEFT, "center": TA_CENTER, "right": TA_RIGHT, "justify": TA_JUSTIFY}
-_TEXT = _style(10, 14.2, spaceAfter=7)
-_CELL = _style(9, 12.2)
-_SIDE = _style(8.6, 11.8, ink=_SOFT, spaceAfter=5)
-_CLASSES = {
-    "lead": _style(15, 20, head=True, ink=_SOFT, spaceAfter=8), "call": _style(13.5, 18, head=True, ink=_ORANGE, bold=True, spaceAfter=8), "num": _style(24, 28, head=True, bold=True, spaceAfter=3),
-    "cap": _style(10, 13, bold=True, spaceBefore=9, spaceAfter=5), "rule": _style(10, 14.2, ink=colors.white, backColor=_ORANGE, borderPadding=(12, 13, 13, 13), leftIndent=13, rightIndent=13, spaceBefore=24, spaceAfter=22),
-}
-_H1, _COVER, _H2, _H3 = (_style(size, leading, head=True, bold=True, spaceAfter=after) for size, leading, after in ((29, 33, 6), (37, 41, 8), (20, 24, 8), (13.5, 17, 5)))
+
+
+class _Type:
+    """The text styles of one kind of page."""
+
+    def __init__(self, palette: Palette, cover_title: float):
+        ink, soft, strong = (colors.HexColor(value) for value in (palette.ink, palette.soft, palette.strong))
+        self.head = _HEAD if palette.serif else _BODY
+
+        def style(size: float, leading: float, *, head: bool = False, ink=ink, bold: bool = False, **rest) -> ParagraphStyle:
+            return ParagraphStyle("words", fontName=(self.head if head else _BODY)[bold, False], fontSize=size, leading=leading, textColor=ink, splitLongWords=1, allowWidows=0, allowOrphans=0, **rest)
+
+        self.text = style(10, 14.2, spaceAfter=7)
+        self.cell = style(9, 12.2)
+        self.side = style(8.6, 11.8, ink=soft, spaceAfter=5)
+        self.column = style(9, 12.5, ink=soft, spaceAfter=2)
+        self.classes = {
+            "lead": style(15, 20, head=True, ink=soft, spaceAfter=8), "call": style(13.5, 18, head=True, ink=strong, bold=True, spaceAfter=8), "num": style(24, 28, head=True, bold=True, spaceAfter=3),
+            "cap": style(10, 13, bold=True, spaceBefore=9, spaceAfter=5), "rule": style(10, 14.2, ink=colors.HexColor(palette.rule_ink), backColor=colors.HexColor(palette.rule_back), borderPadding=(12, 13, 13, 13), leftIndent=13, rightIndent=13, spaceBefore=24, spaceAfter=22),
+        }
+        title = colors.HexColor(palette.title)
+        self.h1, self.cover, self.h2, self.h3 = (style(size, leading, head=True, ink=title, bold=True, spaceAfter=after) for size, leading, after in ((29, 33, 6), (cover_title, cover_title * 41 / 37, 8), (20, 24, 8), (13.5, 17, 5)))
+
+
+class _Heading(Paragraph):
+    """A heading whose number can stand in a filled square."""
+    badge = None  # Only on the first part, if a long heading is cut
+    wide = 25.0
+
+    def draw(self):
+        if self.badge:
+            self.canv.saveState()
+            self.canv.setFillColor(colors.HexColor(self.badge))
+            self.canv.rect(0, self.height - 25, self.wide, 25, stroke=0, fill=1)
+            self.canv.restoreState()
+        super().draw()
 
 
 class _Columns(Flowable):
     """Columns side by side that go on over the next page. reportlab's own tables can't split a cell well."""
 
-    def __init__(self, columns: list[tuple[float, float, list[Flowable], bool]]):
+    def __init__(self, columns: list[tuple[float, float, list[Flowable], bool]], shade: str):
         super().__init__()
-        self.columns = columns  # (left, width, content, shaded)
+        self.columns, self.shade = columns, shade  # (left, width, content, shaded)
         self.spaceAfter = 8
 
     @staticmethod
@@ -231,35 +253,36 @@ class _Columns(Flowable):
             later.append((left, width, rest, shaded))
         if not any(kept for _, _, kept, _ in now):
             return []
-        return [_Columns(part) for part in (now, later) if any(content for _, _, content, _ in part)]
+        return [_Columns(part, self.shade) for part in (now, later) if any(content for _, _, content, _ in part)]
 
     def draw(self):
         for column in self.columns:
             left, width, content, shaded = column
             placed, height = self._placed(column)
             if shaded and content:
-                self.canv.setFillColor(_SHADE)
+                self.canv.setFillColor(colors.HexColor(self.shade))
                 self.canv.rect(left, self.height - height, width, height, stroke=0, fill=1)
             for part, top, tall in placed:
                 part.drawOn(self.canv, left + (12 if shaded else 0), self.height - top - tall)
 
 
 class _Maker:
-    def __init__(self, places: set[str]):
-        self.text = _Words(places)
+    def __init__(self, places: set[str], palette: Palette, cover_title: float, tall: float):
+        self.text, self.palette, self.type, self.tall = _Words(places, palette), palette, _Type(palette, cover_title), tall
 
-    def _paragraph(self, pieces: list[Piece], style: ParagraphStyle, *, align: str = "", lead: str | None = None, before: str = "", **rest) -> Paragraph:
+    def _paragraph(self, pieces: list[Piece], style: ParagraphStyle, *, align: str = "", lead: str | None = None, before: str = "", kind: type[Paragraph] = Paragraph, **rest) -> Paragraph:
         faces = _HEAD if style.fontName in _HEAD.values() else _BODY
         chosen = {**rest, **({"alignment": _ALIGN[align]} if align in _ALIGN else {})}
         plain = "".join(map(words, pieces))
         if len(_CJK.findall(plain)) * 3 > len(plain):
             chosen["wordWrap"] = "CJK"
         bold = chosen.get("fontName", style.fontName).endswith("Bold")
-        return Paragraph(before + self.text.markup(pieces, faces, _Look(bold=bold), lead), ParagraphStyle("made", parent=style, **chosen) if chosen else style)
+        return kind(before + self.text.markup(pieces, faces, _Look(bold=bold), lead), ParagraphStyle("made", parent=style, **chosen) if chosen else style)
 
-    def blocks(self, pieces: list[Piece], width: float, base: ParagraphStyle = _TEXT, *, cover: bool = False, inside: bool = False) -> list[Flowable]:
+    def blocks(self, pieces: list[Piece], width: float, base: ParagraphStyle | None = None, *, cover: bool = False, inside: bool = False) -> list[Flowable]:
         """inside: in a column, where a page can't be asked for."""
         made: list[Flowable] = []
+        look, base = self.palette, base or self.type.text
         for index, piece in enumerate(pieces):
             if isinstance(piece, str):
                 piece = Node("p", {}, [piece])
@@ -269,20 +292,23 @@ class _Maker:
             under = index and isinstance(pieces[index - 1], Node) and pieces[index - 1].tag in ("h1", "h2")  # The heading above has asked for room already
             room = [] if inside or under else [CondPageBreak((58 if isinstance(follows, Node) and (follows.tag in ("h3", "table") or "class" in follows.attributes) else 34) * mm)]
             if piece.tag == "h1":
-                made.append(self._paragraph(piece.children, _COVER if cover else _H1, align=align))
+                made.append(self._paragraph(piece.children, self.type.cover if cover else self.type.h1, align=align))
             elif piece.tag == "h2":
                 number = piece.children[0] if piece.children and isinstance(piece.children[0], Node) and piece.children[0].tag == "span" and not piece.children[0].attributes else None
                 rest = piece.children[1:] if number else piece.children
                 if number and rest and isinstance(rest[0], str):
                     rest = [rest[0].lstrip(), *rest[1:]]
-                before = f'<bullet bulletIndent="0" bulletFontName="Times-Bold" bulletFontSize="{_H2.fontSize}" bulletColor="#b93a17">{escape(words(number).strip())}</bullet>' if number else ""
-                made += [*room, _Line(_ORANGE, 2.2, 17, 7), self._paragraph(rest, _H2, align=align, before=before, **({"leftIndent": 26} if number else {}))]
+                badge = max(25.0, stringWidth(words(number).strip(), self.type.h2.fontName, self.type.h2.fontSize) + 14) if number else 0
+                before = f'<bullet bulletIndent="{7 if look.badge else 0}" bulletFontName="{self.type.h2.fontName}" bulletFontSize="{self.type.h2.fontSize}" bulletColor="{look.ink if look.badge else look.strong}">{escape(words(number).strip())}</bullet>' if number else ""
+                made += [*room, _Line(look.accent, 2.2, 17, 7), self._paragraph(rest, self.type.h2, align=align, before=before, kind=_Heading, **({"leftIndent": badge + 9 if look.badge else 26} if number else {}))]
+                if number:
+                    made[-1].badge, made[-1].wide = look.badge, badge
                 made[-1].leads = True
             elif piece.tag == "h3":
-                made += [*room, _Line(_INK, 1, 9, 4), self._paragraph(piece.children, _H3, align=align)]
+                made += [*room, _Line(look.ink, 1, 9, 4), self._paragraph(piece.children, self.type.h3, align=align)]
                 made[-1].leads = True
             elif piece.tag == "hr":
-                made.append(_Line(_LINE, 0.7, 4, 7) if base is _SIDE else _Line(_ORANGE, 2.2, 8, 12))
+                made.append(_Line(look.line, 0.7, 4, 7) if base is self.type.side else _Line(look.accent, 2.2, 8, 12))
             elif piece.tag in ("ul", "ol"):
                 made += self._list(piece, base)
             elif piece.tag == "table":
@@ -290,21 +316,24 @@ class _Maker:
                 asked = next((part for part in reversed(made[-5:]) if isinstance(part, CondPageBreak)), None)
                 if asked and tables and isinstance(tables[0], Table):  # The title waits for the next page together with the first row
                     first = sum(tables[0]._rowHeights[:tables[0].repeatRows + 1])
-                    asked.height = max(asked.height, min(first + 26 * mm, _TALL * 0.7))
+                    asked.height = max(asked.height, min(first + 26 * mm, self.tall * 0.7))
                 made += tables
             elif piece.tag == "div" and kind == "side":
                 made += self._side(piece, width)
             elif piece.tag == "div" and kind == "two2":
                 parts = [part for part in piece.children if isinstance(part, Node)][:4]
+                if width < 260:  # Too narrow for two columns
+                    made += [block for part in parts for block in (*self.blocks(part.children, width, self.type.column, inside=True), Spacer(1, 9))]
+                    continue
                 each = (width - 20 * (len(parts) - 1)) / max(len(parts), 1)
-                made.append(_Columns([(index * (each + 20), each, self.blocks(part.children, each, _style(9, 12.5, ink=_SOFT, spaceAfter=2), inside=True), False) for index, part in enumerate(parts)]))
+                made.append(_Columns([(index * (each + 20), each, self.blocks(part.children, each, self.type.column, inside=True), False) for index, part in enumerate(parts)], look.shade))
             elif piece.tag in ("div", "aside"):
                 made += self.blocks(piece.children, width, base, inside=inside)
             else:
-                style = _CLASSES.get(kind, base)
+                style = self.type.classes.get(kind, base)
                 if kind == "cap":
                     made += room
-                made.append(self._paragraph(piece.children, style, align=align, **({"textColor": _INK} if kind == "" and base is _SIDE and _bold(piece) else {})))
+                made.append(self._paragraph(piece.children, style, align=align, **({"textColor": colors.HexColor(look.ink)} if kind == "" and base is self.type.side and _bold(piece) else {})))
         return made
 
     def _list(self, piece: Node, base: ParagraphStyle, level: int = 0) -> list[Flowable]:
@@ -322,7 +351,7 @@ class _Maker:
             mark = f"{number}." if piece.tag == "ol" else "•"
             bullet = f'<bullet bulletIndent="{left - 12 - (stringWidth(mark, "Helvetica", base.fontSize) - 4 if piece.tag == "ol" else 0)}" bulletFontName="Helvetica" bulletFontSize="{base.fontSize}">{mark}</bullet>'
             if "".join(map(words, own)).strip():
-                made.append(self._paragraph(own, base, align=align, lead="#b93a17", before=bullet, leftIndent=left, spaceAfter=5))
+                made.append(self._paragraph(own, base, align=align, lead=self.palette.strong, before=bullet, leftIndent=left, spaceAfter=5))
             for part in nested:
                 made += self._list(part, base, level + 1)
         return made
@@ -335,12 +364,13 @@ class _Maker:
         if box is None or not any(words(child).strip() for child in main):
             return self.blocks([*main, *(box.children if box else [])], width)
         narrow = 142.0
-        beside = _Columns([(0, width - narrow - 20, self.blocks(main, width - narrow - 20, inside=True), False), (width - narrow, narrow, self.blocks(box.children, narrow - 24, _SIDE, inside=True), True)])
-        if beside._placed(beside.columns[1])[1] < _TALL * 0.75:
+        beside = _Columns([(0, width - narrow - 20, self.blocks(main, width - narrow - 20, inside=True), False), (width - narrow, narrow, self.blocks(box.children, narrow - 24, self.type.side, inside=True), True)], self.palette.shade)
+        if beside._placed(beside.columns[1])[1] < self.tall * 0.75:
             return [beside]
-        return [*self.blocks(main, width), Spacer(1, 6), _Columns([(0, width, self.blocks(box.children, width - 24, _SIDE, inside=True), True)])]
+        return [*self.blocks(main, width), Spacer(1, 6), _Columns([(0, width, self.blocks(box.children, width - 24, self.type.side, inside=True), True)], self.palette.shade)]
 
     def _table(self, piece: Node, width: float) -> list[Flowable]:
+        look = self.palette
         parts = {part.tag: [row for row in part.children if isinstance(row, Node)] for part in piece.children if isinstance(part, Node)}
         head, body = parts.get("thead", []), parts.get("tbody", [])
         rows = [*head, *body]
@@ -348,11 +378,18 @@ class _Maker:
         if not count:
             return []
         if count > 12:  # Too narrow for columns. Each row becomes a line of its own
-            return [self._paragraph([text for cell in row.children for text in (words(cell), "  |  ")][:-1], _TEXT) for row in rows]
+            return [self._paragraph([text for cell in row.children for text in (words(cell), "  |  ")][:-1], self.type.text) for row in rows]
         given = [found and float(found[1]) for cell in (*rows[0].children, *[Node("td")] * (count - len(rows[0].children))) for found in [re.search(r"width:([\d.]+)%", cell.attributes.get("style", ""))]]
         left = max(100 - sum(filter(None, given)), 0) / max(given.count(None), 1)
         shares = [max(share or left, 60 / count) for share in given]
         widths = [width * share / sum(shares) for share in shares]
+        if width < 400:  # Half a landscape page: a narrow column is widened to its longest word, so that words aren't cut
+            longest = [max((stringWidth(word, "Helvetica-Bold", self.type.cell.fontSize) for row in rows for cell in row.children[index:index + 1] for word in words(cell).split()), default=0) + 13 for index in range(count)]
+            least = [min(need, width * 0.4) for need in longest]
+            spare = sum(max(now - need, 0) for now, need in zip(widths, least))
+            lacking = sum(max(need - now, 0) for now, need in zip(widths, least))
+            if lacking and spare >= lacking:
+                widths = [need if now < need else now - (now - need) * lacking / spare for now, need in zip(widths, least)]
         cells = []
         for index, row in enumerate(rows):
             line: list[Any] = []
@@ -360,18 +397,19 @@ class _Maker:
                 align = found[1] if (found := re.search(r"text-align:(\w+)", cell.attributes.get("style", ""))) else ""
                 place = row.attributes.get("id") if not line else None
                 named = index < len(head) or cell.tag == "th"
-                line.append(self._paragraph(cell.children, _CELL, align=align, before=f'<a name="{place}"/>' if place else "", **({"fontName": "Helvetica-Bold"} if named else {}), **({"textColor": colors.white} if index < len(head) else {})))
+                line.append(self._paragraph(cell.children, self.type.cell, align=align, before=f'<a name="{place}"/>' if place else "", **({"fontName": "Helvetica-Bold"} if named else {}), **({"textColor": colors.HexColor(look.head_ink)} if index < len(head) else {})))
             cells.append(line + [""] * (count - len(line)))
         repeat = len(head) if len(head) < len(rows) and len(head) <= 3 else 0
         made = Table(cells, colWidths=widths, repeatRows=repeat, splitInRow=0, spaceAfter=10, hAlign="LEFT")
-        made.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 6), ("RIGHTPADDING", (0, 0), (-1, -1), 6), ("TOPPADDING", (0, 0), (-1, -1), 4.5), ("BOTTOMPADDING", (0, 0), (-1, -1), 5.5), ("LINEBELOW", (0, len(head)), (-1, -1), 0.6, _LINE),
-                                  *([("BACKGROUND", (0, 0), (-1, len(head) - 1), _INK)] if head else [])]))
-        made.wrap(width, _TALL)
+        made.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 6), ("RIGHTPADDING", (0, 0), (-1, -1), 6), ("TOPPADDING", (0, 0), (-1, -1), 4.5), ("BOTTOMPADDING", (0, 0), (-1, -1), 5.5), ("LINEBELOW", (0, len(head)), (-1, -1), 0.6, colors.HexColor(look.line)),
+                                  *([("ROWBACKGROUNDS", (0, len(head)), (-1, -1), [None, colors.HexColor(look.zebra)])] if look.zebra and body else []),
+                                  *([("BACKGROUND", (0, 0), (-1, len(head) - 1), colors.HexColor(look.head_back)) if look.head_back else ("LINEBELOW", (0, len(head) - 1), (-1, len(head) - 1), 1.5, colors.HexColor(look.ink))] if head else [])]))
+        made.wrap(width, self.tall)
         tops = sum(made._rowHeights[:repeat])
-        if tops > _TALL / 3:  # A heading this tall would leave no room under it on the next page
+        if tops > self.tall / 3:  # A heading this tall would leave no room under it on the next page
             made.repeatRows = repeat = 0
             tops = 0
-        made.splitInRow = int(max(made._rowHeights[repeat:], default=0) + tops > _TALL - 12)  # A row moves to the next page whole, if a page can hold it
+        made.splitInRow = int(max(made._rowHeights[repeat:], default=0) + tops > self.tall - 12)  # A row moves to the next page whole, if a page can hold it
         return [made]
 
 
@@ -379,34 +417,21 @@ class _Line(HRFlowable):
     """A rule that stays with the heading under it."""
     leads = True
 
-    def __init__(self, colour, thick: float, before: float, after: float):
-        super().__init__(width="100%", thickness=thick, color=colour, spaceBefore=before, spaceAfter=after, lineCap="butt")
+    def __init__(self, colour: str, thick: float, before: float, after: float):
+        super().__init__(width="100%", thickness=thick, color=colors.HexColor(colour), spaceBefore=before, spaceAfter=after, lineCap="butt")
 
 
 def _bold(piece: Node) -> bool:
     return any(isinstance(child, Node) and child.tag in ("b", "strong") for child in piece.children)
 
 
-# ------------------------------------------------------------------ the page around the text
-_TOWERS = "h50 V240 h46 v90 h30 V200 h52 v130 h26 v-60 h40 v60 h22 V130 l24,-26 l24,26 v200 h30 v-90 h58 v90 h24 V180 h44 v150 h34 v-74 h48 v74 h26 V214 h50 v116 h40 v-50 h44 v50 h52 v140 H0"
-
-
-def _towers() -> list[tuple[float, float]]:
-    x, y = 0.0, 330.0
-    points = [(x, y)]
-    for step in _TOWERS.split():
-        kind, values = step[0], [float(value) for value in step[1:].split(",")]
-        x, y = {"h": (x + values[0], y), "H": (values[0], y), "v": (x, y + values[0]), "V": (x, values[0]), "l": (x + values[0], y + values[-1])}[kind]
-        points.append((x, y))
-    return points
-
-
-def _fit(text: str, width: float, size: float, most: int, bold: bool = True, faces: dict = _HEAD) -> list[str]:
+# ------------------------------------------------------------------ single lines, for the page around the text
+def fit(text: str, width: float, size: float, most: int, bold: bool = True, faces: dict = _HEAD) -> list[str]:
     """Lines of at most this width. What doesn't fit ends with a mark."""
     lines, now = [], ""
     for word in text.split():
         trial = f"{now} {word}".strip()
-        if now and _wide(trial, size, faces, bold) > width:
+        if now and wide_of(trial, size, faces, bold) > width:
             lines.append(now)
             now = word
         else:
@@ -415,19 +440,19 @@ def _fit(text: str, width: float, size: float, most: int, bold: bool = True, fac
     if len(lines) > most:
         lines = [*lines[:most - 1], f"{lines[most - 1]} …"]
     for index, line in enumerate(lines):
-        while len(line) > 2 and _wide(line, size, faces, bold) > width:
+        while len(line) > 2 and wide_of(line, size, faces, bold) > width:
             line = line[:-2].rstrip() + "…"
         lines[index] = line
     return lines
 
 
-def _wide(text: str, size: float, faces: dict, bold: bool) -> float:
+def wide_of(text: str, size: float, faces: dict, bold: bool) -> float:
     return sum(stringWidth(run, font, size) for font, run in _runs(text, faces, bold, False))
 
 
-def _write(canvas, x: float, y: float, text: str, size: float, *, bold: bool = False, faces: dict = _BODY, right: bool = False) -> float:
+def write(canvas, x: float, y: float, text: str, size: float, *, bold: bool = False, faces: dict = _BODY, right: bool = False) -> float:
     """One line of any script. Returns its width."""
-    wide = _wide(text, size, faces, bold)
+    wide = wide_of(text, size, faces, bold)
     at = x - wide if right else x
     for font, run in _runs(text, faces, bold, False):
         canvas.setFont(font, size)
@@ -436,86 +461,39 @@ def _write(canvas, x: float, y: float, text: str, size: float, *, bold: bool = F
     return wide
 
 
-def make_sheets_pdf(sheets: list[Sheet], *, company: str, kind: str, verdict: str, day: str, footnote: str, review_status: str) -> bytes:
-    pages = [parse(sheet.html) for sheet in sheets]
-    make = _Maker({found for page in pages for found in _places(page)})
+def make_sheets_pdf(sheets: list[Sheet], *, company: str, kind: str, verdict: str, day: str, footnote: str, review_status: str, design: DesignName = "house") -> bytes:
+    from .covers import Around  # It uses the helpers above
+
+    look, pages = DESIGNS[design], [parse(sheet.html) for sheet in sheets]
+    width, height = look.size
+    wide, tall = width - 2 * _LEFT, height - _TOP - _BOTTOM  # One page of text
+    places = {found for page in pages for found in _places(page)}
+    make = partial(_Maker, places, cover_title=look.cover_title, tall=tall)
+    on_cover, on_view, on_text = make(look.cover), make(look.view or look.page), make(look.page)
     if not any(review_status.casefold() in words(piece).casefold() for page in pages for piece in page):
         footnote = f"{footnote} {review_status}."  # Someone deleted it beside the ratios
-    decision, _, scope = verdict.removesuffix(")").partition(" (")  # "Model result: Lend (covers the borrower only, …)"
+    around = Around(design, company=company, kind=kind, verdict=verdict, day=day, footnote=footnote)
 
-    def foot(canvas, document) -> None:
-        canvas.setFillColor(_SOFT)
-        _write(canvas, _LEFT, 14.5 * mm, "Draft recommendation. Not advice.", 7.8, bold=True)
-        _write(canvas, _LEFT, 11 * mm, footnote, 7.8)
-        _write(canvas, _LEFT + _WIDE, 14.5 * mm, str(document.page), 7.8, right=True)
+    def frame(left: float, top: float, across: float) -> Frame:
+        return Frame(left, _BOTTOM, across, height - top - _BOTTOM, leftPadding=0, rightPadding=0, topPadding=0, bottomPadding=0)
 
-    def first(canvas, document) -> None:
-        canvas.saveState()
-        scale = _WIDTH / 760
-        clip = canvas.beginPath()
-        clip.rect(0, _HEIGHT - _SKY, _WIDTH, _SKY)
-        canvas.clipPath(clip, stroke=0, fill=0)
-        canvas.setFillColor(_INK)
-        canvas.rect(0, _HEIGHT - _SKY, _WIDTH, _SKY, stroke=0, fill=1)
-        canvas.setFillColor(_ORANGE)
-        canvas.circle(560 * scale, _HEIGHT - 250 * scale, 82 * scale, stroke=0, fill=1)
-        canvas.setFillColor(colors.HexColor("#3a4049"))
-        city = canvas.beginPath()
-        for index, (x, y) in enumerate(_towers()):
-            (city.lineTo if index else city.moveTo)(x * scale, _HEIGHT - y * scale)
-        city.close()
-        canvas.drawPath(city, stroke=0, fill=1)
-        canvas.setFillColor(colors.HexColor("#262b32"))
-        canvas.rect(0, _HEIGHT - _SKY, _WIDTH, 98 * scale, stroke=0, fill=1)
-        canvas.restoreState()
-        canvas.saveState()
-        canvas.setFillColor(colors.white)
-        _write(canvas, _LEFT, _HEIGHT - 17 * mm, kind, 11, bold=True)
-        _write(canvas, _LEFT + _WIDE, _HEIGHT - 17 * mm, day, 11, right=True)
-        big, small = _fit(decision, _WIDE - 48, 24, 2), _fit(scope[:1].upper() + scope[1:], _WIDE - 48, 10, 2, False, _BODY) if scope else []
-        wide = max([*(_wide(line, 24, _HEAD, True) for line in big), *(_wide(line, 10, _BODY, False) for line in small), 90]) + 48
-        tall = 44 + 28 * len(big) + (14 * len(small) + 3 if small else 0)
-        low = _HEIGHT - _SKY - 27
-        canvas.setFillColor(_ORANGE)
-        canvas.rect(_LEFT, low, wide, tall, stroke=0, fill=1)
-        canvas.setFillColor(colors.white)
-        y = low + tall - 27
-        _write(canvas, _LEFT + 24, y, "Decision", 10)
-        for line in big:
-            y -= 28
-            _write(canvas, _LEFT + 24, y, line, 24, bold=True, faces=_HEAD)
-        for index, line in enumerate(small):
-            y -= 14 if index else 17
-            _write(canvas, _LEFT + 24, y, line, 10)
-        foot(canvas, document)
-        canvas.restoreState()
-
-    def later(canvas, document) -> None:
-        canvas.saveState()
-        canvas.setFillColor(_ORANGE)
-        canvas.rect(0, _HEIGHT - 4.2 * mm, _WIDTH, 4.2 * mm, stroke=0, fill=1)
-        canvas.setFillColor(_INK)
-        side = _WIDE - _wide(kind, 8.4, _BODY, False) - 20
-        name = _fit(company, side * 0.6, 8.4, 1, True, _BODY)[0]
-        wide = _write(canvas, _LEFT, _HEIGHT - 13.5 * mm, name, 8.4, bold=True)
-        canvas.setFillColor(_SOFT)
-        _write(canvas, _LEFT + wide + 7, _HEIGHT - 13.5 * mm, _fit(decision, side - wide, 8.4, 1, False, _BODY)[0], 8.4)
-        _write(canvas, _LEFT + _WIDE, _HEIGHT - 13.5 * mm, kind, 8.4, right=True)
-        foot(canvas, document)
-        canvas.restoreState()
-
-    frame = lambda name, top: Frame(_LEFT, _BOTTOM, _WIDE, _HEIGHT - top - _BOTTOM, leftPadding=0, rightPadding=0, topPadding=0, bottomPadding=0, id=name)  # noqa: E731
-    story: list[Flowable] = [NextPageTemplate("text")]
+    half = (wide - _GAP) / 2 if look.wide else wide  # A landscape page has two columns
+    left, top, across = around.room
+    story: list[Flowable] = [NextPageTemplate("more")]  # A very long name or decision goes on over the next page
     for index, page in enumerate(pages):
-        blocks = make.blocks(page, _WIDE, cover=index == 0)
         if index == 1:
-            story.append(PageBreak())
+            story += [NextPageTemplate("view"), PageBreak()]
         elif index == 2:  # Our view stands alone, unless its last lines leave most of a page empty
-            story.append(CondPageBreak(_TALL * 0.5))
-        story += blocks
+            story += [NextPageTemplate("text"), PageBreak() if look.view or look.wide else CondPageBreak(tall * 0.5)]
+        story += (on_cover if index == 0 else on_view if index == 1 else on_text).blocks(page, across if index == 0 else wide if index == 1 else half, cover=index == 0)
     buffer = io.BytesIO()
-    document = BaseDocTemplate(buffer, pagesize=A4, title=f"{company}: {kind}", author="Fine Print", subject=footnote)
-    document.addPageTemplates([PageTemplate("cover", [frame("cover", _SKY + 27 + 11 * mm)], onPage=first), PageTemplate("text", [frame("text", _TOP)], onPage=later)])
+    document = BaseDocTemplate(buffer, pagesize=look.size, title=f"{company}: {kind}", author="Fine Print", subject=footnote)
+    document.addPageTemplates([
+        PageTemplate("cover", [frame(left, top, across)], onPage=around.cover),
+        PageTemplate("more", [frame(left, _TOP, across)], onPage=around.more),
+        PageTemplate("view", [frame(_LEFT, _TOP, wide)], onPage=around.view),
+        PageTemplate("text", [frame(_LEFT, _TOP, half), *([frame(_LEFT + half + _GAP, _TOP, half)] if look.wide else [])], onPage=around.text),
+    ])
     document.build(story)
     return buffer.getvalue()
 

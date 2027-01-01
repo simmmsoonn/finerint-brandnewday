@@ -155,5 +155,6 @@ def build(data: "ReportView") -> Content:
         blocks[2].tables.append(("Claims tested", Table(["Result", "Claim", "Reason"], rows, [14, 48, 38])))
     facts = [("Company", f"{case.company.legal_name}{f' ({case.company.stock_code})' if case.company.stock_code else ''}"), ("Goal", GOALS[case.goal]), ("Cut-off date", str(case.as_of_date)), ("Confidence", f"{verdict.confidence.capitalize()}. {verdict.confidence_reason}"),
              ("Rule used", verdict.rule_used), ("Decided by", "The decision table alone" if verdict.decided_by == "rules" else "The Decision agent, inside coded limits"), *([("How it was settled", verdict.settled_because)] if verdict.settled_because else []), ("Report", f"Version {report.version}")]
-    facts += [*([("Conditions", ". ".join(text.rstrip(".") for text in verdict.conditions) + ".")] if verdict.conditions and verdict.verdict.endswith("with_conditions") else []), ("Please note", verdict.disclosure)]
+    if verdict.conditions and verdict.verdict.endswith("with_conditions"):
+        facts.append(("Conditions", ". ".join(text.rstrip(".") for text in verdict.conditions) + "."))
     return Content(title=GOALS[case.goal], company=case.company.legal_name, note=labels["export_note"], footer=f"{labels['verdict']} {labels['review_status']}.", verdict=f"{verdict.headline} ({verdict.step})", facts=facts, blocks=blocks)

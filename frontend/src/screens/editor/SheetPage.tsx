@@ -1,6 +1,7 @@
 "use client";
 import { useLayoutEffect, useRef, type ClipboardEvent, type DragEvent, type MouseEvent } from "react";
 import type { ReportDocument } from "@/api/types";
+import type { DesignName } from "@/lib/designs";
 
 /** The night skyline on the cover, from the approved design. */
 const Skyline = () => (
@@ -35,7 +36,7 @@ function followSource(event: MouseEvent) {
  * One sheet of paper. The frame is ours, and the text comes from the server, which has already cleaned it.
  * React puts the text in once for each `loaded` document. After that the page itself holds the person's text, so a new render never touches it.
  */
-export function SheetPage({ index, loaded, footnote, editing, register, onChange }: { index: number; loaded: ReportDocument; footnote: string; editing: boolean; register: (id: string, body: HTMLElement) => void; onChange: () => void }) {
+export function SheetPage({ index, loaded, design, footnote, editing, register, onChange }: { index: number; loaded: ReportDocument; design: DesignName; footnote: string; editing: boolean; register: (id: string, body: HTMLElement) => void; onChange: () => void }) {
   const body = useRef<HTMLDivElement>(null);
   const sheet = loaded.sheets[index]!;
   useLayoutEffect(() => {
@@ -44,18 +45,20 @@ export function SheetPage({ index, loaded, footnote, editing, register, onChange
   }, [loaded, index, register]);
 
   const cover = index === 0;
+  const [decision, scope] = loaded.verdict.replace(/\)$/, "").split(" ("); // "Model result: Lend (covers the borrower only, …)"
   return (
-    <section className={cover ? "sheet cover" : "sheet"} id={sheet.id} aria-label={sheet.title}>
+    <section className={cover ? "sheet cover" : index === 1 ? "sheet first" : "sheet"} id={sheet.id} aria-label={sheet.title}>
       {cover ? (
         <div className="sky">
-          <Skyline />
+          {design === "house" && <Skyline />}
           <p className="skytop">
             <b>{loaded.kind}</b>
             <span>{loaded.date}</span>
           </p>
           <p className="stamp">
             <small>Decision</small>
-            <b>{loaded.verdict}</b>
+            <b>{decision}</b>
+            {scope && <small>{scope.charAt(0).toUpperCase() + scope.slice(1)}</small>}
           </p>
         </div>
       ) : (

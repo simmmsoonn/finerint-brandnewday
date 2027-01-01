@@ -11,6 +11,7 @@ import pytest
 
 from app.export.clean import clean
 from app.export.document import EDITED, KINDS, ORIGINAL, Sheet, build_sheets, long_date, _no_codes
+from app.export.designs import DESIGNS
 from app.export.sheets_pdf import make_sheets_pdf
 
 from .conftest import register
@@ -227,6 +228,39 @@ def test_the_pdf_of_odd_edits():
     assert "Łódź" in text and "link" in text and "only inner" in text and "left right" in text and "Covers the borrower only" in pages[0]
     assert all("Draft levels, not yet reviewed" in page for page in pages)  # Deleted beside the ratios, so it moves to the foot
     assert pdf_of("<p>Draft levels, not yet reviewed.</p>")[0].count("Draft levels") == 1
+
+
+@pytest.mark.parametrize("design", DESIGNS)
+def test_every_design_holds_the_whole_report(finished, design):
+    """The same words in each look, and a note on each page. Long covers and dark pages go on over the next page."""
+    client, alice, base, goal = finished
+    reply = client.get(f"{base}/document/pdf?design={design}", headers=alice)
+    assert reply.status_code == 200, reply.text
+    words_of = lambda text: sorted(re.findall(r"[A-Za-z]{4,}", text))  # noqa: E731
+    sheets = client.get(f"{base}/document", headers=alice).json()["sheets"]
+    text = " ".join(pages_of(reply.content))
+    assert set(words_of(" ".join(re.sub(r"<[^>]+>", " ", sheet["html"]) for sheet in sheets))) - set(words_of(re.sub(r"-\s+", "-", text))) == set()
+    long = "word " * 900
+    pages = pdf_of(f"<h1>{'Name ' * 40}</h1><p class='lead'>{long}coverend</p>", f"<h1>Our view</h1><div class='side'><div><p>{long * 3}viewend</p></div><aside><p>box</p></aside></div>", f"<h2><span>1</span> {'Title ' * 40}</h2><p>{long}textend</p>", design=design, kind="Start-up investment research", company="Company " * 30, verdict="Model result: Don't invest for now (covers the borrower only, not a specific loan)")
+    assert all(any(wanted in page for page in pages) for wanted in ("coverend", "viewend", "textend"))
+    assert all("Draft recommendation. Not advice." in page and "Edits were" in page for page in pages)
+
+
+def test_an_unknown_design_is_refused(lender):
+    client, alice, base = lender
+    assert client.get(f"{base}/document/pdf?design=../secret", headers=alice).status_code == 422
+
+
+def test_the_long_note_is_gone(finished):
+    """One short note at the foot of each page is enough."""
+    client, alice, base, _ = finished
+    for path in ("", "/document"):
+        assert "student project" not in client.get(f"{base}{path}", headers=alice).text
+    made = client.get(f"{base}/document", headers=alice).json()  # A copy that was saved while reports still had it
+    made["sheets"][1]["html"] += "<p>We prepared this report on GDS with our own AI agent, as an independent student project, using public information.</p><p>My own words.</p>"
+    saved = client.put(f"{base}/document", json={"report_id": made["report_id"], "sheets": made["sheets"]}, headers=alice)
+    assert saved.status_code == 200 and "student project" not in saved.text and "My own words." in saved.text
+    assert client.delete(f"{base}/document", headers=alice).status_code == 200
 
 
 def test_missing_parts_are_left_out(lender):

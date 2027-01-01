@@ -17,8 +17,11 @@ export const GoalIcon = ({ goal, size = 30 }: { goal: Goal; size?: number }) => 
   </svg>
 );
 
-/** A sheet of paper with the kind of file on it: PDF, DOC, XLS, PPT, WEB or DATA. */
-export const FileIcon = ({ kind }: { kind: string }) => (
+/** A sheet of paper with the kind of file on it: PDF, DOC, XLS, PPT, WEB or DATA. While the file is on its way, a turning circle stands in its place. */
+export const FileIcon = ({ kind, loading = false }: { kind: string; loading?: boolean }) =>
+  loading ? <span className="floading" aria-hidden /> : <Sheet kind={kind} />;
+
+const Sheet = ({ kind }: { kind: string }) => (
   <svg className="ficon" viewBox="0 0 24 30" width="29" height="36" aria-hidden>
     <path d="M3 1h12l8 8v18a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V3a2 2 0 0 1 2-2z" />
     <path d="M15 1v8h8" />

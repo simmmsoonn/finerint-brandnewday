@@ -463,7 +463,7 @@ export interface paths {
         };
         /**
          * Document Pdf
-         * @description The person's copy as a PDF if there is one, otherwise the agents' report.
+         * @description The person's copy as a PDF if there is one, otherwise the agents' report. design: how it looks. The words are the same in each.
          */
         get: operations["document_pdf_api_cases__case_id__report_document_pdf_get"];
         put?: never;
@@ -1851,8 +1851,6 @@ export interface components {
             label: string;
             /** Headline */
             headline: string;
-            /** Disclosure */
-            disclosure: string;
             /** Step */
             step: string;
             /** Missing Information */
@@ -2860,7 +2858,9 @@ export interface operations {
     };
     document_pdf_api_cases__case_id__report_document_pdf_get: {
         parameters: {
-            query?: never;
+            query?: {
+                design?: "house" | "nightline" | "broadsheet" | "mosaic" | "gallery" | "panorama" | "orbit";
+            };
             header?: never;
             path: {
                 case_id: string;

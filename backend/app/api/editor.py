@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from ..data.sessions import Owner
 from ..export.clean import LONGEST, clean
+from ..export.designs import DesignName
 from ..export.document import EDITED, KINDS, ORIGINAL, Sheet, build_sheets, long_date
 from ..export.sheets_pdf import make_sheets_pdf
 from .deps import CurrentOwner
@@ -17,6 +18,7 @@ from .reports import ReportView, collect
 
 router = APIRouter(prefix="/api/cases/{case_id}/report/document", tags=["editor"])
 _ALL_SHEETS = 1_000_000  # Characters in one person's copy
+_LONG_NOTE = re.compile(r"<p>We prepared this report on [^<]* as an independent student project,[^<]*</p>")  # Reports had it until 1 January 2027, so older copies still hold it
 
 
 class ReportDocument(BaseModel):
@@ -48,7 +50,7 @@ def _finished(owner: Owner, case_id: str) -> ReportView:
 def _document(owner: Owner, data: ReportView, original: bool = False) -> ReportDocument:
     saved = None if original else owner.store.report_edit(data.case.id, data.report.id)
     return ReportDocument(report_id=data.report.id, version=data.report.version, company=data.case.company.legal_name, kind=KINDS[data.case.goal], verdict=data.verdict.headline, date=long_date(data.case.as_of_date),
-                          edited=saved is not None, updated_at=saved["updated_at"] if saved else None, footnote=EDITED if saved else ORIGINAL, sheets=saved["sheets"] if saved else build_sheets(data))
+                          edited=saved is not None, updated_at=saved["updated_at"] if saved else None, footnote=EDITED if saved else ORIGINAL, sheets=[{**sheet, "html": _LONG_NOTE.sub("", sheet["html"])} for sheet in saved["sheets"]] if saved else build_sheets(data))
 
 
 @router.get("")
@@ -84,10 +86,10 @@ def restore_original(case_id: str, owner: CurrentOwner) -> ReportDocument:
 
 
 @router.get("/pdf", response_class=Response, responses={200: {"content": {"application/pdf": {}}}})
-def document_pdf(case_id: str, owner: CurrentOwner) -> Response:
-    """The person's copy as a PDF if there is one, otherwise the agents' report."""
+def document_pdf(case_id: str, owner: CurrentOwner, design: DesignName = "house") -> Response:
+    """The person's copy as a PDF if there is one, otherwise the agents' report. design: how it looks. The words are the same in each."""
     data = _finished(owner, case_id)
     made = _document(owner, data)
-    body = make_sheets_pdf(made.sheets, company=made.company, kind=made.kind, verdict=made.verdict, day=made.date, footnote=made.footnote, review_status=data.verdict.review_status)
+    body = make_sheets_pdf(made.sheets, company=made.company, kind=made.kind, verdict=made.verdict, day=made.date, footnote=made.footnote, review_status=data.verdict.review_status, design=design)
     name = re.sub(r"[^A-Za-z0-9]+", "-", made.company).strip("-")[:60] or "report"
     return Response(body, media_type="application/pdf", headers={"Content-Disposition": f'attachment; filename="{name}-{data.case.goal}.pdf"', "Cache-Control": "no-store"})

@@ -6,7 +6,7 @@ import { Cite, Fold, Tag, useData } from "./parts";
 
 const STATUS: Record<string, { word: string; tone: Tone }> = { verified: { word: "Verified", tone: "ok" }, single_source: { word: "One source", tone: "ok" }, conflicting: { word: "Sources disagree", tone: "medium" }, not_found: { word: "Not found", tone: "medium" }, no_access: { word: "No access", tone: "medium" }, open: { word: "Open", tone: "" } };
 
-/** The next steps and the questions we asked, folded away. The rest of the written report is in the PDF and under "View and edit report". */
+/** The next steps and the questions we asked, folded away. The rest of the written report opens from the list of designs. */
 export function More() {
   const { view } = useData();
   const { verdict } = view;

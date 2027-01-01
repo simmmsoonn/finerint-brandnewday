@@ -269,7 +269,7 @@ All addresses start with `/api`. Every request except `GET /health`, `/auth/goog
 | `GET /cases/{id}/report` | Report, verdict, decisions, ratios, findings, conflicts, claims, gaps, coverage, facts, sources, `citations`, `source_labels` and models. Works before the report is finished | Report | `reports.py` |
 | `GET /cases/{id}/export?format=pdf` | Download as `pdf` or `docx`. Works at `finished` | Report | `reports.py` |
 | `GET`, `PUT`, `DELETE /cases/{id}/report/document` | The report as editable sheets. `PUT` saves the person's own copy, `DELETE` goes back to the agents' report, which never changes | Editor | `editor.py` |
-| `GET /cases/{id}/report/document/pdf` | The person's copy as a PDF if there is one, otherwise the agents' report | Report, Editor | `editor.py` |
+| `GET /cases/{id}/report/document/pdf` | The person's copy as a PDF if there is one, otherwise the agents' report. `?design=` picks how it looks | Editor | `editor.py` |
 | `GET`, `POST`, `DELETE /cases/{id}/chat` | The chat about one case. Rules: [CHATBOT_RESPONSE_GUIDE.md](CHATBOT_RESPONSE_GUIDE.md) | Report | `chat.py` |
 | `GET /auth/google` | The Google client ID and a one-time code (`nonce`), for Google's button | Login | `auth.py` |
 | `POST /auth/google` | Sign in with what the button gives back. The first time, this makes the account | Login | `auth.py` |
@@ -284,7 +284,7 @@ All addresses start with `/api`. Every request except `GET /health`, `/auth/goog
 
 Each event has a number. After a lost connection, send the last one as `Last-Event-ID`, and the stream goes on from there.
 
-**What to show as the verdict:** `verdict.headline` from the report. It is "Model result: " and the label, plus "(covers the borrower only, not a specific loan)" if nobody asked for a loan. Show `verdict.disclosure`, `verdict.notice` and `verdict.review_status` close to it. `verdict.label` is the short form. If `verdict.settled_because` has text, show it too: it says that the decision runs disagreed, and what was used.
+**What to show as the verdict:** `verdict.headline` from the report. It is "Model result: " and the label, plus "(covers the borrower only, not a specific loan)" if nobody asked for a loan. Show `verdict.notice` and `verdict.review_status` in the last line of the report. `verdict.label` is the short form. If `verdict.settled_because` has text, show it too: it says that the decision runs disagreed, and what was used.
 
 ### What each screen calls
 

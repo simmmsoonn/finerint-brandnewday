@@ -329,30 +329,24 @@ const Original = ({ href }: { href: string | null }) =>
 
 function Uses({ pageId, factId, ratioId }: { pageId: string; factId?: string; ratioId?: string }) {
   const { view } = useData();
+  if (!factId && !ratioId) return null;
   const uses = usedIn(view, { pageId, factId, ratioId });
   return (
     <aside className="panel stack" aria-label="Used in">
-      {(factId || ratioId) && (
-        <>
-          <h2>Used in</h2>
-          {uses.length ? (
-            <ul className="bul">
-              {uses.map((use) => (
-                <li key={use.label}>
-                  <Link href={use.href} replace={use.href.includes("/source/")}>
-                    {use.label}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="hint">The report doesn&apos;t use this directly.</p>
-          )}
-        </>
+      <h2>Used in</h2>
+      {uses.length ? (
+        <ul className="bul">
+          {uses.map((use) => (
+            <li key={use.label}>
+              <Link href={use.href} replace={use.href.includes("/source/")}>
+                {use.label}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="hint">The report doesn&apos;t use this directly.</p>
       )}
-      <Link className="btn wide" href={reportPath(view.case.id)} scroll={false} suppressHydrationWarning>
-        Back to report
-      </Link>
     </aside>
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useRef, useState } from "react";
 import { ApiError, download, messageOf } from "@/api/client";
 import { keys, useCase, useReportDocument, useRestoreDocument } from "@/api/hooks";
@@ -9,8 +9,10 @@ import type { Case, ReportDocument } from "@/api/types";
 import { Confirm } from "@/components/Confirm";
 import { Loading, Problem } from "@/components/Page";
 import { Shell } from "@/components/Shell";
+import { designOf } from "@/lib/designs";
 import { casePath, GOAL_NAMES, shortName } from "@/lib/words";
 import "@/styles/editor.css";
+import "@/styles/designs.css";
 import { Outline } from "./Outline";
 import { SheetPage } from "./SheetPage";
 import { Toolbar } from "./Toolbar";
@@ -65,6 +67,7 @@ function Editor({ current, data }: { current: Case; data: ReportDocument }) {
   const client = useQueryClient();
   const router = useRouter();
   const restore = useRestoreDocument(id);
+  const design = designOf(useSearchParams().get("design"));
   const room = useRef<HTMLDivElement>(null);
   const bodies = useRef(new Map<string, HTMLElement>());
   const register = useCallback((name: string, body: HTMLElement) => void bodies.current.set(name, body), []);
@@ -99,7 +102,7 @@ function Editor({ current, data }: { current: Case; data: ReportDocument }) {
     setProblem("");
     setBusy(true);
     try {
-      if (await save.flush()) await download(`/api/cases/${id}/report/document/pdf`, "report.pdf");
+      if (await save.flush()) await download(`/api/cases/${id}/report/document/pdf?design=${design.name}`, "report.pdf");
       else if (!save.outdated()) setProblem("We couldn't save your last changes, so the PDF would miss them. Please try again.");
     } catch (error) {
       setProblem(messageOf(error));
@@ -140,7 +143,7 @@ function Editor({ current, data }: { current: Case; data: ReportDocument }) {
               {shortName(current.company.legal_name)}, {GOAL_NAMES[current.goal].toLowerCase()} report
             </h1>
             <p className="hint" role="status">
-              {statusWords(save.state, edited)}
+              {design.label} design. {statusWords(save.state, edited)}
             </p>
           </div>
           {edited && save.state.step !== "outdated" && (
@@ -154,7 +157,7 @@ function Editor({ current, data }: { current: Case; data: ReportDocument }) {
               Edit
             </button>
           </div>
-          <button className="btn main" type="button" disabled={busy} onClick={getPdf}>
+          <button className="btn main" type="button" title="Downloaded files aren't encrypted" disabled={busy} onClick={getPdf}>
             {busy ? "Making the PDF…" : "Download PDF"}
           </button>
         </div>
@@ -175,9 +178,9 @@ function Editor({ current, data }: { current: Case; data: ReportDocument }) {
       </div>
       <div className="edroom">
         <Outline sheets={loaded.sheets} room={room} />
-        <div className="sheets" ref={room}>
+        <div className={`sheets d-${design.name}`} ref={room}>
           {loaded.sheets.map((sheet, index) => (
-            <SheetPage key={sheet.id} index={index} loaded={loaded} footnote={touched ? EDITED : loaded.footnote} editing={mode === "edit"} register={register} onChange={change} />
+            <SheetPage key={sheet.id} index={index} loaded={loaded} design={design.name} footnote={touched ? EDITED : loaded.footnote} editing={mode === "edit"} register={register} onChange={change} />
           ))}
         </div>
       </div>
