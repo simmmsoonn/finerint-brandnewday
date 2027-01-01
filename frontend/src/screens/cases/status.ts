@@ -15,9 +15,12 @@ const WORDS: Record<Exclude<Stage, "finished" | "researching">, { words: string;
   failed: { words: "Something went wrong", tone: "high" },
 };
 
+/** Green is a yes, with or without conditions. The rest is a "not now" or a no. */
+const RESULTS: Record<string, Tone> = { lend: "ok", lend_with_conditions: "ok", no_lend_for_now: "medium", no_lend: "high", buy: "ok", hold: "medium", sell: "high", invest: "ok", invest_with_conditions: "ok", dont_invest_for_now: "medium", dont_invest: "high" };
+
 export function caseStatus(item: Case): { words: string; tone: Tone } {
   const stage = item.stage ?? "intake";
-  if (stage === "finished") return { words: ["Report ready", item.draft_verdict_label].filter(Boolean).join(" · "), tone: "ok" };
+  if (stage === "finished") return item.draft_verdict_label ? { words: item.draft_verdict_label, tone: RESULTS[item.draft_verdict ?? ""] ?? "" } : { words: "No decision", tone: "medium" };
   if (stage === "researching") {
     const { questions_answered: answered = 0, questions_total: total = 0 } = item.counts;
     return { words: total ? `Researching · ${answered} of ${plural(total, "question")}` : "Researching", tone: "" };

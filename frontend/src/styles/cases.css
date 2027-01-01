@@ -4,6 +4,8 @@
   .case{padding-left:16px;border-left:1px solid var(--edge);font-size:18px}
   .app .bul{padding-left:18px;list-style:disc}.bul li{padding:3px 0;list-style:disc}
   .card h2{overflow-wrap:anywhere}
+  .app .status{font-size:14px;font-weight:600;color:var(--soft)}
+  .app .status.ok{color:var(--good)}.app .status.medium{color:#8a5a00}.app .status.high{color:var(--bad)}.app .status.act{color:#b8410f}
   .del{position:absolute;top:8px;right:8px;z-index:1;display:grid;place-items:center;width:44px;height:44px;padding:0;color:var(--soft);background:none;border:0;border-radius:6px;cursor:pointer}
   .del:hover{color:var(--bad);background:var(--bad-soft)}
   @media(hover:hover){.del{opacity:0}.card:is(:hover,:focus-within) .del{opacity:1} }

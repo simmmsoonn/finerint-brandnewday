@@ -95,12 +95,12 @@ function Card({ item, onDelete }: { item: Case; onDelete: () => void }) {
         <span className="gicon">
           <GoalIcon goal={item.goal} size={24} />
         </span>
-        <span className={`tag ${status.tone}`}>{status.words}</span>
       </div>
       <h2>
         <Link href={casePath(item)}>{shortName(item.company.legal_name)}</Link>
       </h2>
       <p className="hint">{caseLine(item)}</p>
+      <p className={`status ${status.tone}`}>{status.words}</p>
       <button className="del" type="button" aria-label={`Delete ${caseTitle(item)}`} title="Delete this case" onClick={onDelete}>
         <Cross />
       </button>

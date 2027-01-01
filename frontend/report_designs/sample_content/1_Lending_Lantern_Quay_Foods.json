@@ -1,0 +1,1025 @@
+{
+ "title": "Lantern Quay Foods Limited",
+ "type": "Pre-lending due diligence",
+ "date": "14 December 2026",
+ "decision": "No lend",
+ "headline": "The business can’t cover its interest, and the security is already taken",
+ "metrics": [
+  [
+   "Amount asked for",
+   "HK$10.0m",
+   "3 years, 6.5% fixed"
+  ],
+  [
+   "Interest cover",
+   "0.99x",
+   "Healthy: 1.50x or more"
+  ],
+  [
+   "Net debt / EBITDA",
+   "6.8x",
+   "Healthy: 3.0x or less"
+  ],
+  [
+   "Loan-to-value",
+   "250%",
+   "Healthy: 60% or less"
+  ]
+ ],
+ "status": "AI-generated report. Not reviewed by a person. Sample output. Made-up company, people, banks and figures.",
+ "disclosure": "We prepared this report on Lantern Quay Foods Limited with our own AI agent, as an independent student project, using public information and any documents provided. It is not lending or financial advice and is not an offer or approval of a loan. The figures may contain errors. The result rests on the agent’s assumptions and should be treated as an illustration.",
+ "view": {
+  "verdict": "No lend. Cash from the business doesn’t cover today’s interest, so it can’t support another HK$10.0m.",
+  "why": [
+   "**Repayment is too weak.** Without a one-off gain of HK$3.9m, EBITDA is HK$7.8m. After tax and capital spending, HK$4.1m is left against HK$4.2m of interest [1, p.4–8].",
+   "**The security isn’t free.** The cold store offered to us is already charged to Bank A. The application says it is free of any charge [1, p.9, 13].",
+   "**A bank loan is in breach.** Bank A’s waiver ends on 31 December 2026. Net worth is now HK$33.8m, below the HK$36.0m minimum, and we found no waiver for that [1, p.13, 15]."
+  ],
+  "risk": "**Bank A asks for its money back.** HK$54.0m could fall due, against HK$4.7m of cash at the year end.",
+  "change": [
+   "EBITDA of about HK$9.9m or more without one-offs, which gives 1.50x cover",
+   "Written consent and a lasting waiver from Bank A",
+   "Security that isn’t already charged",
+   "The legal claim settled, or fully provided for"
+  ],
+  "rule": "Critical event confirmed: the security is already charged, and this wasn’t disclosed (A3.6). The core test fails too, because L16 and L17 are both below 1.00x (A2.4).",
+  "confidence": [
+   "High",
+   "Audited accounts, bank letters and a solicitor’s letter agree"
+  ],
+  "facts": [
+   [
+    "Business",
+    "Frozen food importer"
+   ],
+   [
+    "Revenue, year to Mar 2026",
+    "HK$168.4m"
+   ],
+   [
+    "EBITDA, no one-offs",
+    "HK$7.8m"
+   ],
+   [
+    "Bank debt, 30 Nov 2026",
+    "HK$55.3m"
+   ],
+   [
+    "Free cash, 30 Nov 2026",
+    "HK$1.55m"
+   ],
+   [
+    "Owners",
+    "Tse 70%, Mak 30%"
+   ]
+  ],
+  "fig": {
+   "caption": "Interest cover is below 1.00x before any stress",
+   "note": "L16 in three cases. Table 3 has the assumptions.",
+   "figure": {
+    "kind": "bars",
+    "groups": [
+     "Base",
+     "Downside",
+     "Severe"
+    ],
+    "series": [
+     [
+      0.99,
+      0.55,
+      0.27
+     ]
+    ],
+    "labels": [
+     "0.99x",
+     "0.55x",
+     "0.27x"
+    ],
+    "tones": [
+     "light",
+     "bad",
+     "bad"
+    ],
+    "line": {
+     "at": 1.0,
+     "label": "1.00x = interest covered",
+     "good": false
+    }
+   }
+  }
+ },
+ "footer": "Draft recommendation. Not advice. A person decides.",
+ "body": [
+  [
+   "h",
+   "The request"
+  ],
+  [
+   "t",
+   [
+    [
+     "Item",
+     "What was asked for"
+    ],
+    [
+     "Amount",
+     "HK$10.0m"
+    ],
+    [
+     "Purpose",
+     "HK$6.0m for a second freezer room and HK$4.0m for stock"
+    ],
+    [
+     "Term",
+     "3 years, 6.5% fixed, equal monthly instalments. About HK$3.7m a year"
+    ],
+    [
+     "Repayment",
+     "From operating cash [2]"
+    ],
+    [
+     "Security offered",
+     "The cold store in Tsuen Wan. No guarantee was offered"
+    ]
+   ]
+  ],
+  [
+   "h",
+   "The borrower"
+  ],
+  [
+   "p",
+   "**Business.** The company imports frozen seafood and meat, stores them in its own cold store in Tsuen Wan, and sells to hotels, restaurants and supermarkets [1, p.3]."
+  ],
+  [
+   "t",
+   [
+    [
+     "Topic",
+     "What we found",
+     "Why it matters"
+    ],
+    [
+     "Owners",
+     "Mr Tse 70%, Mr Mak 30% [1, p.3]",
+     "The company is unlisted and run by its main owner, so a loan would need his guarantee"
+    ],
+    [
+     "Management",
+     "Mr Tse is managing director. Mr Mak runs buying. No finance director is named [1, p.3]",
+     "Nobody separate from the owners checks the cash"
+    ],
+    [
+     "Money owed by a director",
+     "HK$4.6m is owed by Mr Tse. HK$0.8m of it isn’t allowed by Bank A’s waiver [1, p.13, 15]",
+     "Cash left the company while it was in breach"
+    ],
+    [
+     "Customers",
+     "The largest gives 23.0% of revenue. Its agreement ends on 31 March 2027 [1, p.6]",
+     "Losing it would remove almost a quarter of sales"
+    ],
+    [
+     "Industry",
+     "Not found. No market report was supplied, and this is a made-up company",
+     "An import or cold storage report would show if the whole market is weak, or only this company"
+    ]
+   ]
+  ],
+  [
+   "h",
+   "Can it repay?"
+  ],
+  [
+   "p",
+   "No. Existing debt uses all the cash the business makes. The new loan would add about HK$3.7m a year of payments, while HK$4.1m of cash already falls just short of current interest."
+  ],
+  [
+   "tcap",
+   "The ratios that matter, year to 31 March 2026"
+  ],
+  [
+   "t",
+   [
+    [
+     "Check",
+     "Result",
+     "Level",
+     "What it means"
+    ],
+    [
+     "L16 Interest-only cover",
+     "0.99x",
+     "High",
+     "Cash doesn’t cover interest. On reported EBITDA, with the one-off gain, it would be 1.92x"
+    ],
+    [
+     "L17 12-month cash cover",
+     "0.08x",
+     "High",
+     "HK$4.7m of cash against about HK$57m due. The full amount counts, because a loan condition is broken"
+    ],
+    [
+     "T3 Loan period test",
+     "0.07x",
+     "Fail",
+     "Fails in year 1 for 3 years, and for the longest period allowed, 5 years"
+    ],
+    [
+     "L3 Net debt / EBITDA",
+     "6.8x",
+     "High",
+     "Above 5.0x is highly leveraged"
+    ],
+    [
+     "L10 Loan-to-value",
+     "250%",
+     "High",
+     "Bank A’s HK$43.2m plus our HK$10.0m, against a cold store carried at HK$21.3m"
+    ],
+    [
+     "L6 Current ratio",
+     "1.07x",
+     "Warning",
+     "Looks fine only until stock and late payers are counted"
+    ]
+   ]
+  ],
+  [
+   "note",
+   "The appendix shows each formula with its inputs."
+  ],
+  [
+   "h",
+   "Results over time"
+  ],
+  [
+   "p",
+   "Revenue and margin have fallen for two years, while interest has gone up. The latest half-year shows a loss."
+  ],
+  [
+   "tcap",
+   "Full years and the latest half-year"
+  ],
+  [
+   "t",
+   [
+    [
+     "HK$ million",
+     "Year to Mar 2024",
+     "Year to Mar 2025",
+     "Year to Mar 2026",
+     "Half-year to Sep 2025",
+     "Half-year to Sep 2026"
+    ],
+    [
+     "Revenue",
+     "190.1",
+     "182.6",
+     "168.4",
+     "86.2",
+     "79.5"
+    ],
+    [
+     "Gross margin",
+     "20.1%",
+     "19.0%",
+     "17.0%",
+     "17.6%",
+     "14.9%"
+    ],
+    [
+     "EBITDA, no one-offs",
+     "12.4",
+     "10.9",
+     "7.8",
+     "Not found",
+     "Not found"
+    ],
+    [
+     "Interest",
+     "3.4",
+     "3.9",
+     "4.2",
+     "Not found",
+     "Not found"
+    ],
+    [
+     "Profit (loss) after tax",
+     "2.9",
+     "0.9",
+     "0.7",
+     "0.5",
+     "(3.7)"
+    ],
+    [
+     "Operating cash flow",
+     "8.6",
+     "4.1",
+     "(3.1)",
+     "Not found",
+     "Not found"
+    ],
+    [
+     "Bank debt at period end",
+     "48.9",
+     "53.0",
+     "57.4",
+     "Not found",
+     "55.9"
+    ]
+   ]
+  ],
+  [
+   "note",
+   "Full years are audited. Half-years aren’t, and must not be compared with a full year. The half-year accounts show no cash flow or interest line [1, p.2–8, 14]. Profit for the year to March 2026 includes the HK$3.9m one-off gain."
+  ],
+  [
+   "h",
+   "If things get worse"
+  ],
+  [
+   "tcap",
+   "Three cases, based on the year to 31 March 2026"
+  ],
+  [
+   "t",
+   [
+    [
+     "Case",
+     "Assumption",
+     "Interest cover (L16)",
+     "Shortfall after interest"
+    ],
+    [
+     "Base",
+     "Latest audited year, no one-offs",
+     "0.99x",
+     "HK$0.1m"
+    ],
+    [
+     "Downside",
+     "EBITDA −20%, rate +1 point",
+     "0.55x",
+     "HK$2.1m"
+    ],
+    [
+     "Severe",
+     "EBITDA −35%, rate +2 points. Loss of the largest customer not included",
+     "0.27x",
+     "HK$3.8m"
+    ]
+   ]
+  ],
+  [
+   "p",
+   "Cover is below 1.00x in every case, so no change to the schedule would fix this loan."
+  ],
+  [
+   "h",
+   "Security and guarantees"
+  ],
+  [
+   "p",
+   "Security comes second, because it doesn’t fix weak repayment. Here it is also already taken."
+  ],
+  [
+   "t",
+   [
+    [
+     "Security or back-up",
+     "Value and date",
+     "Who else has a claim",
+     "Can we rely on it?"
+    ],
+    [
+     "Cold store, Tsuen Wan",
+     "HK$21.3m carrying amount, 31 Mar 2026. Market value: Not found",
+     "Bank A, for HK$43.2m of term and trade loans [1, p.9]",
+     "No. Bank A is paid first, and its loans are twice the value"
+    ],
+    [
+     "Bank deposits",
+     "HK$12.5m, 30 Nov 2026",
+     "Pledged to Bank A [1, p.17]",
+     "No"
+    ],
+    [
+     "Personal guarantee",
+     "Not offered",
+     "Not known",
+     "No. Any future loan would need Mr Tse’s signed guarantee"
+    ],
+    [
+     "Director loan repaid",
+     "HK$4.6m owed by Mr Tse",
+     "None found",
+     "Not yet. No repayment plan was supplied"
+    ],
+    [
+     "Stock and money owed by customers",
+     "Not offered",
+     "Not found. The list of charges would show it",
+     "No"
+    ]
+   ]
+  ],
+  [
+   "h",
+   "What the applicant said"
+  ],
+  [
+   "p",
+   "We tested 14 statements. Seven are true and seven are false. The seven false ones:"
+  ],
+  [
+   "t",
+   [
+    [
+     "Application",
+     "Evidence",
+     "Page",
+     "Severity"
+    ],
+    [
+     "The cold store is free of any charge",
+     "Charged to Bank A",
+     "9, 13",
+     "Critical"
+    ],
+    [
+     "Met all the terms of its bank loans",
+     "Operating profit was 1.32 times finance costs. The minimum is 2.0",
+     "11, 13",
+     "High"
+    ],
+    [
+     "HK$14.05m of cash to use freely",
+     "HK$1.55m is free. HK$12.5m is pledged to Bank A",
+     "17",
+     "High"
+    ],
+    [
+     "No lawsuit or legal claim",
+     "A claim of HK$8.6m, with a trial from 19 April 2027",
+     "12, 16",
+     "High"
+    ],
+    [
+     "Profitable since 31 March 2026",
+     "Loss of HK$3.7m in six months",
+     "14",
+     "High"
+    ],
+    [
+     "No customer gives more than 15% of revenue",
+     "One customer gives 23.0%",
+     "6",
+     "Medium"
+    ],
+    [
+     "Operations bring in cash",
+     "Operations used HK$3.05m of cash",
+     "8",
+     "Medium"
+    ]
+   ]
+  ],
+  [
+   "figure",
+   {
+    "caption": "Most of the cash is locked",
+    "figure": {
+     "kind": "parts",
+     "rows": [
+      {
+       "name": "Applicant says",
+       "parts": [
+        [
+         14050,
+         "14,050 \"free to use\"",
+         "main"
+        ]
+       ]
+      },
+      {
+       "name": "Found in the evidence",
+       "parts": [
+        [
+         1550,
+         "1,550 free",
+         "main"
+        ],
+        [
+         12500,
+         "12,500 pledged to Bank A",
+         "light"
+        ]
+       ]
+      }
+     ]
+    }
+   }
+  ],
+  [
+   "note",
+   "HK$ thousands at 30 November 2026. Source: bank confirmations [1, p.17]."
+  ],
+  [
+   "h",
+   "Loan conditions"
+  ],
+  [
+   "p",
+   "The result is No lend, so no conditions are offered now. If the company applies again, these would be the starting point. **They are our judgement, because the finance rules don’t cover monitoring yet.**"
+  ],
+  [
+   "t",
+   [
+    [
+     "When",
+     "Condition",
+     "How we would check it"
+    ],
+    [
+     "Before any payout",
+     "Bank A agrees in writing to the new loan and gives a waiver of at least 12 months",
+     "Signed letter from Bank A"
+    ],
+    [
+     "Before any payout",
+     "Security that isn’t charged to anyone, with a valuation less than 6 months old",
+     "Land and company charge searches, valuer’s report"
+    ],
+    [
+     "Before any payout",
+     "Mr Tse signs a guarantee and repays the HK$4.6m director loan",
+     "Signed guarantee, bank statement"
+    ],
+    [
+     "After payout",
+     "Interest-only cover stays at 1.50x or more",
+     "Management accounts every quarter"
+    ],
+    [
+     "After payout",
+     "Money more than 90 days late stays below HK$3.0m",
+     "List of late payers every month"
+    ],
+    [
+     "After payout",
+     "No new loans to directors",
+     "Audited accounts every year"
+    ]
+   ]
+  ],
+  [
+   "h",
+   "What doesn’t match"
+  ],
+  [
+   "t",
+   [
+    [
+     "Figure A",
+     "Figure B",
+     "Likely reason",
+     "What settles it"
+    ],
+    [
+     "HK$14.05m of free cash [2]",
+     "HK$1.55m of free cash [1, p.17]",
+     "The application counts pledged deposits as free",
+     "Already settled by the bank confirmations"
+    ],
+    [
+     "EBITDA of HK$11.7m, as reported",
+     "EBITDA of HK$7.8m",
+     "The reported figure includes a one-off gain of HK$3.9m [1, p.5]",
+     "Already settled by the note in the audited accounts"
+    ]
+   ]
+  ],
+  [
+   "h",
+   "Main risks"
+  ],
+  [
+   "t",
+   [
+    [
+     "Risk",
+     "Likelihood",
+     "Impact",
+     "When"
+    ],
+    [
+     "Bank A asks for its money back. The waiver ends and net worth is HK$33.8m against a HK$36.0m minimum",
+     "High",
+     "Default",
+     "31 Dec 2026"
+    ],
+    [
+     "The legal claim is lost. Its own lawyers think this is more likely than not: HK$5.0m to HK$8.6m, plus HK$1.1m of costs. The insurer refused to pay",
+     "High",
+     "Up to HK$9.7m",
+     "Trial 19 Apr 2027"
+    ],
+    [
+     "The largest customer leaves. Its agreement ends with no renewal agreed",
+     "Medium",
+     "23% of revenue",
+     "31 Mar 2027"
+    ],
+    [
+     "Late payers don’t pay. HK$6.0m is over 90 days late, up from HK$2.1m",
+     "Medium",
+     "Up to HK$6.0m",
+     "Now"
+    ]
+   ]
+  ],
+  [
+   "note",
+   "Likelihood and impact are the agent’s judgement. They don’t change the decision."
+  ],
+  [
+   "h",
+   "What to do next"
+  ],
+  [
+   "t",
+   [
+    [
+     "What",
+     "Why",
+     "Who",
+     "When"
+    ],
+    [
+     "Decline, and tell the applicant which statements didn’t match",
+     "Seven statements are contradicted",
+     "Relationship manager",
+     "This week"
+    ],
+    [
+     "Ask why the charge and the lawsuit weren’t disclosed",
+     "Both were known before the application",
+     "Credit officer",
+     "With the reply"
+    ],
+    [
+     "Ask for Bank A’s written consent and new waiver",
+     "New borrowing needs its consent",
+     "Applicant",
+     "Before reapplying"
+    ],
+    [
+     "Ask for a repayment plan for the HK$4.6m director loan",
+     "Cash left the company while it was in breach",
+     "Applicant",
+     "Before reapplying"
+    ]
+   ]
+  ],
+  [
+   "h",
+   "What we couldn’t confirm"
+  ],
+  [
+   "p",
+   "Most important first. None of these could turn the result into a yes."
+  ],
+  [
+   "t",
+   [
+    [
+     "Missing",
+     "Why",
+     "What would settle it"
+    ],
+    [
+     "Market value of the cold store",
+     "Only the carrying amount is in the accounts",
+     "A valuer’s report"
+    ],
+    [
+     "Court and credit record of Mr Tse",
+     "Not in the papers supplied",
+     "Court search and credit report"
+    ],
+    [
+     "Undrawn bank lines",
+     "None are mentioned, so we counted zero",
+     "Facility letters from every bank"
+    ],
+    [
+     "Half-year cash flow and interest",
+     "The half-year accounts leave them out",
+     "Full management accounts to 30 Sep 2026"
+    ],
+    [
+     "Industry outlook",
+     "No market report was supplied",
+     "A cold storage or food import report"
+    ]
+   ]
+  ],
+  [
+   "h",
+   "Sources"
+  ],
+  [
+   "t",
+   [
+    [
+     "No.",
+     "Document",
+     "Date",
+     "Used for"
+    ],
+    [
+     "1",
+     "Supporting documents: audited accounts, Bank A letter, half-year accounts, solicitors’ letter, bank confirmations",
+     "28 Jul to 3 Dec 2026",
+     "All figures. Pages are shown in brackets"
+    ],
+    [
+     "2",
+     "Business loan application",
+     "14 Dec 2026",
+     "The request and the 14 statements"
+    ]
+   ]
+  ],
+  [
+   "appendix",
+   "Appendix: full record"
+  ],
+  [
+   "tcap",
+   "Facts by topic"
+  ],
+  [
+   "t",
+   [
+    [
+     "Topic",
+     "Fact",
+     "Date",
+     "Source"
+    ],
+    [
+     "Results",
+     "Revenue HK$168.4m, down 7.8% from HK$182.6m",
+     "Year to 31 Mar 2026",
+     "1, p.2"
+    ],
+    [
+     "Results",
+     "Operating profit HK$5.532m, depreciation HK$6.120m, one-off gain HK$3.900m",
+     "Year to 31 Mar 2026",
+     "1, p.4–5"
+    ],
+    [
+     "Results",
+     "Tax paid HK$0.672m, capital spending HK$2.960m, interest HK$4.180m",
+     "Year to 31 Mar 2026",
+     "1, p.7–8"
+    ],
+    [
+     "Results",
+     "Loss of HK$3.7m, against a profit of HK$0.5m",
+     "Half-year to 30 Sep 2026",
+     "1, p.14"
+    ],
+    [
+     "Cash",
+     "Unrestricted cash HK$4.7m",
+     "31 Mar 2026",
+     "1, p.7"
+    ],
+    [
+     "Cash",
+     "HK$1.55m free and HK$12.5m pledged",
+     "30 Nov 2026",
+     "1, p.17"
+    ],
+    [
+     "Debt",
+     "Bank debt HK$57.4m, of which HK$54.0m counts as due now",
+     "31 Mar 2026",
+     "1, p.9"
+    ],
+    [
+     "Debt",
+     "Bank debt HK$55.3m, of which Bank A HK$43.2m",
+     "30 Nov 2026",
+     "1, p.17"
+    ],
+    [
+     "Debt",
+     "Waiver ends 31 Dec 2026. Net worth minimum HK$36.0m, now HK$33.8m",
+     "30 Sep 2026",
+     "1, p.13, 15"
+    ],
+    [
+     "Security",
+     "Cold store carried at HK$21.3m",
+     "31 Mar 2026",
+     "1, p.9"
+    ],
+    [
+     "Legal",
+     "Claim HK$8.6m. Likely loss HK$5.0m to HK$8.6m, plus HK$1.1m of costs",
+     "3 Dec 2026",
+     "1, p.12, 16"
+    ],
+    [
+     "Customers",
+     "HK$6.0m over 90 days late, up from HK$2.1m",
+     "30 Sep 2026",
+     "1, p.14"
+    ],
+    [
+     "Owners",
+     "Director loan HK$4.6m",
+     "30 Sep 2026",
+     "1, p.15"
+    ]
+   ]
+  ],
+  [
+   "tcap",
+   "How each ratio was worked out (HK$ million)"
+  ],
+  [
+   "t",
+   [
+    [
+     "Ratio",
+     "Formula",
+     "Inputs",
+     "Result"
+    ],
+    [
+     "EBITDA, no one-offs",
+     "Operating profit + depreciation − one-off gain",
+     "5.532 + 6.120 − 3.900",
+     "7.752"
+    ],
+    [
+     "L16",
+     "(EBITDA − tax − capital spending) / interest",
+     "(7.752 − 0.672 − 2.960) / 4.180",
+     "0.99x"
+    ],
+    [
+     "L17",
+     "Free cash / (debt due + capital spending + shortfall)",
+     "4.7 / (54.0 + 2.96 + 0.06)",
+     "0.08x"
+    ],
+    [
+     "T3",
+     "Cash before debt / (interest + debt due + new loan payments)",
+     "4.12 / (4.18 + 54.0 + 3.68)",
+     "0.07x"
+    ],
+    [
+     "L3",
+     "(Bank debt − free cash) / EBITDA",
+     "(57.4 − 4.7) / 7.752",
+     "6.8x"
+    ],
+    [
+     "L10",
+     "(Bank A + our loan) / carrying amount",
+     "(43.2 + 10.0) / 21.3",
+     "250%"
+    ],
+    [
+     "L6",
+     "Current assets / current liabilities",
+     "80.6 / 75.4",
+     "1.07x"
+    ],
+    [
+     "Downside",
+     "EBITDA × 0.80. Interest + 1% of HK$52.7m",
+     "2.57 / 4.71",
+     "0.55x"
+    ],
+    [
+     "Severe",
+     "EBITDA × 0.65. Interest + 2% of HK$52.7m",
+     "1.41 / 5.23",
+     "0.27x"
+    ]
+   ]
+  ],
+  [
+   "note",
+   "HK$52.7m is the debt with a variable rate."
+  ],
+  [
+   "tcap",
+   "Every statement in the application"
+  ],
+  [
+   "t",
+   [
+    [
+     "No.",
+     "Statement",
+     "Status",
+     "Page"
+    ],
+    [
+     "1",
+     "Revenue was HK$168.4m in the last financial year",
+     "True",
+     "2"
+    ],
+    [
+     "2",
+     "Bank debt is HK$55.3m",
+     "True",
+     "17"
+    ],
+    [
+     "3",
+     "The auditor’s opinion is unmodified",
+     "True",
+     "1"
+    ],
+    [
+     "4",
+     "The company owns its cold store in Tsuen Wan",
+     "True",
+     "9"
+    ],
+    [
+     "5",
+     "Mr Tse owns 70% and Mr Mak owns 30%",
+     "True",
+     "3"
+    ],
+    [
+     "6",
+     "It sells to hotels, restaurants and supermarkets",
+     "True",
+     "3"
+    ],
+    [
+     "7",
+     "Half-year accounts to 30 September 2026 are available",
+     "True",
+     "14"
+    ],
+    [
+     "8",
+     "The cold store is free of any charge",
+     "False",
+     "9, 13"
+    ],
+    [
+     "9",
+     "It met all the terms of its bank loans",
+     "False",
+     "11, 13"
+    ],
+    [
+     "10",
+     "HK$14.05m of cash is free to use",
+     "False",
+     "17"
+    ],
+    [
+     "11",
+     "There is no lawsuit or legal claim",
+     "False",
+     "12, 16"
+    ],
+    [
+     "12",
+     "It has been profitable since 31 March 2026",
+     "False",
+     "14"
+    ],
+    [
+     "13",
+     "No customer gives more than 15% of revenue",
+     "False",
+     "6"
+    ],
+    [
+     "14",
+     "Operations bring in cash",
+     "False",
+     "8"
+    ]
+   ]
+  ]
+ ]
+}
