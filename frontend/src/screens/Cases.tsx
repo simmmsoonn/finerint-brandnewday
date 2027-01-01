@@ -61,6 +61,13 @@ function List({ cases }: { cases: Case[] }) {
               {shown.map((item) => (
                 <Card key={item.id} item={item} onDelete={() => setLeaving(item)} />
               ))}
+              <li className="another">
+                <Link href="/cases/new">
+                  <b aria-hidden>+</b>
+                  <span>Check another company</span>
+                  <small>Lending, a start-up or listed shares</small>
+                </Link>
+              </li>
             </ul>
           ) : (
             <p className="nomatch">
