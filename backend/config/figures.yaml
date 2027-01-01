@@ -212,7 +212,9 @@ figures:
   paying_customers: {kind: count, text: "Paying customers at the period end"}
   monthly_revenue_per_customer: {kind: flow, text: "Average monthly revenue per customer"}
   gross_margin: {kind: rate, highest_as_ratio: 1, text: "Gross margin"}
-  monthly_churn: {kind: rate, highest_as_ratio: 1, text: "Share of customers lost each month"}
+  monthly_churn: {kind: rate, highest_as_ratio: 1, text: "Share of customers lost each month. The source has to say that it is per month"}
+  yearly_churn: {kind: rate, highest_as_ratio: 1, rare: true, text: "Share of customers lost in a year, if the source gives it per year. Code works out the monthly share"}
+  recent_quarter_net_burn: {kind: flow, rare: true, text: "Net cash burned in the last three months together, if the source shows it. period_start and period_end are those three months"}
   fixed_commitments: {kind: balance, text: "Total payments that can't be cancelled, such as leases"}
   quarter_revenue: {kind: flow, text: "The company's revenue in the latest quarter, not the total value sold on its platform"}
   quarter_revenue_prior_year: {kind: flow, text: "The company's revenue in the same quarter one year earlier"}
@@ -224,5 +226,8 @@ figures:
   purchases_repeat: {kind: count, text: "Marketplace: purchases by returning users"}
   margin_per_transaction: {kind: price, text: "Marketplace or retailer: margin per transaction after payment, discount, delivery and support cost"}
   pre_money_valuation: {kind: balance, text: "Pre-money valuation of this round"}
+  earlier_notes: {kind: balance, rare: true, text: "Convertible notes, SAFEs and other money raised earlier that turns into shares in this round, with the interest that converts too. 0 if the papers say there are none"}
+  earlier_notes_discount: {kind: rate, highest_as_ratio: 1, rare: true, text: "The discount on the round price at which the earlier notes turn into shares"}
+  earlier_notes_cap: {kind: balance, rare: true, text: "The valuation cap of the earlier notes"}
   new_investment: {kind: balance, text: "New money in this round"}
   option_pool_new: {kind: rate, highest_as_ratio: 1, text: "New option pool as a share of the company after the round"}

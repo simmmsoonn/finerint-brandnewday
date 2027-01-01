@@ -121,6 +121,7 @@ class History:
     schedule: dict[int, Fig] = field(default_factory=dict)  # Principal due in year 2, 3… after the balance sheet date
     chosen: dict[tuple[str, str], str] = field(default_factory=dict)  # (item, period label) -> fact ID
     notes: list[str] = field(default_factory=list)
+    spans: dict[str, tuple[date, date]] = field(default_factory=dict)  # item -> the first and last day that the figure used covers, if the source says so
     dates: dict[str, date] = field(default_factory=dict)  # item -> the date of the figure used in `current`
     price_currencies: dict[str, str | None] = field(default_factory=dict)  # A price or an amount per share -> its own currency. None: the source doesn't say
     closing: dict[str, list[tuple[date | None, Fig]]] = field(default_factory=dict)  # currency -> dated closing rates into the accounts' currency
@@ -373,6 +374,8 @@ def build_history(facts: list[Fact], sources: dict[str, SourceInfo], company: st
             history.notes.append(f"{fact.item.replace('_', ' ')}{f' for {fact.period_end}' if fact.period_end else ''} isn't used: " + ("it is a forecast, not a result" if fact.basis != "actual" else (fact.check or "it doesn't agree with the accounts")[:1].lower() + (fact.check or "it doesn't agree with the accounts")[1:]))
     history.price_currencies = {item: currencies.get(fig.facts[0]) for item, fig in history.current.values.items() if kinds[item]["kind"] == "price" and fig.facts}
     history.closing = _closing_rates(usable, currency)
+    whole = {fact.id: (fact.period_start, fact.period_end) for fact in usable if fact.period_start and fact.period_end}
+    history.spans = {item: whole[fig.facts[0]] for item, fig in history.current.values.items() if fig.facts and fig.facts[0] in whole}
     history.dates = {item: ends_of[fig.facts[0]] for item, fig in history.current.values.items() if fig.facts and ends_of.get(fig.facts[0])}
     return history
 

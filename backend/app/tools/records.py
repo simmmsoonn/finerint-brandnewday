@@ -186,6 +186,8 @@ def _fits(period: str, start: date | None, end: date, columns: list[str]) -> boo
     return abs((days[-1] - end).days) <= 5 and (start is None or len(days) == 1 or abs((days[0] - start).days) <= 5)
 
 
+_PER_YEAR = re.compile(r"\b(annual(ly|i[sz]ed)?|yearly|per (year|annum)|a year|each year|p\.?a\.?|12[\s-]months?|twelve months|year[\s-]on[\s-]year)\b|年", re.I)
+_PER_MONTH = re.compile(r"\b(month(ly)?|per month|a month|each month|MRR|ARPU\s*\(monthly\))\b(?<!12 month)|月", re.I)
 _COVENANT_WORDS = {"covenant_min_debt_service_cover": r"debt[\s-]+service|\bdscr\b", "covenant_min_interest_cover": r"interest[\s-]+cover|times\s+interest|ebitda\W+(to|/)\W+(\w+\s+){0,3}(interest|finance)"}
 
 
@@ -244,6 +246,10 @@ def save_fact(ctx: "Context", agent: str, args: SaveFact) -> dict[str, Any]:
             args = args.model_copy(update={"scale": "one"})
         elif not args.parts and not number_in_quote(value, args.quote):
             raise ToolProblem(f"The number {value} isn't in the quote. Give the number as printed on the page, and set scale to match the page")
+        if args.item == "monthly_churn" and _PER_YEAR.search(args.quote) and not _PER_MONTH.search(args.quote):
+            raise ToolProblem("The quote gives the share of customers lost in a year. Save it as yearly_churn, and code works out the monthly share")
+        if args.item in ("monthly_net_burn", "monthly_revenue_per_customer") and _PER_YEAR.search(args.quote) and not _PER_MONTH.search(args.quote):
+            raise ToolProblem("The quote gives an amount for a year, not for a month. " + ("Save it as net_burn_period with its period" if args.item == "monthly_net_burn" else "Look for the amount per month, or save this one as a fact in words"))
         if args.item == "capital_spending" and any(NET_INVESTING.search(row) and number_in_quote(value, row) for row in args.quote.split("\n")):
             raise ToolProblem("Net cash used in investing activities isn't capital spending, because sales and other investments are taken off it. Save the payments for property, equipment, land and intangibles instead")
         if args.item == "adjusted_ebitda" and re.search(r"ebitda", args.quote, re.I) and not _ADJUSTED.search(args.quote):
