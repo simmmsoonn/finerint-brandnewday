@@ -12,7 +12,7 @@ from ..data.quotes import find_quote, in_percentage_row, is_percentage, number_i
 from ..data.store import NotFound, new_id
 from ..rules.compare import compare, compare_words
 from ..rules.engine import about_a_loan
-from ..rules.figures import NET_INVESTING, company_words, fact_amount, forward_multiple, is_trailing
+from ..rules.figures import NET_INVESTING, company_words, fact_amount, forward_multiple, is_trailing, same_company
 from ..schemas import Action, BorrowerType, Company, CompanyType, Decision, Fact, Judgement, Question, Scale, Section, SectionKey, Sentence
 from ..settings import checklist, config, event_rules, figure_names
 from .base import Arguments, ToolProblem, clipped, tool
@@ -922,6 +922,10 @@ def submit_section(ctx: "Context", agent: str, args: SubmitSection) -> dict[str,
         parts = [sentence.cells.get("Part") for sentence in sentences]
         if parts.count("One line") != 1 or parts.count("Reason") != 3 or "Main risk" not in parts:
             problems.append("Our view needs one row with Part One line, three with Part Reason, one with Main risk and one with What would change it")
+    if first and rules.get("peers") and not rules.get("rewrite"):
+        told = [sentence.cells.get("Company", "") for sentence in sentences]
+        if without := [name for name in rules["peers"] if not any(same_company(name, company) for company in told if company)]:
+            problems.append(f"Add a row that says why it is fair to compare with: {', '.join(without)}")
     actions = []
     for action in args.actions:
         if action.finding_id not in findings:

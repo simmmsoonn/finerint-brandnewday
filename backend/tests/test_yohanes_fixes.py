@@ -307,3 +307,206 @@ Number of issued shares
 At 1 January 2025 9,224,914,953 – 43,079
 At 31 December 2025 9,120,235,999 – 63,796"""
     assert {str(line.end): line.value for line in share_counts([("p", shares)])} == {"2024-12-31": "9,224,914,953", "2025-12-31": "9,120,235,999"}  # Never the 50 billion that are allowed
+
+
+# ------------------------------------------------------------------ Y6
+def gap_models(**answer):
+    from app.agents.models import Models
+
+    class Checker(Models):
+        asked = []
+
+        def structured(self, ctx, agent, role, messages, kind):
+            self.asked.append(messages[-1]["content"])
+            return kind(**answer)
+    return Checker()
+
+
+def test_y6_a_gap_is_compared_with_every_saved_fact(store):
+    """A live report said that Tencent's chief executive wasn't found. The name stood in a fact about the shareholders, of another question."""
+    from app.agents.gaps import close_answered, possible_answers
+    ctx, case = tencent(store, "Ma Huateng, Chairman and CEO, held 804,859,700 shares (8.82%)\nRevenue 751,766 660,257")
+    page = store.pages(case.id)[0].id
+    chief = store.add_fact(case.id, question_id="COM-1", company=case.company.legal_name, scope="group", item="shareholder_ma", text_value="Ma Huateng, Chairman and CEO, held 8.82% of the shares", page_id=page, quote="Ma Huateng, Chairman and CEO, held 804,859,700 shares (8.82%)", saved_by="test")
+    gap = store.add_gap(case.id, question_id="COM-2", item="Name of the chief executive officer", reason="not_found", tried=["x"], request="Ask the company")
+    assert possible_answers(gap, store.facts(case.id), 8) == [chief]
+    ctx.services.models = gap_models(answered=False, fact_id=chief.id)
+    assert close_answered(ctx) == 0 and len(store.gaps(case.id)) == 1  # It only touches the subject
+    ctx.services.models = gap_models(answered=True, fact_id="fact_invented")
+    assert close_answered(ctx) == 0  # An answer has to name one of the facts
+    ctx.services.models = gap_models(answered=True, fact_id=chief.id)
+    assert close_answered(ctx) == 1 and store.gaps(case.id) == []
+
+
+def test_y6_a_figure_of_another_year_never_answers(store):
+    from app.agents.gaps import possible_answers
+    ctx, case = tencent(store, INCOME, CASH, NOTE)
+    fill_statements(ctx)
+    gap = store.add_gap(case.id, question_id="EQ-3", item="Change in working capital for the months to 30 June 2026", reason="not_disclosed", tried=["x"], request="y")
+    assert not [found for found in possible_answers(gap, store.facts(case.id), 8) if found.item == "working_capital_change"]
+
+
+# ------------------------------------------------------------------ Y7
+def test_y7_verified_isnt_said_beside_something_unconfirmed(store):
+    from app.agents.gaps import partly_open
+    ctx, case = tencent(store, INCOME)
+    store.set_question_status(case.id, "COM-4", "verified", "x" * 10)
+    store.set_question_status(case.id, "COM-3", "verified", "x" * 10)
+    store.add_gap(case.id, question_id="COM-4", item="Outcome of the music antitrust case", reason="not_found", tried=["x"], request="y")
+    store.add_gap(case.id, question_id="COM-3", item="Largest customer", reason="not_disclosed", tried=["x"], request="y")
+    assert partly_open(store.questions(case.id), store.gaps(case.id)) == {"COM-4"}  # What the company never publishes doesn't count
+
+
+# ------------------------------------------------------------------ Y8
+def test_y8_the_one_line_reason_names_what_was_missing():
+    from app.export.record import one_line
+    from app.rules.verdict import missing_reason, without_decision
+    missing = ["The cost of equity wasn't found, so the return can't be shown to be high enough"]
+    assert one_line("The shares look worth more than the price, but the proof is missing.", "equity", missing) == missing[0]
+    assert one_line("Hold: no cost of equity was found, so the return can't be judged", "equity", missing).startswith("No cost of equity was found")
+    assert one_line("Cash covers every payment", "lender", []) == "Cash covers every payment"
+    assert missing_reason(["Share price at the cut-off date"]) == "Share price at the cut-off date wasn't found"
+    assert without_decision("Hold. The proof is thin", "equity") == "The proof is thin" and without_decision("Lend with conditions - the debt is covered", "lender") == "The debt is covered" and without_decision("Holdings grew", "equity") == "Holdings grew"
+
+
+def test_y8_two_values_of_the_same_peers_are_both_shown_and_explained():
+    from app.rules.equity import value_shares
+    from app.schemas import Intake
+    figures = Figures("2025", {name: Fig(D(value)) for name, value in {"earnings_per_share": 10, "shares_outstanding": 100, "adjusted_ebitda": 2000, "short_term_debt": 300, "long_term_debt": 700, "cash_unrestricted": 200, "revenue": 5000, "operating_cash_flow": 1500, "capital_spending": 300,
+                                                                            "net_cash_stated": 900, "lease_liabilities_due_12m": 1, "lease_liabilities_noncurrent": 1}.items()}, "HKD")
+    before = Figures("2024", {"revenue": Fig(D(4800))}, "HKD")
+    history = History(figures, earlier=[before], peers={f"Peer {number}": {"peer_pe": Fig(D(15)), "peer_ev_ebitda": Fig(D(10))} for number in range(4)}, price_currencies={"earnings_per_share": "HKD"})
+    out = value_shares(history, Intake(share_price="100", share_price_currency="HKD", share_price_date=date(2026, 12, 31)))
+    said = " ".join(out.explained)
+    assert "P/E of the peers gives HKD 150.00" in said and "EV / EBITDA gives HKD" in said and "lower value is used" in said
+    assert "states net cash of" in said and "takes off net debt of" in said
+
+
+# ------------------------------------------------------------------ Y9
+def test_y9_a_source_keeps_its_real_address(store):
+    import httpx
+
+    from app.data.net import sends_on
+    from app.tools.services import SearchHit
+    from .fakes import web
+    link, real, lost = "https://vertexaisearch.cloud.google.com/grounding-api-redirect/abc", "https://www.example.com/news/1", "https://vertexaisearch.cloud.google.com/grounding-api-redirect/lost"
+    assert sends_on(link) and sends_on("https://www.google.com/url?q=x") and not sends_on(real) and not sends_on("https://www.google.com/finance")
+    case = listed_case(store)
+    store.set_questions(case.id, make_questions("equity"))
+    ctx = make_context(store, case, web=web({link: httpx.Response(302, headers={"location": real}), real: httpx.Response(403), lost: httpx.Response(500)}))
+    for address in (link, lost):
+        ctx.search_hits[address] = SearchHit("A story", address, "Good Company Limited opened a new plant in December.", date(2026, 12, 1))
+    assert "document_id" in call_tool(ctx, "business", "fetch_page", {"url": link})
+    assert [document.url for document in store.documents(case.id)] == [real]
+    assert "temporary link" in call_tool(ctx, "business", "fetch_page", {"url": lost})["error"] and len(store.documents(case.id)) == 1
+
+
+# ------------------------------------------------------------------ Y10 and Y12 to Y15
+SALES = """CONSOLIDATED INCOME STATEMENT
+For the year ended 31 December 2025
+2025 2024
+RMB’Million RMB’Million
+Revenues
+Value-added Services 369,281 319,168
+Marketing Services 144,973 121,374
+FinTech and Business Services 229,435 211,956
+Others 8,077 7,759
+6 751,766 660,257
+Operating profit 241,562 208,099
+Profit before income tax 277,249 241,485
+Income tax expense (47,448) (45,018)
+Profit for the year 229,801 196,467"""
+
+
+def view_fact(number, item, value=None, *, company="Good Company Limited", text=None, end=date(2025, 12, 31), start=None, scope="group", tier="A", document="d1", currency="RMB", unit="currency", quote="q", question="EQ-3"):
+    fact = SimpleNamespace(id=f"f{number}", item=item, value=value, text_value=text, company=company, period_end=end, period_start=start, scope=scope, tier=tier, currency=currency, scale="million" if unit == "currency" else "one", unit=unit, quote=quote, question_id=question, document_id=document, page_number=number, page_id=f"p{number}")
+    fact.citation = SimpleNamespace(pages=[SimpleNamespace(text=f"p. {number}")])
+    return fact
+
+
+def builder(facts, **more):
+    from app.export.record import Builder, Sources
+    made = object.__new__(Builder)
+    case = SimpleNamespace(company=SimpleNamespace(legal_name="Good Company Limited", stock_code="0999.HK"), as_of_date=AS_OF, goal="equity")
+    made.data, made.case, made.goal, made.kind = SimpleNamespace(facts=facts, ratios=[], market_value=None, **more), case, "equity", "ordinary"
+    made.by_id, made.ratios, made.cite = {fact.id: fact for fact in facts}, {}, Sources(SimpleNamespace(facts=facts, ratios=[]))
+    return made
+
+
+def test_y10_revenue_by_segment_is_read_and_shown_by_code(store):
+    from app.tools.statements import revenue_parts
+    totals = {date(2025, 12, 31): D(751766), date(2024, 12, 31): D(660257)}
+    parts = revenue_parts([("p", SALES)], totals, "million")
+    assert [(name, int(line.amount)) for name, line in parts if line.end.year == 2025] == [("Value-added Services", 369281), ("Marketing Services", 144973), ("FinTech and Business Services", 229435), ("Others", 8077)]
+    assert revenue_parts([("p", SALES.replace("8,077 7,759", "9,077 7,759"))], totals, "million") == []  # They don't add up
+    assert revenue_parts([("p", SALES.replace("Marketing Services", "Hong Kong").replace("Value-added Services", "Mainland China"))], totals, "million") == []  # Places aren't segments
+    ctx, case = tencent(store, SUMMARY, SALES)
+    fill_statements(ctx)
+    facts = [view_fact(number, fact.item, fact.value, text=fact.text_value, end=fact.period_end, start=fact.period_start, scope=fact.scope) for number, fact in enumerate(store.facts(case.id)) if fact.item == "segment_revenue"]
+    table, _ = builder(facts)._table_segments({}, [])
+    assert table.rows[0] == ["Value-added Services", "369.3", "49%", "+16%"] and len(table.rows) == 4 and "31 December 2025" in table.caption
+    [said] = builder([])._table_segments({}, [])
+    assert said.text.startswith("Not found: revenue by segment")
+
+
+def test_y10_every_peer_needs_a_reason():
+    from app.export.record import NO_REASON, _gaps_in_tables, Part
+    facts = [view_fact(1, "peer_pe", "15.1", company="NetEase", unit="ratio", currency=None), view_fact(2, "peer_pe", "11.3", company="Kuaishou", unit="ratio", currency=None), view_fact(3, "peer_pe", "19.7", company="Meituan", unit="ratio", currency=None, text="forecast 2026 P/E"),
+             view_fact(4, "peer_reason", text="Runs short videos and live streams in the same market", company="Kuaishou")]
+    row = SimpleNamespace(cells={"Company": "NetEase"}, text="Sells online games to the same players", fact_ids=["f1"], ratio_ids=[], kind="judgement", citation_result=None)
+    table = builder(facts)._table_peers({}, [row])[0]
+    said = {cells[0]: cells[1] for cells in table.rows}
+    assert said["NetEase"].startswith("Sells online games") and said["Kuaishou"].startswith("Runs short videos") and said["Meituan"] == NO_REASON
+    assert any("forecast" in cells[2] for cells in table.rows if cells[0] == "Meituan")  # Of a report from before: never passed off as past earnings
+    assert _gaps_in_tables({"peers": Part(key="peers", title="Peers", items=[table])}) == ["No reason is given for comparing with Meituan"]
+
+
+def test_y10_coming_events_stand_first():
+    made = builder([])
+    dates = ["3 November 2026", "No date known", "March 2027", "2026-12-31", "15 January 2027", "2027"]
+    assert sorted(dates, key=made._coming) == ["15 January 2027", "March 2027", "2027", "No date known", "2026-12-31", "3 November 2026"]
+
+
+def test_y13_the_shareholders_are_never_cut():
+    long = "MIH Internet Holdings B.V., controlled by Naspers Limited through its majority-owned subsidiary Prosus N.V., held 2,079,512,000 shares at 31 December 2025, which is 22.80% of all the shares in issue at that date"
+    table = builder([view_fact(1, "substantial_shareholder", text=long, question="COM-1")])
+    table._price, table._newest = (lambda: ("", None, "", None)), (lambda names: None)
+    row = next(cells for cells in table._table_key_facts({}, [])[0].rows if cells[0] == "Main shareholders")
+    assert "22.80% of all the shares in issue at that date" in row[1] and "…" not in row[1]
+
+
+def test_y14_each_fact_stands_once_with_all_its_sources():
+    facts = [view_fact(1, "shares_outstanding", "9120235999", unit="shares", currency=None, document="d1"), view_fact(2, "shares_outstanding", "9120235999", unit="shares", currency=None, document="d2"), view_fact(3, "shares_outstanding", "9120000000", unit="shares", currency=None, document="d3"),
+             view_fact(4, "peer_pe", "15.1", company="NetEase", unit="ratio", currency=None), view_fact(5, "peer_pe", "15.1", company="NetEase Inc", unit="ratio", currency=None, document="d2"), view_fact(6, "shares_outstanding", "9120235999", unit="shares", currency=None, end=date(2024, 12, 31)),
+             view_fact(7, "segment_revenue", "100", text="Games", scope="segment"), view_fact(8, "segment_revenue", "100", text="Cloud", scope="segment")]
+    groups = [[fact.id for fact in same] for same in builder(facts)._once(facts)]
+    assert groups == [["f1", "f2"], ["f3"], ["f4", "f5"], ["f6"], ["f7"], ["f8"]]  # A source with another figure stays a row of its own
+
+
+def test_y15_the_final_check_looks_inside_the_tables():
+    from app.export.record import _gaps_in_tables, Part, _table
+    years = Part(key="results-over-time", title="Results over time", items=[_table("Full years", [("RMB million", 30), ("2024", 20), ("2025", 20), ("Change, 2025", 30)], [["Revenue", "1", "2", "+100%"], ["Operating cash flow", "Not found", "Not found", "–"]])])
+    found = _gaps_in_tables({"results-over-time": years})
+    assert found == ["“Results over time” has 2 full years and not three", "“Operating cash flow” in “Results over time” has no figure for any year"]
+
+
+def test_y12_no_section_makes_more_points_than_it_may(store):
+    """A live report had four main risks in "Our view", because a rewrite had split one sentence."""
+    from app.agents.writing import keep_limits
+    from app.data.store import new_id
+    from app.schemas import Section, Sentence
+    ctx, case = tencent(store, INCOME)
+    report = store.start_report(case.id)
+    say = lambda text, **cells: Sentence(id=new_id("sent"), text=text, kind="judgement", cells=cells)  # noqa: E731
+    parts = [("One line", "The cash is there"), ("Reason", "Sales grew fast"), ("Reason", "Debt is low"), ("Reason", "Margins are wide"), ("Reason", "Users are loyal"), ("Main risk", "Spending rose sharply"), ("Main risk", "A court may fine it"), ("What would change it", "A new audited report")]
+    store.save_section(case.id, report.id, Section(key="decision_summary", sentences=[say("Analysis result: Hold."), *(say(text, Part=part) for part, text in parts)]))
+    store.save_section(case.id, report.id, Section(key="business", sentences=[say(text) for text in ("It sells games.", "It runs a chat app.", "It rents out computers.", "It lends small sums.", "It owns a studio.", "It publishes books.")]))
+    assert keep_limits(ctx) == 4
+    held = {section.key: section for section in store.report(case.id).sections}
+    assert [sentence.cells.get("Part") for sentence in held["decision_summary"].sentences] == [None, "One line", "Reason", "Reason", "Reason", "Main risk", "What would change it"]
+    assert len(held["business"].sentences) == 4 and keep_limits(ctx) == 0
+
+
+def test_y12_what_we_couldnt_confirm_has_five_rows():
+    from app.settings import report_formats
+    assert report_formats()["shared"]["unconfirmed"]["most"] == 5

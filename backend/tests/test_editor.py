@@ -168,7 +168,7 @@ def test_bad_html_is_cleaned_before_it_is_saved(lender):
     made = client.get(f"{base}/document", headers=alice).json()
     made["sheets"][1]["html"] = "<h1 onclick='x()'>Our view</h1><script>steal()</script><img src=x onerror=steal()><p class='call evil' style='position:fixed'>Kept</p>"
     saved = client.put(f"{base}/document", json={"report_id": made["report_id"], "sheets": made["sheets"]}, headers=alice).json()
-    assert saved["sheets"][1]["html"] == '<h1>Our view</h1><p class="call">Kept</p>'
+    assert saved["sheets"][1]["html"].startswith('<h1>Our view</h1><p class="call">Kept</p>') and "script" not in saved["sheets"][1]["html"]  # The disclosure note follows (A2.7)
     client.delete(f"{base}/document", headers=alice)
 
 

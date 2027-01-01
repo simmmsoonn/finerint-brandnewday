@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 
 from ..agents.crucial import WITHOUT, share_count
 from ..agents.deciding import final_decision
-from ..agents.gaps import in_order
+from ..agents.gaps import in_order, partly_open
 from ..agents.selecting import changes_of, price_lines
 from ..data.sessions import Owner
 from ..export.citations import Citation, Citer
@@ -158,6 +158,7 @@ class ValuationView(BaseModel):
     dcf: DcfDetails | None
     target: TwelveMonthTarget | None = None  # Null for older runs
     yearly: list[YearlyTable] = Field(default_factory=list)  # Empty for older runs, and without a usable price or value
+    explained: list[str] = Field(default_factory=list)  # Why two figures that look alike differ. Empty for older runs
     second_look: str | None = None  # Why a second result makes this a Hold at best
     missing: list[str]
     limits_confidence: list[str]
@@ -186,6 +187,7 @@ class ReportView(BaseModel):
     claims: list[Claim]
     gaps: list[Gap]
     coverage: list[Question]
+    partly_open: list[str] = []  # Verified questions of which an important part is still missing. Show them as partly confirmed
     facts: list[FactView]
     sources: list[Document]
     source_labels: dict[str, str]  # Document ID -> its short name
@@ -286,7 +288,7 @@ def collect(owner: Owner, case_id: str) -> ReportView:
     run, found = store.latest_run(case_id), share_count(store, case)
     worth = money(Decimal(case.intake.share_price) * Decimal(found.count), case.intake.share_price_currency) if found and case.intake.share_price else None
     return ReportView(case=view(owner, case), report=report, verdict=verdict, decisions=store.decisions(case_id), ratios=store.ratios(case_id), findings=store.findings(case_id), conflicts=store.conflicts(case_id), claims=store.claims(case_id),
-                      gaps=in_order(store.gaps(case_id), {question.id for question in store.questions(case_id) if question.critical}, case.goal, case.company_type), coverage=store.questions(case_id), facts=facts, sources=list(documents.values()), source_labels=citer.labels, citations=citations, models=run["models"] if run else {},
+                      gaps=in_order(store.gaps(case_id), {question.id for question in store.questions(case_id) if question.critical}, case.goal, case.company_type), coverage=store.questions(case_id), partly_open=sorted(partly_open(store.questions(case_id), store.gaps(case_id))), facts=facts, sources=list(documents.values()), source_labels=citer.labels, citations=citations, models=run["models"] if run else {},
                       levels=level_rules(store.ratios(case_id), case.goal), valuation=valuation_view(_saved_valuation(store, case_id)), edited=bool(report and store.report_edit(case_id, report.id)),
                       changes=_changes(stored, pages_of, case), started_without=[text.removeprefix(WITHOUT) for text in case.assumptions if text.startswith(WITHOUT)], left_out=[text for text in case.assumptions if LEFT_OUT.search(text)], price_note=price_lines(case, stored, pages_of, found.count if found else None), market_value=worth)
 

@@ -8,6 +8,7 @@ figures:
   cost_of_sales: {kind: flow, text: "Cost of sales or cost of revenue"}
   operating_profit: {kind: flow, text: "Profit or loss from operations. A loss is negative"}
   ebit: {kind: flow, text: "Earnings before interest and tax, only if the company states it"}
+  segment_revenue: {kind: flow, rare: true, text: "Revenue of one business segment for a full year. scope = segment, text_value = the segment's name as the company prints it. One fact for each segment and year"}
   depreciation_amortisation: {kind: flow, text: "Total depreciation and amortisation"}
   adjusted_ebitda: {kind: flow, text: "The company's own adjusted EBITDA"}
   ebitda_adjustments_published: {kind: text, text: "yes, if a full reconciliation of adjusted EBITDA is published"}

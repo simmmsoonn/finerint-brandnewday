@@ -11,7 +11,7 @@ from urllib.parse import unquote, urljoin, urlsplit
 from pydantic import Field
 
 from ..agents.common import looks_like_orders
-from ..data.net import Blocked, ServiceError, blocked_site
+from ..data.net import Blocked, ServiceError, blocked_site, sends_on
 from ..data.reader import Unreadable, file_date, html_blocks, html_pages, published_date, read_file
 from ..data.store import DuplicateDocument, NotFound
 from ..rules.figures import company_words, same_company
@@ -229,8 +229,11 @@ def _fetch(ctx: "Context", args: FetchPage) -> dict[str, Any]:
     except (Blocked, ServiceError) as error:
         if _closed_to_us(error):
             ctx.refused_sites.add(site)
-        if hit and not blocked_site(args.url) and hit.extract:  # The search service's own extract still has a source and a link
-            return _store_web(ctx, args.url, f"{hit.title} (search extract)", hit.extract, hit.published, [hit.extract], note=f"The page itself couldn't be read ({error}), so the search extract was stored. It is a weak source: look for a second one before you rely on a figure from it")
+        address = args.url if not sends_on(args.url) else getattr(error, "address", args.url)  # Where a search service's link led, even if that page doesn't let us in
+        if sends_on(address):
+            raise ToolProblem("This is a temporary link of a search service, and the page behind it couldn't be found. Use another source with its own address") from error
+        if hit and not blocked_site(address) and not _by_hand_only(address) and hit.extract:  # The search service's own extract still has a source and a link
+            return _store_web(ctx, address, f"{hit.title} (search extract)", hit.extract, hit.published, [hit.extract], note=f"The page itself couldn't be read ({error}), so the search extract was stored. It is a weak source: look for a second one before you rely on a figure from it")
         raise
     kind = _kind_of(ctx, args.url, page.url)
     trusted = kind in ("regulator_record", "company_announcement", "marketing")

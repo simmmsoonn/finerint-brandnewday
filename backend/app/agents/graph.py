@@ -19,12 +19,12 @@ from .checking import run_cross_check, worth_another_round
 from .context import Context, Stopped
 from .crucial import refresh_without
 from .deciding import run_calculation, run_decision
-from .gaps import tidy_gaps
+from .gaps import close_answered, tidy_gaps
 from .intake import OUT_OF_SCOPE, run_intake
 from .models import ModelFailed
 from .research import run_research
 from .updating import check_update, run_update
-from .writing import WritingFailed, leave_out_unsupported, run_verification, run_writing
+from .writing import WritingFailed, keep_limits, leave_out_unsupported, run_verification, run_writing
 
 log = logging.getLogger("finerint")
 WORKING = ("intake", "researching", "cross_checking", "calculating", "deciding", "writing", "verifying")
@@ -80,6 +80,7 @@ def build_graph(ctx: Context):
 
     def calculating(state: RunState) -> dict:
         tidy_gaps(ctx)  # Before the decision and the report read them
+        close_answered(ctx)
         refresh_without(ctx.store, ctx.case_id)  # A researcher can have found the report that was missing
         results = run_calculation(ctx)
         return move("deciding", verdict_inputs=results.inputs.model_dump(mode="json"), valuation=describe_valuation(results.valuation) if results.valuation else None)
@@ -98,6 +99,7 @@ def build_graph(ctx: Context):
         if weak and rewrites < config()["limits"]["report_rewrites"]:
             return move("writing", rewrites=rewrites + 1)
         removed = leave_out_unsupported(ctx)
+        keep_limits(ctx)
         ctx.store.set_report_state(ctx.case_id, ctx.store.report(ctx.case_id).id, "finished")
         return move("finished", unsupported=removed)
 

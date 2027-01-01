@@ -66,6 +66,9 @@ limits:
 # One question about a case. Characters keep the request small, and so the answer fast.
 chat: {history_messages: 8, corrections: 1, seconds: 120, facts: 110, facts_with_quote: 45, quote_characters: 220, passages: 6, passage_characters: 900, report_sentences: 14, message_characters: 1500, sources_added_by_code: 3}
 
+# Before the report, each gap is compared with this many facts that share its words, whatever question they were saved for.
+gap_check: {facts: 8}
+
 # How old a "latest" figure may be at the cut-off date. A half-yearly bank's newest results can be about six months old.
 fresh_within_days: {latest_quarter_profit: 200, deposits_change_quarter: 200}
 # Figures that the decision turns on. If none of a group's names is saved after round 1, round 2 looks for it by name.

@@ -57,6 +57,8 @@ class ScriptedModels:
         """The event checker. A passage that says "in compliance" or "could" isn't an event. The passage checker agrees with everything."""
         if "shown" in answer.model_fields:
             return answer(shown="all")
+        if "answered" in answer.model_fields:  # The gap checker: what is called missing stays missing
+            return answer(answered=False)
         passage = json.loads(messages[1]["content"])["quote"].lower()
         happened = not any(word in passage for word in ("in compliance", "could", "no breach"))
         return answer(happened=happened, about_this_company=True, reason="Read the passage")

@@ -19,7 +19,7 @@ from ..tools import call_tool
 from ..tools.own_site import find_website, import_own_reports
 from ..tools.records import bonds_at_cost, coming_buffer, dated_deposits, dated_ratios, page_sources, read_by_column
 from ..tools.research import reportable_figures
-from ..tools.statements import Line, adjusted_ebitda, cash_notes, current_totals, expense_notes, quarter_results, share_counts, stated_free_cash, statement_figures, summary_years
+from ..tools.statements import Line, adjusted_ebitda, cash_notes, current_totals, expense_notes, quarter_results, revenue_parts, share_counts, stated_free_cash, statement_figures, summary_years
 from .checking import loose_ends, missing_history, missing_interim, missing_key_figures, plain_name, reconciliation_pages, relevant_questions
 from .common import as_json, case_facts, prompt
 from .context import Assignment, Stopped
@@ -193,6 +193,7 @@ def fill_statements(ctx: "Context") -> int:
             if "fact_id" in answer:
                 added += 1
                 good.add(key)
+        added += _save_segments(ctx, pages, printed, lines, homes)
         if "free_cash_flow" in homes and december:
             for line in stated_free_cash(pages):
                 key = (line.item, line.end, _months(line.start, line.end))
@@ -205,6 +206,23 @@ def fill_statements(ctx: "Context") -> int:
             call_tool(ctx, "financial", "save_fact", {"question_id": homes["ebitda_adjustments_published"], "item": "ebitda_adjustments_published", "text_value": "yes, the company's own table goes from its profit to adjusted EBITDA", "page_id": bridge.page_id, "quote": bridge.row})
     if added:
         ctx.say("financial", f"Code read {added} figures from the company's own financial statements")
+    return added
+
+
+def _save_segments(ctx: "Context", pages: list[tuple[str, str]], printed: list[Line], lines: list[Line], homes: dict[str, str]) -> int:
+    """Revenue by segment, if the rows above the company's total revenue add up to it."""
+    case = ctx.case
+    if "segment_revenue" not in homes or any(fact.item == "segment_revenue" for fact in ctx.store.facts(ctx.case_id)):
+        return 0
+    sales = [line for line in [*printed, *lines] if line.item == "revenue" and line.start and 350 <= (line.end - line.start).days <= 380]
+    if not sales:
+        return 0
+    scale, added = sales[0].scale, 0
+    for name, line in revenue_parts(pages, {line.end: abs(line.amount) for line in sales if line.scale == scale}, scale):
+        if 0 <= (case.as_of_date - line.end).days <= 800:
+            ctx.store.add_fact(ctx.case_id, question_id=homes["segment_revenue"], company=case.company.legal_name, scope="segment", item="segment_revenue", value=format(line.amount, "f"), text_value=name[:200], unit="currency", currency=line.currency, scale=line.scale, period_start=line.start, period_end=line.end,
+                               page_id=line.page_id, quote=line.row, saved_by="code")
+            added += 1
     return added
 
 

@@ -115,7 +115,7 @@ class _Drawer:
         left += (f"<h3>The main risk</h3><p>{view.main_risk}</p>" if view.main_risk else "") + (f"<h3>Conditions</h3>{_list(view.conditions)}" if view.conditions else "") + (f"<h3>What would change the decision</h3>{_list(view.would_change)}" if view.would_change else "")
         figures = "".join(f"<p>{e(label)}<br><b>{e(value)}</b></p>" for label, value in view.key_facts)
         side = f'<p>Confidence</p><p class="num">{e(view.confidence)}</p><p>{e(view.confidence_reason)}</p>' + (f"<p><b>How it was settled</b><br>{e(view.settled)}</p>" if view.settled else "") + (f"<hr>{figures}" if figures else "")
-        lacks = f'<p><b>This report isn’t complete:</b> {e(". ".join(self.content.problems))}.</p>' if self.content.problems else ""
+        lacks = f'<p><b>This report isn’t complete:</b> {e(". ".join(self.content.problems[:4]))}{f", and {len(self.content.problems) - 4} more" if len(self.content.problems) > 4 else ""}.</p>' if self.content.problems else ""
         without = f'<p><b>This result was made without:</b> {e(" ".join(stop(text) for text in view.without))}</p>' if view.without else ""
         return Sheet(id="view", title="Our view", html=f'<h1>Our view</h1><p class="call">{e(view.verdict)}</p>{lacks}{without}<div class="side"><div>{left}</div><aside>{side}</aside></div><p class="rule"><b>Rule behind the decision</b><br>{e(view.rule)}</p>{about(self.content.disclosure)}')
 

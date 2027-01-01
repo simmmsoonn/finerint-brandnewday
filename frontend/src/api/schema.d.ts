@@ -151,7 +151,7 @@ export interface paths {
         };
         /**
          * Share Price
-         * @description From a market data service that allows it. Never an error: without a key or an answer, the person types the price.
+         * @description From Yahoo Finance, or the backup service. Never an error: without an answer, the person types the price.
          */
         get: operations["share_price_api_companies_price_get"];
         put?: never;
@@ -1811,6 +1811,11 @@ export interface components {
             gaps: components["schemas"]["Gap"][];
             /** Coverage */
             coverage: components["schemas"]["Question"][];
+            /**
+             * Partly Open
+             * @default []
+             */
+            partly_open: string[];
             /** Facts */
             facts: components["schemas"]["FactView"][];
             /** Sources */
@@ -1915,7 +1920,7 @@ export interface components {
         };
         /**
          * SharePriceView
-         * @description The last closing price on or before a date, for the price boxes. The person can always change it.
+         * @description The last price on or before a date, for the price boxes. The person can always change it.
          */
         SharePriceView: {
             /** Available */
@@ -2154,6 +2159,8 @@ export interface components {
             target?: components["schemas"]["TwelveMonthTarget"] | null;
             /** Yearly */
             yearly?: components["schemas"]["YearlyTable"][];
+            /** Explained */
+            explained?: string[];
             /** Second Look */
             second_look?: string | null;
             /** Missing */
@@ -2171,6 +2178,8 @@ export interface components {
             label: string;
             /** Headline */
             headline: string;
+            /** Disclosure */
+            disclosure: string;
             /** Step */
             step: string;
             /** Missing Information */

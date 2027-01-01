@@ -16,13 +16,16 @@ from typing import TYPE_CHECKING, Any, Iterable, Literal
 from pydantic import BaseModel, Field
 
 from ..agents.explain import in_words
+from ..agents.gaps import words_of
 from ..agents.formats import CLOSING, format_of, main_section, sections_of
 from ..rules.engine import about_a_loan
 from ..rules.equity import yearly_return
-from ..rules.figures import D, Fig, fact_amount, peer_name, same_company
+from ..rules.figures import D, Fig, fact_amount, forward_multiple, peer_name, same_company
+from ..rules.lacking import lacking, words_for
 from ..rules.prices import AUTOMATIC, price_origin
 from ..rules.prices import say as day_words
 from ..rules.results import NOT_FOUND, Results, fuller_lines, history_lines, latest_lines
+from ..rules.verdict import missing_reason, without_decision
 from ..schemas import Ratio, Sentence
 from ..settings import config, report_formats
 from .citations import source_link
@@ -31,9 +34,10 @@ if TYPE_CHECKING:
     from ..api.reports import FactView, ReportView
 
 ORIGINAL = "AI-generated report. Not reviewed by a person."
+NO_REASON = "No reason is stored"
 LEVELS = {"healthy": "Healthy", "warning": "Warning", "high": "High"}
 CLAIMS = {"proven": "Proven", "unproven": "Unproven", "contradicted": "Contradicted", "untested": "Untested"}
-STATUS = {"verified": "Verified", "single_source": "Single source", "conflicting": "Conflicting", "not_found": "Not found", "no_access": "No access", "open": "Open"}
+STATUS = {"partly": "Partly confirmed", "verified": "Verified", "single_source": "Single source", "conflicting": "Conflicting", "not_found": "Not found", "no_access": "No access", "open": "Open"}
 JUDGED = "Likelihood and impact are the agent’s judgement. They don’t change the decision."
 _WHY = {"not_found": "We looked and didn’t find it", "no_access": "The source couldn’t be opened", "limit_reached": "The research ended before it was found", "error": "A source failed while we looked", "not_disclosed": "The company doesn’t publish it"}
 _TOPICS = {"COM-1": "Company and owners", "COM-2": "Directors and managers", "COM-3": "Business and market", "COM-4": "Warning events", "COM-5": "Recent news", "EQ-1": "Growth", "EQ-2": "Profit and cash", "EQ-3": "Value", "EQ-4": "Use of capital", "EQ-5": "Minority shareholders", "EQ-6": "Events",
@@ -50,6 +54,9 @@ _OWN_RULE = {"K1", "K7", "L18", "S7", "S8", "M4"}
 _INTERNAL = re.compile(r"rule version|^In [A-Z]{3}$|^Shortfall after interest")  # Notes for the reviewers of the rules, and what the report shows elsewhere
 BY_CODE = ("Analysis result: ", "Model result: ", "This result was made without: ", "Verdict: ", "Conditions: ", "The numbers behind it: ", "Rule used: ", "Confidence: ", "12-month target", "Decided by ")
 _HOLDER = re.compile(r"holder|shareholder|stake|owner|interest_in_shares", re.I)
+
+
+_MONTH_NAMES = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
 
 
 class Metric(BaseModel):
@@ -227,6 +234,12 @@ class Sources:
         for sentence in sentences:
             ids += sentence.fact_ids if sentence.kind == "judgement" or sentence.fact_ids else [fact_id for item in sentence.ratio_ids if item in self._ratios for fact_id in self._ratios[item].input_fact_ids]
         return self.facts(ids)
+
+
+def one_line(text: str, goal: str, missing: list[str]) -> str:
+    """The reason in one line. If information is missing, it names what: "the proof is too thin" tells a reader nothing (Y8)."""
+    line, lacking = stop(without_decision(text, goal)).rstrip("."), missing_reason(missing)
+    return lacking if lacking and len(words_of(line) & words_of(lacking)) < 2 else line
 
 
 def _table(caption: str, columns: list[tuple[str, int]], rows: list[list[str]], places: list[str] | None = None) -> Item:
@@ -539,7 +552,7 @@ class Builder:
         change = [self.words(item) for item in by_part("What would change it")]
         change = [*change, *(plain(text) for text in (decision.would_change_verdict if decision else []) if len(change) < 3)][:4]
         more = "Information is missing, so this can change once it arrives" if verdict.missing_information else verdict.rule_used
-        line = next((stop(item.text).rstrip(".") for item in by_part("One line")), "")
+        line = one_line(next((item.text for item in by_part("One line")), ""), self.goal, verdict.rule_reasons if verdict.missing_information else [])
         facts = []
         for label, names in _FIGURES[self.kind]:
             fact = self._newest(names)
@@ -565,6 +578,19 @@ class Builder:
         rows = [item for item in said if item.cells or (part.get("table") == "checks" and len(item.ratio_ids) == 1 and item.ratio_ids[0] in self.ratios)]
         return rows, [item for item in said if item not in rows]
 
+    def _coming(self, text: str) -> tuple[int, int]:
+        """Coming events first, the next one at the top. Then those without a date, and then what has happened, the newest first."""
+        found = re.search(r"(20\d\d)", text)
+        if not found:
+            return 1, 0
+        month = next((number for number, name in enumerate(_MONTH_NAMES, 1) if re.search(rf"\b{name}", text, re.I)), None)
+        day = re.search(r"\b(\d{1,2})(?:st|nd|rd|th)?\b(?!\d)", text.replace(found[1], " "))
+        iso = re.search(r"20\d\d-(\d\d)(?:-(\d\d))?", text)
+        month, number = (int(iso[1]), int(iso[2] or 28)) if iso else (month or 12, int(day[1]) if day and month else 28)
+        when = int(found[1]) * 372 + month * 31 + min(number, 31)
+        today = self.case.as_of_date.year * 372 + self.case.as_of_date.month * 31 + self.case.as_of_date.day
+        return (0, when) if when >= today else (2, -when)
+
     def _row_table(self, part: dict[str, Any], rows: list[Sentence]) -> Item:
         cells = [[self.words(item) if name == part["words"] else e(item.cells.get(name) or "–") for name in part["columns"]] for item in rows]
         wide = 46 if len(part["columns"]) > 3 else 40 if len(part["columns"]) == 3 else 70
@@ -574,6 +600,8 @@ class Builder:
     def part(self, part: dict[str, Any], first_text: bool) -> Part:
         """One section: what the agent says, then what code shows. A section without any data keeps its title and says why it is empty."""
         rows, said = self._agent_rows(part)
+        if part["key"] == "price_events":
+            rows = sorted(rows, key=lambda row: self._coming(row.cells.get("Date", "")))
         if self.old:
             said = self.said("company_snapshot") if first_text else self.said("analysis") if part.get("main") else said
         items = self._paragraphs(said)
@@ -596,10 +624,30 @@ class Builder:
         dividend = self._newest(("dividend_per_share",))
         holders = [fact for fact in self.data.facts if _HOLDER.search(fact.item) and fact.question_id in ("COM-1", "EQ-5") and fact.tier != "D" and not re.search(r"pledge", fact.item) and (fact.unit == "percent" or fact.text_value)]
         holders = list({fact.item: fact for fact in holders}.values())[:3]
-        owned = "<br>".join(f"{e(short(fact.text_value, 170) if fact.text_value else f'{fact.item.replace(chr(95), chr(32)).capitalize()}: {self._amount(fact)}')}{self.cite.facts([fact.id])}" for fact in holders)
+        owned = "<br>".join(f"{e(stop(fact.text_value) if fact.text_value else f'{fact.item.replace(chr(95), chr(32)).capitalize()}: {self._amount(fact)}')}{self.cite.facts([fact.id])}" for fact in holders)  # Never cut: a share or a name can stand at the end (Y13)
         made = [["Stock code", e(company.stock_code or NOT_FOUND)], ["Price", f"{e(text)}{f' at {long_date(day)}' if day else ''}. {source}" if text else "Not found. No share price was given"], ["Market value", e(self.data.market_value or NOT_FOUND)],
                 ["Main shareholders", owned or NOT_FOUND], ["Dividend", f"{e(self._amount(dividend))} a share{f', {self._when(dividend)}' if dividend.period_end else ''}{self.cite.facts([dividend.id])}" if dividend else NOT_FOUND]]
         return [_table("", [("Item", 24), ("Detail", 76)], made)]
+
+    def _table_segments(self, part, rows) -> list[Item]:
+        """Each segment's revenue, its share and its change (O6). Code read the rows and checked that they add up to the whole."""
+        if self.kind != "ordinary":
+            return []
+        found: dict[str, dict[date, FactView]] = {}
+        for fact in self.data.facts:
+            if fact.item == "segment_revenue" and fact.value and fact.text_value and fact.period_end and fact.tier in ("A", "B", "C") and same_company(fact.company, self.case.company.legal_name):
+                found.setdefault(fact.text_value.strip(), {}).setdefault(fact.period_end, fact)
+        ends = sorted({end for held in found.values() for end in held}, reverse=True)[:2]
+        now = ends[0] if ends else None
+        shown = [(name, held) for name, held in found.items() if now in held]
+        whole = sum((fact_amount(held[now]) for _, held in shown), Decimal(0))
+        if len(shown) < 2 or whole <= 0:
+            return [_p("Not found: revenue by segment. The reports that we could read don’t print it in a table that adds up to the whole.")]
+        size, unit = (Decimal(10) ** 9, "billion") if whole >= Decimal(10) ** 11 else (Decimal(10) ** 6, "million")
+        before = ends[1] if len(ends) > 1 and 350 <= (ends[0] - ends[1]).days <= 380 else None
+        change = lambda held: f"{(fact_amount(held[now]) / fact_amount(held[before]) - 1) * 100:+.0f}%".replace("-", "−") if before in held and fact_amount(held[before]) > 0 else NOT_FOUND  # noqa: E731
+        cells = [[e(name), f"{fact_amount(held[now]) / size:,.1f}", f"{fact_amount(held[now]) / whole * 100:.0f}%", change(held)] for name, held in sorted(shown, key=lambda entry: -fact_amount(entry[1][now]))]
+        return [_table(f"Revenue by segment, year to {long_date(now)}", [(f"{shown[0][1][now].currency} {unit}", 40), ("Revenue", 20), ("Share", 20), ("Change in a year", 20)], cells), _note(f"Sources:{self.cite.facts(held[now].id for _, held in shown)}.")]
 
     def _amount(self, fact: "FactView") -> str:
         value = fact_amount(fact)
@@ -637,6 +685,8 @@ class Builder:
             return [_p("Not found. No results of a full year are stored.")]
         years = self.history.full_years()
         half = "The last column is part of a year. Don’t compare it with a full year." if len(years) < len(self.history.periods) else ""
+        if len(years) < 3:
+            half = f"{half} Only {len(years)} full year{'s are' if len(years) > 1 else ' is'} stored: a report prints two, and the sources that we could read don’t show an earlier one.".strip()
         return [self._results(self.history, "Full years" + (" and the newest part of a year" if half else ""), (years[-2], years[-1]) if len(years) > 1 else None, f"Change, {self.history.periods[years[-1]].label}" if years else ""), self._cited(self.history, half)]
 
     def _table_checks(self, part, rows) -> list[Item]:
@@ -649,8 +699,12 @@ class Builder:
         if shown:
             cells = [[f"{e(ratio.name)}{', estimate' if ratio.estimate else ''}<br>{e(self._as_at(ratio))}".removesuffix("<br>"), f"<b>{e(self._result(ratio))}</b>", LEVELS[ratio.level] if ratio.level else "–", " ".join(filter(None, [self.words(said[ratio.id]) if ratio.id in said else "", e(self._meaning(ratio))]))] for ratio in shown]
             made += [_table("The ratios that matter", [("Check", 26), ("Result", 15), ("Level", 13), ("What it means", 46)], cells), _note(f"{e(stop(self.verdict.review_status))} The appendix shows how each one is worked out.")]
-        if missing := list(dict.fromkeys(ratio.name for ratio in base if ratio.result == "not_found")):
-            made.append(_p(f"Not found: {e(', '.join(missing))}. A figure that they need isn’t in the sources."))
+        if missing := list({ratio.code: ratio for ratio in base if ratio.result == "not_found"}.values()):
+            needs = lacking(self.goal, self.kind, self.case.company.legal_name, [fact for fact in self.data.facts if fact.tier != "D"])
+            named = [f"{ratio.name} (needs {' and '.join(words_for(*pair) for pair in needs[ratio.code])})" for ratio in missing if ratio.code in needs]
+            rest = [ratio.name for ratio in missing if ratio.code not in needs]
+            made += [_p(f"Not found: {e('; '.join(named))}.")] if named else []
+            made += [_p(f"Not found: {e(', '.join(rest))}. A figure that they need isn’t in the sources.")] if rest else []
         made += [_p(re.sub(r"\d{4}-\d\d-\d\d", lambda found: short_date(date.fromisoformat(found[0])), plain(text))) for text in self.data.left_out]
         return made
 
@@ -700,8 +754,15 @@ class Builder:
         if not peers:
             return [_p(f"Not found. No usable figures of similar companies are stored, and the rule needs at least {config()['equity']['minimum_peers']}. So they don’t count in the valuation.")]
         why = {item.cells.get("Company", ""): item for item in rows}
-        reason = lambda company: next((self.words(item) for name, item in why.items() if name and same_company(name, company)), "–")  # noqa: E731
-        times = lambda fact: f"{D(fact.value).quantize(Decimal('0.1'))}x" if fact else NOT_FOUND  # noqa: E731
+        told_by = {fact.company: fact for fact in self.data.facts if fact.item == "peer_reason" and fact.text_value}
+
+        def reason(company: str) -> str:
+            """Why this company is a fair comparison (A4.4). A dash isn't a reason."""
+            if said := next((self.words(item) for name, item in why.items() if name and same_company(name, company)), None):
+                return said
+            fact = next((fact for name, fact in told_by.items() if same_company(name, company)), None)
+            return f"{e(stop(fact.text_value))}{self.cite.facts([fact.id])}" if fact else NO_REASON
+        times = lambda fact: f"{D(fact.value).quantize(Decimal('0.1'))}x{', forecast' if forward_multiple(fact.text_value, fact.quote) else ''}" if fact else NOT_FOUND  # noqa: E731
         cells = [[e(company), reason(company), *(times(held.get(item)) + (self.cite.facts([held[item].id]) if item in held else "") for item, _ in names)] for company, held in peers.items()]
         used = {"peer_pe": self._main("PE"), "peer_ev_ebitda": self._main("EV_EBITDA")}
         told = {item: re.search(r"Median of (\d+) peers: ([\d.]+x)", " ".join(ratio.notes)) for item, ratio in used.items() if ratio}  # What the valuation used: peers with a loss or a collapsed profit are left out (A4.4)
@@ -741,6 +802,7 @@ class Builder:
             made.append(_table("What happens if the main assumptions change", [("Change", 50), ("Value", 25), ("Yearly return", 25)], [[e(name), f"{money_} {_each(value)}", back(value)] for name, value in change if value]))
             if dcf.growth_the_price_needs:
                 made.append(_p(f"<b>What the price expects.</b> Today’s price needs sales to change by about {_percent(dcf.growth_the_price_needs)} in the first year. Last year they changed by {_percent(dcf.last_growth)}."))
+        made += [_p(f"<b>Why two figures differ.</b> {plain(text)}") for text in valuation.explained]
         made += [_p(f"<b>12-month target.</b> {text}") for text in [self._target()] if text]
         if valuation.second_look:
             made.append(_p(f"<b>A second look.</b> {plain(valuation.second_look)}"))
@@ -828,7 +890,7 @@ class Builder:
         """Nothing is lost: every saved fact, every ratio with its inputs, every question, and what the main report only counts (O9)."""
         order = {question.id: place for place, question in enumerate(self.data.coverage)}
         facts = sorted(self.data.facts, key=lambda fact: (order.get(fact.question_id, 99), fact.item, fact.period_end or date.min))
-        cells = [[e(_TOPICS.get(fact.question_id, "Other")), self._fact(fact), e(self._when(fact)) or "–", self.cite.facts([fact.id]).strip(" []") or "–"] for fact in facts]
+        cells = [[e(_TOPICS.get(same[0].question_id, "Other")), self._fact(same[0]), e(self._when(same[0])) or "–", self.cite.facts([fact.id for fact in same]).strip(" []") or "–"] for same in self._once(facts)]
         made = [_table("Every saved fact, by topic", [("Topic", 17), ("Fact", 51), ("Date", 18), ("Source", 14)], cells)] if cells else []
         named = {fact.id: fact for fact in self.data.facts}
         ratios = [ratio for ratio in self.data.ratios if ratio.result != "not_found"]
@@ -846,13 +908,29 @@ class Builder:
         if self.case.assumptions and not self.old:
             made += [Item(kind="h3", text="Assumptions"), Item(kind="ul", items=list(map(plain, self.case.assumptions)))]
         if self.data.coverage:
-            made.append(_table("Every question and its status", [("No.", 8), ("Question", 70), ("Status", 22)], [[str(number), e(question.text) + (" *" if question.critical else ""), STATUS[question.status]] for number, question in enumerate(self.data.coverage, 1)]))
+            made.append(_table("Every question and its status", [("No.", 8), ("Question", 70), ("Status", 22)], [[str(number), e(question.text) + (" *" if question.critical else ""), STATUS["partly" if question.id in self.data.partly_open else question.status]] for number, question in enumerate(self.data.coverage, 1)]))
             if any(question.critical for question in self.data.coverage):
                 made.append(_note("* Critical questions decide the confidence."))
         gaps = list({gap.item.casefold(): gap for gap in self.data.gaps}.values())[report_formats()["shared"]["unconfirmed"]["most"]:]
         if gaps:
             made.append(_table("More that we couldn’t confirm", [("Missing", 36), ("Why", 26), ("What would settle it", 38)], [[plain(gap.item).rstrip("."), _WHY[gap.reason], plain(gap.request)] for gap in gaps]))
         return made
+
+    def _once(self, facts: list["FactView"]) -> list[list["FactView"]]:
+        """Each fact once, with all its sources (Y14). Two sources that give different figures stay two rows, so the difference can be seen."""
+        groups: dict[tuple, list[FactView]] = {}
+        names: list[str] = []
+        for fact in facts:
+            name = next((known for known in names if known == fact.company or same_company(known, fact.company)), None)
+            if name is None:
+                names.append(name := fact.company)
+            if fact.value is None:
+                key = (name, fact.item, re.sub(r"\W+", " ", (fact.text_value or fact.quote).casefold()).strip())
+            else:
+                part = re.sub(r"\W+", " ", (fact.text_value or "").casefold()).strip() if fact.scope == "segment" else ""
+                key = (name, fact.item, fact_amount(fact), fact.currency, fact.period_end, bool(fact.period_start) and round((fact.period_end - fact.period_start).days / 30.4) if fact.period_end else 0, fact.scope, part)
+            groups.setdefault(key, []).append(fact)
+        return list(groups.values())
 
     def _fact(self, fact: "FactView") -> str:
         name = fact.item.replace("_", " ")
@@ -890,13 +968,13 @@ def content_of(store: Any, data: "ReportView") -> Content:
     if saved and saved.get("format") == FORMAT:
         return Content(**saved["content"])
     content = build_content(data)
-    content.problems = check_content(content, data.case.goal, loan=about_a_loan(data.case, data.sources))
+    content.problems = check_content(content, data.case.goal, loan=about_a_loan(data.case, data.sources), years=2 if data.case.borrower_type == "sme" else 3)
     store.save_report_content(data.case.id, data.report.id, {"format": FORMAT, "content": content.model_dump(mode="json")})
     return content
 
 
 # ------------------------------------------------------------------ the final check (O18, step 4)
-def check_content(content: Content, goal: str, *, loan: bool = True) -> list[str]:
+def check_content(content: Content, goal: str, *, loan: bool = True, years: int = 3) -> list[str]:
     """What a finished report lacks, by name. Empty if everything that its type needs is there, or says "Not found" with a reason."""
     kind, problems = format_of(goal), []
     there = {part.key: part for part in content.body}
@@ -918,6 +996,7 @@ def check_content(content: Content, goal: str, *, loan: bool = True) -> list[str
             problems.append(f"{words} is missing")
     if not content.view.reasons:
         problems.append("The reasons are missing")
+    problems += _gaps_in_tables(there, years)
     if len(content.metrics) > 4:
         problems.append("The cover has more than four numbers")
     if len(content.charts) > 2:
@@ -925,6 +1004,24 @@ def check_content(content: Content, goal: str, *, loan: bool = True) -> list[str
     drawn = {item.chart for part in content.body for item in part.items if item.chart}
     problems += [f"The chart “{chart.title}” isn’t in any section" for chart in content.charts if chart.id not in drawn]
     return problems
+
+
+def _gaps_in_tables(there: dict[str, Part], years: int = 3) -> list[str]:
+    """What a table lacks although the section is there: a year, a whole row, a segment table or the reason for a peer (Y15). years: a small company may only have two."""
+    found = []
+    tables = lambda key: [item for item in there[key].items if item.kind == "table"] if key in there else []  # noqa: E731
+    for table in tables("results-over-time"):
+        full = [column.name for column in table.columns[1:] if re.fullmatch(r"20\d\d|Year to .+", column.name)]
+        if len(full) < years:
+            found.append(f"“Results over time” has {len(full)} full year{'' if len(full) == 1 else 's'} and not {'three' if years == 3 else 'two'}")
+        found += [f"“{re.sub('<[^>]+>', '', row[0])}” in “Results over time” has no figure for any year" for row in table.rows if row[1:] and all(cell in (NOT_FOUND, "–", "") for cell in row[1:])]
+    for table in tables("peers"):
+        found += [f"No reason is given for comparing with {re.sub('<[^>]+>', '', row[0])}" for row in table.rows if len(row) > 1 and row[1] in (NO_REASON, "–")]
+    if "latest-results" in there and any("No results after the last full year" in item.text for item in there["latest-results"].items):
+        found.append("“Latest results” has no table")
+    if "business" in there and any(item.text.startswith("Not found: revenue by segment") for item in there["business"].items):
+        found.append("“The business” has no revenue by segment")
+    return found
 
 
 __all__ = ["Chart", "Content", "Item", "ORIGINAL", "build_content", "check_content", "e", "long_date", "main_section", "money", "short"]

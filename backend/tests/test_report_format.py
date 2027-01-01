@@ -59,7 +59,8 @@ def test_every_type_has_its_own_sections_in_order(served):
     own = [section["title"] for section in report_formats()["types"][goal]["sections"]]
     assert titles == ["Cover", "Our view", *own, "What doesn’t match", "Main risks", "What to do next", "What we couldn’t confirm", "Sources", "Appendix: full record"]
     html = "".join(sheet["html"] for sheet in made["sheets"])
-    assert "Model result" not in html and "isn’t complete" not in html  # The final check found everything
+    lacks = re.search(r"isn’t complete:</b> ([^<]*)", html)
+    assert "Model result" not in html and (lacks is None or all(re.match(r"“(Results over time|Latest results|The business|[^”]+” in “Results over time)|No reason", part) for part in lacks[1].split(". ")))  # Every section is there. What the test's two years lack inside a table is named (Y15)
     about = client.get(f"/api/cases/{case_id}/report", headers=alice).json()["verdict"]
     assert about["headline"].startswith("Analysis result: ")
 
@@ -75,11 +76,13 @@ def test_the_final_check_names_what_is_missing(store):
     """"Done when": removing one required item makes the check fail and name it (O18)."""
     ctx = whole_run(store, ScriptedModels(verdicts=("hold",) * 3), goal="equity")
     content = build_content(collect(SimpleNamespace(store=store, user_id="u"), ctx.case_id))
-    assert check_content(content, "equity") == []
+    inside = check_content(content, "equity")  # Only what its tables lack: the test company has two years
+    assert all("Results over time" in problem or "revenue by segment" in problem or "Latest results" in problem for problem in inside)
     for part in content.body:
         less = content.model_copy(update={"body": [other for other in content.body if other.key != part.key]})
         assert any(part.title in problem for problem in check_content(less, "equity")), part.title
-    assert check_content(content.model_copy(update={"headline": ""}), "equity") == ["The reason in one line is missing"]
+    assert set(check_content(content.model_copy(update={"headline": ""}), "equity")) - set(inside) == {"The reason in one line is missing"}
+    assert set(check_content(content.model_copy(update={"disclosure": ""}), "equity")) - set(inside) == {"The disclosure note close to the decision is missing"}  # Y2
 
 
 def test_every_high_ratio_and_every_fact_is_in_the_report(served):
@@ -91,7 +94,8 @@ def test_every_high_ratio_and_every_fact_is_in_the_report(served):
         if ratio["case_name"] == "base" and ratio["variant"] == "main" and ratio["level"] in ("high", "warning"):
             assert ratio["name"] in main and ratio["display"] in main
     facts = sheets["appendix"].split("How each ratio was worked out")[0]
-    assert facts.count("<tr>") == len(data["facts"]) + 1
+    told = {(fact["company"], fact["item"], fact["value"], fact["scale"], fact["currency"], fact["period_start"], fact["period_end"], fact["scope"], None if fact["value"] and fact["scope"] != "segment" else fact["text_value"]) for fact in data["facts"]}
+    assert facts.count("<tr>") == len(told) + 1  # Each one once, with all its sources (Y14)
 
 
 # ------------------------------------------------------------------ what a section may hold (W13, O14)

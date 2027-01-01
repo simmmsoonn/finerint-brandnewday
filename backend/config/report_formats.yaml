@@ -20,7 +20,7 @@ types:
     charts: [value_range, results]
     sections:
       - {key: key_facts, title: Key facts, written: false, table: key_facts}
-      - {key: business, title: The business, most: 4, questions: [COM-1, COM-3, EQ-1], items: "revenue|cost_of_sales|largest_customer.*|segment_.*|.*_market_share.*", needs: "What it sells, its revenue by segment, and what drives growth."}
+      - {key: business, title: The business, most: 4, questions: [COM-1, COM-3, EQ-1], items: "revenue|cost_of_sales|largest_customer.*|segment_.*|.*_market_share.*", table: segments, needs: "What it sells, which segment matters most, and what drives growth. Code shows each segment's revenue, share and change in a table, so only say what they mean."}
       - {key: latest_results, title: Latest results, most: 4, questions: [EQ-1, COM-5], items: "revenue|quarter_revenue.*|cost_of_sales|operating_profit|net_profit.*|latest_quarter_.*|free_cash_flow.*|operating_cash_flow|capital_spending|net_cash_stated|net_debt_stated|deposits.*|cet1_ratio|bad_loan_ratio",
          table: latest, needs: "What the newest quarter or half-year shows against the same period a year ago, and why it changed. Only the newest period. Say it first if the picture got worse."}
       - {key: results_over_time, title: Results over time, most: 3, questions: [EQ-1], items: "revenue|cost_of_sales|gross_margin|operating_profit|net_profit.*|earnings_per_share|free_cash_flow|operating_cash_flow|capital_spending|net_cash_stated|net_debt_stated|dividend_per_share|deposits|total_loans|cet1_ratio|bad_loan_ratio|return_on_equity|solvency_ratio",
@@ -28,11 +28,11 @@ types:
       - {key: financial_check, title: Financial check, most: 5, main: true, questions: [EQ-2, EQ-4, EQ-7, EQ-8], ratios: "E1|E2|E3|E4|E6|K.*|N.*|LMR|CFR|high|warning", table: checks, columns: [What it means], words: What it means,
          needs: "One row for each ratio that matters most: every High or Warning one first, then the most important Healthy ones. Each row cites exactly one ratio_id, and says in one sentence what that result means for the decision, with its cause. Code adds the name, the result and the level."}
       - {key: peers, title: Peers, most: 8, questions: [EQ-3], items: "peer_.*", ratios: "PEER.*", table: peers, columns: [Company, Why it is similar], words: Why it is similar,
-         needs: "One row for each stored peer: its name, and in a few words why it is fair to compare with. Code adds its ratios. Then one row with Company All: what the comparison says, and what makes it weak, such as too few peers."}
+         needs: "One row for each stored peer, without leaving one out: its name, and in a few words why it is fair to compare with, such as the same products, customers or market. A dash isn't a reason. Code adds its ratios. Then one row with Company All: what the comparison says, and what makes it weak, such as too few peers."}
       - {key: valuation, title: Valuation, most: 5, questions: [EQ-3], items: "share_price|fx_rate_closing|shares_.*|earnings_per_share|beta|risk_free_rate|equity_risk_premium|cost_of_equity|wacc|book_value_per_share|dividend_per_share|associates|minority_interests", ratios: "VALUE|DCF|RETURN|REQUIRED_RETURN|BEAR_RETURN|PRICE.*|PEER.*",
-         table: valuation, needs: "In this order: is the share worth more than today's price (yes, no or too close to call); what average yearly return it could give and if that is enough; the low and high cases; what the result depends on most; what would change the answer. Say we estimate or could, never will. An average yearly return isn't a forecast for each year. If the methods disagree, show both."}
+         table: valuation, needs: "In this order: is the share worth more than today's price (yes, no or too close to call); what average yearly return it could give and if that is enough; the low and high cases; what the result depends on most; what would change the answer. Say we estimate or could, never will. An average yearly return isn't a forecast for each year. If the methods disagree, or P/E and EV / EBITDA give different values, show both and say why. Use the same figures as the tables, with the same rounding."}
       - {key: price_events, title: What could move the price, most: 5, questions: [EQ-6, COM-5, EQ-4], columns: [Date, Event, Good or bad, Why it matters], words: Event, choices: {Good or bad: [Good, Bad, Either, Neutral]},
-         needs: "Dated events that can move the share price, good and bad, the next ones first. Event is the checked sentence. Date is a day, a month or No date known. Never invent an event or a date."}
+         needs: "Events that can move the share price. Coming ones first, such as the next results, a dividend, a court or regulator decision or a product, and then what has just happened. Show good ones and bad ones if the sources have both. Event is the checked sentence. Date is a day, a month or No date known. Never invent an event or a date."}
   lender:
     kind: Pre-lending due diligence
     question: Can the borrower repay, and what protects the lender if it can't?
@@ -72,12 +72,12 @@ types:
 # These stand in every report, around the sections above, in this order: Our view, the sections, then these four, the sources and the appendix.
 shared:
   decision_summary: {title: Our view, most: 5, columns: [Part], words: Point, choices: {Part: [One line, Reason, Main risk, What would change it]},
-    needs: "Written last, from the finished sections. One row with Part One line: why this decision, in under 15 words and without figures (a judgement). Then exactly three rows with Part Reason, each with its figure. One row with Part Main risk. One row with Part What would change it. Code adds the decision, the rule and the confidence, so don't state or explain them."}
+    needs: "Written last, from the finished sections. One row with Part One line: why this decision, in under 20 words and without figures (a judgement). It names the item that was missing, or the rule that gave the result, such as: The cost of equity wasn't found, so the return can't be judged. Never only that the proof is thin. Don't repeat the decision itself in any row. Then exactly three rows with Part Reason, each with its figure. One row with Part Main risk. One row with Part What would change it. Code adds the decision, the rule and the confidence, so don't state or explain them."}
   contradictions: {title: What doesn’t match, most: 5, questions: [], needs: "Only what the stored conflicts mean for the decision. Code shows both sides, the likely reason and what settles it in a table. If there is no conflict, say that in one sentence."}
   risks_and_changes: {title: Main risks, most: 5, must: true, questions: [COM-4, COM-5, COM-2, EQ-5, EQ-6, LEN-5, STA-5], columns: [Risk, Likelihood, Impact, When], words: Risk, choices: {Likelihood: [High, Medium, Low]},
     needs: "The risks that could make this decision wrong, the worst first. Risk is the checked sentence. Likelihood is your own judgement: High, Medium or Low. Impact says what would happen, in a few words. When is a date, a period or No date known. Never leave out a Critical or High finding."}
   actions: {title: What to do next, most: 5, must: true, questions: [], needs: "Actions with what, why, who, when, and the finding or question each settles."}
-  unconfirmed: {title: What we couldn’t confirm, most: 8}
+  unconfirmed: {title: What we couldn’t confirm, most: 5}
 
 # Results over time and the latest results, line by line. The first name of a line that is stored is used. `less` is taken off, and `part_of` turns it into a share.
 lines:

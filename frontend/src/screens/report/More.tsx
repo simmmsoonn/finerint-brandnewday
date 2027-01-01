@@ -4,7 +4,7 @@ import { amount, answered, endStop, period, plain, section, SECTIONS } from "@/l
 import { plural, type Tone } from "@/lib/words";
 import { Cite, Fold, Tag, useData } from "./parts";
 
-const STATUS: Record<string, { word: string; tone: Tone }> = { verified: { word: "Verified", tone: "ok" }, single_source: { word: "One source", tone: "ok" }, conflicting: { word: "Sources disagree", tone: "medium" }, not_found: { word: "Not found", tone: "medium" }, no_access: { word: "No access", tone: "medium" }, open: { word: "Open", tone: "" } };
+const STATUS: Record<string, { word: string; tone: Tone }> = { partly: { word: "Partly confirmed", tone: "medium" }, verified: { word: "Verified", tone: "ok" }, single_source: { word: "One source", tone: "ok" }, conflicting: { word: "Sources disagree", tone: "medium" }, not_found: { word: "Not found", tone: "medium" }, no_access: { word: "No access", tone: "medium" }, open: { word: "Open", tone: "" } };
 
 /** The next steps and the questions we asked, folded away. The rest of the written report opens from the list of designs. */
 export function More() {
@@ -52,7 +52,7 @@ export function More() {
               const gaps = view.gaps.filter((gap) => gap.question_id === question.id);
               return (
                 <li key={question.id}>
-                  <Tag {...(STATUS[question.status ?? "open"] ?? STATUS.open!)} />
+                  <Tag {...(STATUS[view.partly_open?.includes(question.id) ? "partly" : (question.status ?? "open")] ?? STATUS.open!)} />
                   <div>
                     <b>{plain(question.text, [])}</b>{" "}
                     <small>

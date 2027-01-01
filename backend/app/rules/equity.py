@@ -298,6 +298,7 @@ class Valuation:
     price_date: date | None = None
     price_given: bool = False  # The user gave the price, so it has no stored source
     yearly: list[dict[str, Any]] = field(default_factory=list)  # What the return means after 1, 2 and 3 years, for each method (A4.7). Display only
+    explained: list[str] = field(default_factory=list)  # Why two figures that look alike differ, in words for the reader
     dcf: dict[str, Decimal] = field(default_factory=dict)  # Discount rate, growth and the values at other rates, for the report
 
 
@@ -308,7 +309,7 @@ def describe_valuation(valuation: Valuation) -> dict[str, Any]:
     return {"currency": valuation.price_currency or None, "price": text(price.value) if price else None, "price_date": str(valuation.price_date) if valuation.price_date else None, "price_fact_ids": list(price.facts) if price else [], "price_given_by_user": valuation.price_given,
             "leading_method": valuation.source, "expected_return": text(valuation.expected_return), "required_return": text(valuation.required_return), "required_is_estimate": valuation.required_is_estimate, "bear_return": text(valuation.bear_return),
             "methods": [{"name": method.name, "value": text(method.value), "cases": {name: text(value) for name, value in method.cases.items()}, "fact_ids": list(method.facts), "notes": list(method.notes)} for method in valuation.methods],
-            "methods_agree": valuation.agree, "dcf": {name: text(value) for name, value in valuation.dcf.items()}, "yearly": valuation.yearly, "missing": list(valuation.missing), "limits_confidence": list(valuation.caps_confidence), "notes": list(valuation.notes), "second_look": valuation.second_look or valuation.hold_because, "target": valuation.target}
+            "methods_agree": valuation.agree, "dcf": {name: text(value) for name, value in valuation.dcf.items()}, "yearly": valuation.yearly, "explained": list(dict.fromkeys(valuation.explained)), "missing": list(valuation.missing), "limits_confidence": list(valuation.caps_confidence), "notes": list(valuation.notes), "second_look": valuation.second_look or valuation.hold_because, "target": valuation.target}
 
 
 def standing(value: Decimal, price: Decimal) -> str:
@@ -485,6 +486,9 @@ def dcf_method(history: History, intake: Intake, base: Base, price: Fig, equity_
     else:
         discount = required
     bridge = Bridge(net_debt.value, others.value if others else ZERO, shares.value, rate.value)
+    if net_debt.value > 0 and (stated := figures.get("net_cash_stated")) and stated.value > 0:
+        size = lambda amount: f"{figures.currency or ''} {(amount / 10**6).quantize(Decimal('0.1')):,} million".strip()  # noqa: E731
+        out.explained.append(f"The company states net cash of {size(stated.value)}, because its own measure also counts deposits and other investments that it can sell. The valuation takes off net debt of {size(net_debt.value)}: all borrowings, less only the cash that can be used at once")
 
     def value(first: Decimal, at: Decimal = discount, start: Decimal = cash.value) -> Decimal:
         return bridge.per_share(firm_value(start, first, at)[0])
@@ -620,6 +624,10 @@ def peer_method(history: History, intake: Intake, base: Base, price: Fig, out: V
         out.caps_confidence.append("P/E and EV/EBITDA point in opposite directions")
         out.agree = False
     lower, cases = min(values, key=lambda pair: pair[0])
+    if len(values) == 2 and abs(values[0][0] - values[1][0]) > lower.copy_abs() * config()["equity"]["above_price_by"]:
+        money, two = out.price_currency or "", [f"{value.quantize(Decimal('0.01')):,}" for value, _ in values]
+        out.explained.append(f"The P/E of the peers gives {money} {two[0]} a share, and their EV / EBITDA gives {money} {two[1]}. Both compare with the same companies, so they count as one method, and the lower value is used. "
+                             "They differ because P/E starts from the profit after interest, tax and income from stakes in other companies, and EV / EBITDA from earnings before all of that, less net debt")
     return Method("Peer multiples", lower, tuple(dict.fromkeys(facts)), ("The lower of the values from P/E and EV/EBITDA is used",) if len(values) == 2 else (), cases)
 
 

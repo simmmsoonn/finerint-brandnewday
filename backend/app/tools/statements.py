@@ -520,6 +520,45 @@ def current_totals(pages: list[tuple[str, str]]) -> list[Line]:
     return list(found.values())
 
 
+_PLACES_NAMED = re.compile(r"\b(mainland|hong kong|macau|macao|prc|china|asia|europe|america|africa|oceania|overseas|domestic|international|united states|united kingdom|japan|singapore|others? countries|geograph\w*)\b", re.I)
+
+
+def revenue_parts(pages: list[tuple[str, str]], totals: dict[date, Decimal], scale: str) -> list[tuple[str, Line]]:
+    """(segment, its revenue) for each period, from the rows that stand right above the company's total revenue and add up to it (O6).
+
+    totals: the revenue of each year as the accounts print it, in `scale`. Only rows that add up in both years count, so a list of something else is never taken for it.
+    """
+    best: tuple[tuple, list[tuple[str, Line]]] | None = None
+    for page_id, text in pages:
+        rows = [" ".join(row.split()) for row in text.split("\n") if row.strip()]
+        entries: list[_Entry] = []
+        for place, row in enumerate(rows):
+            match, bare = _ROW.match(row), re.match(rf"^(?:\d{{1,2}}(?:\([a-z]\))?\s+)?(?P<now>{_NUMBER})\s+(?P<before>{_NUMBER})$", row)
+            if not (match or bare):
+                if re.search(r"\d", row) or row.endswith(":"):
+                    entries = []
+                continue
+            found = bare or match
+            values = (_amount(found["now"]), _amount(found["before"]))
+            pair = next(((now, before) for now in totals for before in totals if now > before and values == (totals[now], totals[before]) and 350 <= (now - before).days <= 380), None)
+            if pair and len(entries) >= 2:
+                for size in range(2, min(len(entries), 12) + 1):
+                    parts = entries[-size:]
+                    if all(abs(sum((part.amount(column) for part in parts), Decimal(0)) - values[column]) <= _ROUNDED_ROWS for column in (0, 1)) and all(part.amount(0) > 0 for part in parts):
+                        head = "\n".join(rows[:16])
+                        rank = (bool(_PLACES_NAMED.search(" ".join(part.label for part in parts))), _kind(head) != "income", not re.search(r"segment", text, re.I), size)
+                        money = _money(head)
+                        if money is None or money[1] != scale:
+                            break
+                        made = [(part.label[:1].upper() + part.label[1:], Line("segment_revenue", part.printed[column], part.amount(column), *money, (end + timedelta(days=1)).replace(year=(end + timedelta(days=1)).year - 1), end, page_id, rows[part.last])) for part in parts for column, end in enumerate(pair)]
+                        if best is None or rank < best[0]:
+                            best = (rank, made)
+                        break
+            if match and not bare:
+                entries.append(_Entry(match["label"].strip(" -–—:•·"), (match["now"], match["before"]), page_id, place, place))
+    return best[1] if best and not best[0][0] else []
+
+
 _COUNTED = re.compile(r"^(?:\d{1,2}\.\s+)?(?:balance\s+)?(?:as\s+)?at\s+(?P<day>\d{1,2}\s+\w+\s+20\d\d|\w+\s+\d{1,2},?\s+20\d\d)\b(?P<between>.*?)\s(?P<count>\d{1,3}(?:,\d{3}){2,})\b", re.I)
 
 

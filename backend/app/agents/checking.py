@@ -411,12 +411,13 @@ def missing_history(ctx: "Context") -> tuple[str, list[str]] | None:
         return None
     usual = {fact.item for fact in mine if fact.period_end == ends[0]}
     older = before(ends[0], rule["years"] - 1)
-    if gone := [item for item in rule["items"] if item in usual and not has(mine, item, older)]:
+    filed = bool(case.company.cik)  # Code has read four years of every figure from the SEC's own data, so an agent wouldn't find more
+    if gone := [item for item in rule["items"] if item in usual and not filed and not has(mine, item, older)]:
         parts.append(f"The third year back is missing: {', '.join(words_for(item, older) for item in gone)}. A five-year or financial summary in the annual report has some of them, and the annual report for {older.year + 1} or {older.year} has the rest")
         names += gone
     quarter = [fact for fact in mine if fact.item in rule["quarter"] and fact.period_start and 80 <= (fact.period_end - fact.period_start).days <= 100 and fact.period_end > ends[0]]
     papers = [document for document in ctx.store.documents(ctx.case_id) if document.document_type == "results_announcement" and document.tier in ("A", "B") and document.published_on and (document.published_on - ends[0]).days > 100]
-    if papers and (gone := [item for item in rule["quarter"] if not any(fact.item == item for fact in quarter)]):
+    if papers and not filed and (gone := [item for item in rule["quarter"] if not any(fact.item == item for fact in quarter)]):
         newest = max(papers, key=lambda document: document.published_on)
         parts.append(f"From document_id {newest.id} ({newest.title[:80]}), the newest quarter with the same quarter a year earlier, each as its own fact with period_start and period_end: {', '.join(gone)}")
         names += gone
