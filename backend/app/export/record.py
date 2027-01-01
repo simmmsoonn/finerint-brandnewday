@@ -818,7 +818,7 @@ class Builder:
             made.append(_table("What happens if the main assumptions change", [("Change", 50), ("Value", 25), ("Yearly return", 25)], [[e(name), f"{money_} {_each(value)}", back(value)] for name, value in change if value]))
             if dcf.growth_the_price_needs:
                 made.append(_p(f"<b>What the price expects.</b> Today’s price needs sales to change by about {_percent(dcf.growth_the_price_needs)} in the first year. Last year they changed by {_percent(dcf.last_growth)}."))
-        made += [_p(f"<b>Why two figures differ.</b> {plain(text)}") for text in valuation.explained]
+        made += [_p(f"<b>{'Nothing is left for the shares' if text.startswith('The debt is larger') else 'Why two figures differ'}.</b> {plain(text)}") for text in valuation.explained]
         made += [_p(f"<b>12-month target.</b> {text}") for text in [self._target()] if text]
         if valuation.second_look:
             made.append(_p(f"<b>A second look.</b> {plain(valuation.second_look)}"))

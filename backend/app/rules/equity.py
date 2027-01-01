@@ -1,6 +1,7 @@
 """E1 to E9, and valuation with an expected yearly return (Finance Reference A4.3 to A4.7)."""
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
@@ -539,6 +540,14 @@ def dcf_method(history: History, intake: Intake, base: Base, price: Fig, equity_
     if associates := figures.get("associates"):
         out.dcf["value_with_other_stakes"] = weighted + associates.value / shares.value / rate.value
         line("DCF", "DCF value per share", out.dcf["value_with_other_stakes"], "currency", "Default DCF recipe", variant="with stakes in other companies")
+    if min(weighted, *cases.values()) < 0:  # The returns above already count it as a total loss. A share itself is never worth less than nothing
+        nothing = "The debt is larger than our value of the business, so nothing is left for the shares"
+        if weighted < 0:
+            notes.insert(0, nothing)
+            out.explained.append(nothing)
+        weighted, cases = max(weighted, ZERO), {name: max(amount, ZERO) for name, amount in cases.items()}
+        out.dcf = {name: max(amount, ZERO) if name.startswith("value_") else amount for name, amount in out.dcf.items()}
+        out.ratios[:] = [ratio.model_copy(update={"value": "0", "display": re.sub(r"[-−]?[\d,.]+", "0.00", ratio.display, count=1)}) if ratio.code == "DCF" and ratio.value is not None and D(ratio.value) < 0 else ratio for ratio in out.ratios]
     return Method("Discounted cash flow", weighted, facts, tuple(notes), cases), expected, bear
 
 

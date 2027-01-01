@@ -949,3 +949,17 @@ def test_one_contract_that_ends_isnt_a_shutdown_and_minority_dividends_arent_the
     paid = lambda value, quote: call_tool(ctx, "goal", "save_fact", {"question_id": "EQ-4", "item": "dividends_paid", "value": value, "unit": "currency", "currency": "HKD", "scale": "million", "period_start": "2025-07-01", "period_end": "2026-06-30", "page_id": page.id, "quote": quote})  # noqa: E731
     assert "minority shareholders" in paid("180.6", "Dividends paid to non-controlling shareholders (180.6) (177.7)")["error"]
     assert "fact_id" in paid("37,535", "Dividends paid to the Company’s shareholders (37,535) (28,859)")
+
+
+def test_a_share_is_never_worth_less_than_nothing():
+    """New World's report said "Estimated value HKD -60.20". Its debt is larger than the value of the business. The return stays a total loss, so the decision is the same."""
+    from app.rules.equity import value_shares
+    from app.schemas import Intake
+    def year(end, sales, **more):
+        return Figures(f"FY{end}", {name: Fig(D(value)) for name, value in {"operating_cash_flow": "100", "capital_spending": "0", "lease_payments": "0", "working_capital_change": "0", "revenue": sales, **more}.items()}, "HKD", date(end, 12, 31))
+    history = History(year(2025, "105", cash_unrestricted="10", short_term_debt="1000", long_term_debt="90000", shares_diluted="10"), [year(2024, "100"), year(2023, "95")])
+    value = value_shares(history, Intake(share_price="2.5", share_price_currency="HKD", cost_of_equity="0.10"))
+    assert value.methods[0].value == 0 and set(value.methods[0].cases.values()) == {0} and value.expected_return == -1
+    assert value.explained == ["The debt is larger than our value of the business, so nothing is left for the shares"]
+    assert all(amount >= 0 for name, amount in value.dcf.items() if name.startswith("value_")) and not any(ratio.code == "DCF" and D(ratio.value) < 0 for ratio in value.ratios)
+    assert all("-" not in ratio.display for ratio in value.ratios if ratio.code in ("DCF", "VALUE"))
