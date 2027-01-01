@@ -915,3 +915,13 @@ def test_y10_the_segment_table_only_shows_full_years(store):
     ctx, case = tencent(store, SALES)
     refused = call_tool(ctx, "goal", "save_fact", {"question_id": "EQ-1", "item": "segment_revenue", "value": "369,281", "unit": "currency", "currency": "RMB", "scale": "million", "scope": "segment", "text_value": "Value-added Services segment revenue RMB369,281 million for the year", "period_start": "2025-01-01", "period_end": "2025-12-31", "page_id": store.pages(case.id)[0].id, "quote": "Value-added Services 369,281 319,168"})
     assert "only the segment's name" in refused["error"]
+
+
+def test_dividend_cover_never_mixes_two_years():
+    from app.rules.equity import equity_ratios
+    from app.schemas import Intake
+    def cover(paid_on):
+        history = History(Figures("FY2026", {"earnings_per_share": Fig(D("-7.72")), "dividend_per_share": Fig(D("0.20"))}, "HKD", date(2026, 6, 30)), dates={"earnings_per_share": date(2026, 6, 30), "dividend_per_share": paid_on})
+        return next(ratio for ratio in equity_ratios(history, Intake()) if ratio.code == "E4")
+    assert cover(date(2024, 6, 30)).result == "not_found" and "aren't compared" in cover(date(2024, 6, 30)).notes[0]
+    assert cover(date(2026, 9, 30)).value == "-38.6"

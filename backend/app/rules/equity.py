@@ -219,6 +219,9 @@ def equity_ratios(history: History, intake: Intake) -> list[Ratio]:
     earned, paid = get("earnings_per_share"), get("dividend_per_share")
     if paid and paid.value == 0:
         add("E4", None, result=NOT_MEANINGFUL, notes=("No dividend was paid",))
+    elif earned and paid and (days := [history.dates.get(name) for name in ("earnings_per_share", "dividend_per_share")]) and all(days) and abs((days[0] - days[1]).days) > 300:
+        # A dividend for the year is often dated a few months later. New World's last one was two years older than its loss, and gave a cover of -38.60x
+        add("E4", None, notes=(f"The last dividend that was found is of {days[1]}, and the earnings are of {days[0]}, so they aren't compared",))
     elif earned and paid:
         one, two = (history.price_currencies.get(name) for name in ("earnings_per_share", "dividend_per_share"))
         if one and two and one != two:  # Many Hong Kong companies report in RMB and pay in HKD
