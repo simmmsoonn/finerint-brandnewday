@@ -13,13 +13,13 @@ from ..schemas import Case, Claim, Conflict, Document, Fact, Finding, Question, 
 from ..settings import config
 from .changes import latest_changes
 from .equity import Valuation, equity_ratios, pre_tax_profit, value_shares
-from .figures import D, Fig, History, SourceInfo, build_history, is_in_sector
+from .figures import D, Fig, History, SourceInfo, build_history, is_in_sector, plus, similar_company
 from .shares import in_priced_shares
 from .financials import ONLY_A_LOSS, bank_ratios, insurer_ratios
 from .findings import EventContext, from_claims, from_conflicts, from_events, from_ratios, listed_risks, make_finding, on_demand_risk, trend_findings
 from .lender import NO_OWNER_LOAN, Base, breached_covenants, clean_base, covers, lender_ratios, same_debt_parts, shown_again, strain
 from .levels import family_of, show
-from .loans import NO_SCHEDULE, CoverTest, application_conditions, check_loan, classify, loan_terms, test_cover, trade_loans
+from .loans import NO_SCHEDULE, CoverTest, answered, application_conditions, check_loan, classify, loan_terms, repayment_plans, test_cover, trade_loans
 from .startup import startup_ratios
 from .verdict import Allowed, VerdictInputs, best_verdict, confidence, count_high
 
@@ -100,14 +100,46 @@ def about_a_loan(case: Case, documents: Iterable[Document] = ()) -> bool:
 
 
 def is_secured(case: Case) -> bool:
-    return bool(case.intake.collateral)
+    """Words such as "None" or "unsecured" aren't security."""
+    return bool(answered(case.intake.collateral)) and not _NO_SECURITY.fullmatch((case.intake.collateral or "").strip(" .。"))
+
+
+_NO_SECURITY = re.compile(r"(no|none|nil|without|non)\b[\s-]*(any\s+)?(security|collateral|guarantee|secured|offered|provided|applicable|at all|[,;]|\s)*|unsecured( loan| facility)?|clean( loan)?|n/?a|not (secured|applicable|offered|provided|available)|無|无|沒有|没有|無抵押|无抵押", re.I)
 
 
 def gather_history(evidence: Evidence, prefer: tuple[str, ...] = ()) -> History:
     sources = {fact.id: SourceInfo(document.tier, document.published_on) for fact in evidence.facts if (document := evidence.documents.get(fact.page_id))}
     case = evidence.case
     history = build_history(evidence.facts, sources, tested_company(case), allow_claims=case.goal == "startup", prefer=prefer)
+    _usable_peers_only(history, evidence.facts, evidence.documents, case.as_of_date)
     return in_priced_shares(history, evidence.facts, sources, case.intake, tested_company(case), case.as_of_date)
+
+
+def _usable_peers_only(history: History, facts: list[Fact], documents: dict[str, Document], as_of: date) -> None:
+    """A similar company counts only with a saved reason why it is similar, and with a multiple of the last 13 months (A4.4)."""
+    by_id, oldest = {fact.id: fact for fact in facts}, as_of - timedelta(days=config()["equity"]["peer_figures_days"])
+    similar = [fact.company for fact in facts if fact.item == "peer_business" and len(fact.text_value or "") > 12]
+    old, unexplained = [], []
+    for peer, values in list(history.peers.items()):
+        for item, figure in list(values.items()):
+            fact = by_id[figure.facts[0]]
+            day = fact.period_end or (documents[fact.page_id].published_on if fact.page_id in documents else None)
+            if item in ("peer_pe", "peer_ev_ebitda", "peer_price_to_book") and day and day < oldest:
+                del values[item]
+                old.append(peer)
+        if not {"peer_pe", "peer_ev_ebitda", "peer_price_to_book"} & set(values):
+            if set(values) <= {"peer_net_profit_growth"}:
+                del history.peers[peer]
+        elif not any(similar_company(peer, name) for name in similar):
+            for item in ("peer_pe", "peer_ev_ebitda", "peer_price_to_book"):
+                values.pop(item, None)
+            unexplained.append(peer)
+            if not values:
+                del history.peers[peer]
+    if old:
+        history.notes.append(f"Not used, because their multiples are more than 13 months old: {', '.join(dict.fromkeys(old))}")
+    if unexplained:
+        history.notes.append(f"Not used as similar companies, because no source was saved for what they do: {', '.join(unexplained)}")
 
 
 def fill_from_papers(case: Case, history: History) -> list[str]:
@@ -472,6 +504,11 @@ def _lender_tests(evidence: Evidence, inputs: VerdictInputs, history: History, r
         inputs.failed_core += checked.refused
         assumptions += checked.assumptions
         conditions = [*checked.conditions, *conditions]
+        if terms:
+            now = strain(base, "base")
+            costs = plus(now.interest, base.new_interest, base.leases_due)
+            current = history.current
+            conditions += repayment_plans(base, now.before_debt, costs.value if costs else Decimal(0), history.schedule, current.balance_date or current.period_end, -(-terms.asked // 12), current.currency)
         main.cover = checked.cover
     elif not has_loan_request(case):
         inputs.notes.append("No loan amount or purpose was given, so T1 to T4 are skipped. The decision covers the borrower, not a particular loan")
@@ -605,6 +642,11 @@ def _equity_tests(inputs: VerdictInputs, valuation: Valuation) -> None:
 
 def _startup_tests(evidence: Evidence, inputs: VerdictInputs, ratios: list[Ratio]) -> None:
     inputs.failed_core += [f"A key claim is contradicted: {claim.text}" for claim in evidence.claims if claim.key and claim.label == "contradicted"]
+    # A key claim that nobody could prove gives "with conditions" at best (approved on 2 January 2027)
+    inputs.loan_conditions += [f"Prove this key claim with a signed document or an independent source, before any money goes out: {claim.text.rstrip('.')}" for claim in evidence.claims if claim.key and claim.label in ("unproven", "untested")]
+    high_price = next((ratio for ratio in ratios if ratio.code == "VALUE_TO_SALES" and ratio.value is not None), None)
+    if high_price and D(high_price.value) > config()["ask_why_above_sales_multiple"]:
+        inputs.loan_conditions.append(f"Get a written reason for the price of the round, with the sales it assumes: the valuation is {high_price.display} the yearly sales")
     margin = next((ratio for ratio in ratios if ratio.code == "M4"), None)
     if margin and margin.value is not None and D(margin.value) < 0:
         inputs.failed_core.append("Margin per transaction (M4) is below zero, so each sale loses money")

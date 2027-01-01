@@ -8,7 +8,7 @@ from ..schemas import Fact, Intake
 from .equity import price_currency, price_day
 from .figures import TIER_ORDER, Fig, Figures, History, SourceInfo, code, fact_amount, same_company
 
-_COUNTS = ("shares_outstanding", "shares_diluted", "controlling_holder_shares", "controlling_holder_pledged_shares", "convertible_preferred_share_count")
+_COUNTS = ("shares_outstanding", "shares_now", "shares_diluted", "controlling_holder_shares", "controlling_holder_pledged_shares", "convertible_preferred_share_count")
 _PER_SHARE = ("earnings_per_share", "dividend_per_share", "latest_dividend_per_share", "dividend_per_share_prior_period", "book_value_per_share", "embedded_value_per_share")
 _ONE_SPLIT = 120  # Days. Two sources can give the day of the announcement and the day it took effect
 
@@ -44,8 +44,28 @@ def _every_period(history: History) -> list[Figures]:
     return list({id(figures): figures for figures in held if figures}.values())
 
 
+def _newest_count(history: History, facts: list[Fact], sources: dict[str, SourceInfo], company: str, until: date) -> None:
+    """New shares issued, or shares bought back, after the accounts. The value per share uses the newest official count. E6 still compares two year-ends."""
+    held = history.current.get("shares_outstanding")
+    origin = next((fact for fact in facts if held and fact.id in held.facts), None)
+    if held is None or origin is None or origin.period_end is None:
+        return
+    newer = [fact for fact in facts if fact.item == "shares_outstanding" and same_company(fact.company, company) and fact.period_end and origin.period_end < fact.period_end <= until and sources.get(fact.id, SourceInfo("D")).tier in ("A", "B") and (fact_amount(fact) or 0) > 0]
+    newest = max(newer, key=lambda fact: (fact.period_end, fact.id), default=None)
+    if newest is None or fact_amount(newest) == held.value:
+        return
+    if any(origin.period_end < day <= newest.period_end for day, _, _ in splits(facts, sources, company, until)):
+        return  # A split changed the unit in between, and the split itself is counted below
+    count, diluted = Fig(fact_amount(newest), (newest.id,)), history.current.get("shares_diluted")
+    history.current.values["shares_now"] = count
+    if diluted:
+        history.current.values["shares_diluted"] = diluted + count - held if diluted.value > held.value else count
+    history.notes.append(f"The value per share uses {count.value:,.0f} shares at {newest.period_end}, not the {held.value:,.0f} at {origin.period_end}")
+
+
 def in_priced_shares(history: History, facts: list[Fact], sources: dict[str, SourceInfo], intake: Intake, company: str, as_of: date) -> History:
     until = price_day(history, intake) or as_of
+    _newest_count(history, facts, sources, company, until)
     done, origin = splits(facts, sources, company, until), {fact.id: fact for fact in facts}
 
     def before(fact_id: str, day: date) -> bool:
@@ -61,7 +81,7 @@ def in_priced_shares(history: History, facts: list[Fact], sources: dict[str, Sou
     changed = False
     for figures in _every_period(history):
         for item in (*_COUNTS, *_PER_SHARE):
-            held = figures.get(item)
+            held = figures.values.get(item)
             if held is None:
                 continue
             factor, used, notes = Decimal(1), [], []

@@ -76,7 +76,7 @@ def _margins(ctx: "Context", facts: list[Any], sources: dict[str, Any]) -> dict[
 
 def decide_once(ctx: "Context", number: int, inputs: VerdictInputs, findings: list[Finding], brief: str) -> Decision | None:
     """One independent run, with one retry if it breaks a rule. None if no decision came back."""
-    known = {fact.id for fact in ctx.store.facts(ctx.case_id)}
+    known = {fact.id: fact for fact in ctx.store.facts(ctx.case_id)}
     tries = {"left": config()["limits"]["decision_retries"] + 1}
 
     def check(decision: Decision) -> list[str]:

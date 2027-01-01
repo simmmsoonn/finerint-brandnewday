@@ -14,7 +14,7 @@ from ..data.store import DuplicateDocument
 from ..rules.checks import judge
 from ..rules.figures import SourceInfo
 from ..rules.figures import code as currency_code
-from ..rules.figures import fact_amount, same_company
+from ..rules.figures import fact_amount, same_company, similar_company
 from ..schemas import Fact, Question
 from ..settings import checklist, config, figure_names, figures_for
 from ..tools import call_tool
@@ -545,7 +545,9 @@ def missing_peers(ctx: "Context") -> int:
     """How many comparable companies still need a P/E, an EV/EBITDA or a price-to-book. Without enough of them there is no second valuation method."""
     if ctx.case.goal != "equity" or "peer_pe" not in _homes(ctx):
         return 0
-    have = {fact.company.casefold() for fact in ctx.store.facts(ctx.case_id) if fact.item.startswith("peer_") and fact.item != "peer_beta" and fact.value is not None}
+    facts = ctx.store.facts(ctx.case_id)
+    explained = [fact.company for fact in facts if fact.item == "peer_business" and fact.text_value]
+    have = {fact.company.casefold() for fact in facts if fact.item.startswith("peer_") and fact.item != "peer_beta" and fact.value is not None and any(similar_company(fact.company, name) for name in explained)}
     return max(0, config()["equity"]["minimum_peers"] - len(have))
 
 
@@ -560,7 +562,7 @@ def _look_for_peers(ctx: "Context", missing: int) -> None:
         ctx.assignments.append(mine)
     mine.question_ids, mine.second_look = [home], True
     mine.focus = (f"Do this first, and nothing else before it is done: {missing} more comparable listed companies need a multiple. For each one search its name and stock code with \"P/E EV/EBITDA\", store the best result with fetch_page, and save peer_pe or peer_ev_ebitda at once, with the peer's name in company, "
-                  f"before you search for the next. A search extract is enough for a peer. Choose companies of the same business. Don't look for the beta, the share price or older multiples of the company itself. {mine.focus}").strip()
+                  f"before you search for the next. A search extract is enough for a peer. Choose companies of the same business, save peer_business for each with the words that show what it sells, and use multiples of the last 12 months. Don't look for the beta, the share price or older multiples of the company itself. {mine.focus}").strip()
     ctx.say("supervisor", f"Looking for {missing} more comparable companies")
 
 

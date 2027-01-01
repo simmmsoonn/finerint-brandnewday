@@ -68,7 +68,7 @@ def _beta(history: History, intake: Intake) -> Fig | None:
     figures = history.current
     industry = figures.get("industry_unlevered_beta") if intake.public_offer else None
     if industry:
-        price, count, rate, debt, tax = share_price(figures, intake), figures.get("shares_diluted") or figures.get("shares_outstanding"), exchange(history, intake), total_borrowings(figures)[2], tax_rate(figures)
+        price, count, rate, debt, tax = share_price(figures, intake), _count(figures), exchange(history, intake), total_borrowings(figures)[2], tax_rate(figures)
         equity = price * count * rate if price and count and rate else None
         if debt and debt.value > 0 and equity and equity.value > 0:
             industry = industry * (debt / equity * (ONE - tax.value if tax else ONE) + ONE)
@@ -118,6 +118,11 @@ def without_gains(earned: Fig, figures: Figures) -> Fig | None:
     if profit is None or profit.value == 0:
         return earned.noted("One-off gains were reported, but profit wasn't found, so they are still inside this ROE")
     return (earned * ((profit - gains) / profit)).noted("One-off gains are left out of ROE", estimate=True)
+
+
+def _count(figures: Figures) -> Fig | None:
+    """The shares behind today's price: diluted, else the newest count, else the one of the accounts."""
+    return figures.get("shares_diluted") or figures.values.get("shares_now") or figures.get("shares_outstanding")
 
 
 def share_price(figures: Figures, intake: Intake) -> Fig | None:
@@ -250,7 +255,7 @@ def equity_ratios(history: History, intake: Intake) -> list[Ratio]:
     add("E8", pledged / held if held and pledged and held.value > 0 else None)
 
     base, old = clean_base(figures, history), clean_base(before)
-    price, count = share_price(figures, intake), get("shares_diluted") or get("shares_outstanding")
+    price, count = share_price(figures, intake), _count(figures)
     rate = exchange(history, intake)
     market = price * count * rate if price and count and rate else None
     capital = wacc(figures, base, cost_of_equity(history, intake), market)
@@ -484,7 +489,7 @@ class Bridge:
 
 
 def bridge_to_shares(figures: Figures, net_debt: Decimal, others: Decimal, rate: Decimal) -> Bridge | None:
-    plain, diluted = figures.get("shares_outstanding"), figures.get("shares_diluted")
+    plain, diluted = figures.values.get("shares_now") or figures.get("shares_outstanding"), figures.get("shares_diluted")
     bonds = plus(figures.get("convertible_bonds_current"), figures.get("convertible_bonds_noncurrent"))
     if bonds and bonds.value > 0 and plain and diluted and diluted.value > plain.value:
         return Bridge(net_debt, others, plain.value, rate, bonds.value, diluted.value)
@@ -501,7 +506,7 @@ def dcf_method(history: History, intake: Intake, base: Base, price: Fig, equity_
     recipe, floor = rule["dcf"], rule["minimum_rate"]
     (cash, averaged), rate = starting_cash(history), exchange(history, intake)
     cash = cash if cash and cash.value > 0 else None
-    shares = figures.get("shares_diluted") or figures.get("shares_outstanding")
+    shares = _count(figures)
     sold = sales_growth(history)
     if not (cash and shares and rate and base.borrowings and base.cash and sold) or shares.value <= 0:
         out.notes.append("The default DCF recipe can't be used: positive cash flow, growth, debt, cash, share count or exchange rate is missing")
@@ -632,7 +637,7 @@ def peer_method(history: History, intake: Intake, base: Base, price: Fig, out: V
         values.append((marks["base"] * earned.value, {name: mark * earned.value for name, mark in marks.items()}))
         facts += [fact for peer in ratios.values() for fact in peer.facts] + list(earned.facts)
         out.ratios.append(make_ratio("PE", Fig(price.value / earned.value, earned.facts), name="P/E", formula="Price / diluted EPS", sets_level=False, notes=(f"Median of {len(ratios)} peers: {marks['base'].quantize(Decimal('0.1'))}x",)))
-    shares, ebitda = figures.get("shares_diluted") or figures.get("shares_outstanding"), base.leverage_ebitda
+    shares, ebitda = _count(figures), base.leverage_ebitda
     ratios = _usable_peers(history, "peer_ev_ebitda")
     if len(ratios) >= enough and ebitda and ebitda.value > 0 and base.net_debt and shares and rate:
         marks = _quartiles([peer.value for peer in ratios.values()])

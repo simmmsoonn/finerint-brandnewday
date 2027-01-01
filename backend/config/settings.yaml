@@ -234,30 +234,33 @@ sector_levels:
     lead_ratios: [L16, L17, L8, L3, L13]
 
 # ---------------------------------------------------------------- severity (A2.2)
+ask_why_above_sales_multiple: 100  # A start-up's valuation divided by its yearly sales. Above it, the investor asks for a written reason (approved on 2 January 2027)
+
+# about: the words that a fact must hold to be about the same risk. A High finding can be lowered only with such a fact (A2.2).
 families:
-  repayment: {name: Repayment, ratios: [L1]}
-  interest_cover: {name: Interest cover, ratios: [L2, L13, L16]}
-  debt_load: {name: Debt load, ratios: [L3, L4, L8, L9]}
-  short_term_cash: {name: Short-term cash, ratios: [L5, L6, L7, L17]}
-  security: {name: Security, ratios: [L10]}
-  customer_reliance: {name: Customer reliance, ratios: [L11, L19, S5, S7]}
-  working_capital: {name: Working capital, ratios: [L12, L18]}
-  currency: {name: Currency, ratios: [L14]}
-  hidden_debt: {name: Hidden debt, ratios: [L15]}
-  earnings_quality: {name: Earnings quality, ratios: [E1, E2, E3]}
-  dividends: {name: Dividends, ratios: [E4, E5]}
-  dilution_control: {name: Dilution and control, ratios: [E6, E8]}
-  use_of_capital: {name: Use of capital, ratios: [E7, E9]}
-  capital: {name: Capital, ratios: [K1, K8]}
-  funding: {name: Funding, ratios: [K2, K3, LMR, CFR, K9]}
-  loan_quality: {name: Loan quality, ratios: [K4]}
-  bank_profitability: {name: Profitability, ratios: [K5, K6]}
-  stability: {name: Stability, ratios: [K7]}
-  solvency: {name: Solvency, ratios: [N1]}
-  insurer_profitability: {name: Profitability, ratios: [N2, N3]}
-  startup_cash: {name: Cash, ratios: [S1, S2, S6]}
-  unit_economics: {name: Unit economics, ratios: [S3, S4, M4]}
-  growth: {name: Growth, ratios: [S8, S9]}
+  repayment: {name: Repayment, about: 'repay|debt|loan|borrow|refinanc|maturit|facilit|bond|cash|principal|covenant', ratios: [L1]}
+  interest_cover: {name: Interest cover, about: 'interest|ebit|operating profit|operating loss|finance cost|borrowing cost|impairment|one-?off|non-?recurring|earnings', ratios: [L2, L13, L16]}
+  debt_load: {name: Debt load, about: 'debt|loan|borrow|leverage|gearing|liabilit|equity|capital raised|rights issue|deleverag|lease|bond|refinanc|advance|deposit|payable', ratios: [L3, L4, L8, L9]}
+  short_term_cash: {name: Short-term cash, about: 'cash|liquid|facilit|undrawn|refinanc|due|matur|debt|loan|receivable|inventor|current asset|current liabilit|funds raised', ratios: [L5, L6, L7, L17]}
+  security: {name: Security, about: 'secur|collateral|charge|pledg|mortgag|guarant|valuation|insur', ratios: [L10]}
+  customer_reliance: {name: Customer reliance, about: 'customer|client|contract|concentrat|related part|sales to', ratios: [L11, L19, S5, S7]}
+  working_capital: {name: Working capital, about: 'inventor|receivable|payable|working capital|collect|credit term|customer|cash', ratios: [L12, L18]}
+  currency: {name: Currency, about: 'currenc|exchange|hedg|foreign|forward|dollar|rmb|renminbi|hkd|usd|euro|peg', ratios: [L14]}
+  hidden_debt: {name: Hidden debt, about: 'guarant|advance|loan|off.balance|affiliat|contingent|associate|joint venture', ratios: [L15]}
+  earnings_quality: {name: Earnings quality, about: 'cash flow|receivable|profit|one-?off|accrual|impairment|disposal|gain|revenue|collect', ratios: [E1, E2, E3]}
+  dividends: {name: Dividends, about: 'dividend|payout|cash|earnings|distribut', ratios: [E4, E5]}
+  dilution_control: {name: Dilution and control, about: 'share|pledg|dilut|placement|rights issue|option|convertible|control', ratios: [E6, E8]}
+  use_of_capital: {name: Use of capital, about: 'goodwill|impairment|return|acqui|capital|invest|equity', ratios: [E7, E9]}
+  capital: {name: Capital, about: 'capital|cet1|tier 1|buffer|risk.weighted|dividend|share|profit', ratios: [K1, K8]}
+  funding: {name: Funding, about: 'deposit|fund|liquid|lcr|nsfr|insured|wholesale', ratios: [K2, K3, LMR, CFR, K9]}
+  loan_quality: {name: Loan quality, about: 'loan|npl|stage 3|impair|provision|collateral|property|write.?off|recover', ratios: [K4]}
+  bank_profitability: {name: Profitability, about: 'cost|income|profit|return|roe|margin|provision', ratios: [K5, K6]}
+  stability: {name: Stability, about: 'deposit|loss|share price|rating|profit|bond|withdraw', ratios: [K7]}
+  solvency: {name: Solvency, about: 'solvency|capital', ratios: [N1]}
+  insurer_profitability: {name: Profitability, about: 'combined|claims|premium|return|roe|underwrit|profit', ratios: [N2, N3]}
+  startup_cash: {name: Cash, about: 'cash|burn|runway|fund|rais|revenue|cost|invest', ratios: [S1, S2, S6]}
+  unit_economics: {name: Unit economics, about: 'customer|churn|margin|acquisition|cost|price|revenue|lifetime', ratios: [S3, S4, M4]}
+  growth: {name: Growth, about: 'revenue|growth|contract|sales|customer|order', ratios: [S8, S9]}
   recent_events: {name: Recent events, ratios: []}
   rules_governance: {name: Rules and governance, ratios: []}
   conflicts: {name: Open conflicts, ratios: []}
@@ -301,6 +304,7 @@ equity:
   sell_below: 0.0
   minimum_methods: 2
   minimum_peers: 4
+  peer_figures_days: 400  # About 13 months. An older multiple of a similar company isn't used (A4.4)
   above_price_by: 0.05  # A value supports a Buy only if it is more than 5% above the price, after trading costs (A4.7)
   collapsed_profit_fall: 0.50
   dcf:

@@ -565,6 +565,8 @@ def test_round_two_looks_for_peers_first(store):
     assert missing_peers(ctx) == 4
     page = store.pages(case.id, put(store, case, ["NetEase trades at 16.4 times earnings"], "annual_report").id)[0].id
     store.add_fact(case.id, question_id="EQ-3", company="NetEase", scope="group", item="peer_pe", value="16.4", unit="ratio", page_id=page, quote="16.4 times earnings", saved_by="test")
+    assert missing_peers(ctx) == 4  # Nobody saved yet why it is similar (change A22)
+    store.add_fact(case.id, question_id="EQ-3", company="NetEase", scope="group", item="peer_business", text_value="Online games in mainland China, like the company", page_id=page, quote="NetEase trades at 16.4 times earnings", saved_by="test")
     assert missing_peers(ctx) == 3
     _look_for_peers(ctx, 3)
     assert ctx.assignments[0].researcher == "goal" and "3 more comparable" in ctx.assignments[0].focus

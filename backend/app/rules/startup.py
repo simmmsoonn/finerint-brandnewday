@@ -194,6 +194,7 @@ def round_terms(figures: Figures, intake: Intake, history: History | None = None
         return nothing(*dict.fromkeys(problems))
     if before is None or new is None or before.value < 0 or new.value < 0 or before.value + new.value == 0:
         return []  # A valuation or an investment can't be negative, so one was misread
+    made = _price_to_sales(before, figures, history, make)
     pool = figures.get("option_pool_new") or (Fig(D(intake.new_option_pool)) if intake.new_option_pool else None)
     after, notes = plus(before, new), figures.get("earlier_notes")
     formula, kept_formula, extra = "New investment / post-money", "1 - new investor share - new option pool", []
@@ -201,7 +202,7 @@ def round_terms(figures: Figures, intake: Intake, history: History | None = None
     if notes and notes.value > 0:
         discount, cap = figures.get("earlier_notes_discount"), figures.get("earlier_notes_cap")
         if before.value == 0 or not (discount or cap):
-            return [make("POST_MONEY", "Post-money valuation", after, "currency", "Pre-money + new investment"),
+            return [*made, make("POST_MONEY", "Post-money valuation", after, "currency", "Pre-money + new investment"),
                     *nothing("Earlier notes turn into shares in this round, and their discount or valuation cap isn't known, so the shares after the round can't be worked out")]
         prices = [before * (Decimal(1) - discount.value) if discount else None, cap]
         basis = min((price for price in prices if price), key=lambda price: price.value)  # The valuation at which the notes convert
@@ -218,9 +219,23 @@ def round_terms(figures: Figures, intake: Intake, history: History | None = None
     kept = Fig(Decimal(1)) - share - converted - (pool or ZERO)
     if not 0 <= share.value <= 1 or kept.value < 0 or (pool and not 0 <= pool.value < 1):  # An option pool of 20 read as 2,000% gave the founders less than nothing
         return nothing("The shares after the round don't add up to 100%, so one of the terms was misread. Check the size of the option pool")
-    return [make("POST_MONEY", "Post-money valuation", after, "currency", "Pre-money + new investment" + (" + the earlier notes as shares" if extra else "")),
+    return [*made, make("POST_MONEY", "Post-money valuation", after, "currency", "Pre-money + new investment" + (" + the earlier notes as shares" if extra else "")),
             make("INVESTOR_SHARE", "New investor's share", share, "percent", formula), *extra,
             make("EARLIER_HOLDERS", "Share left for earlier holders", kept, "percent", kept_formula)]
+
+
+def _price_to_sales(valuation: Fig, figures: Figures, history: History | None, make) -> list[Ratio]:
+    """What an investor pays for each dollar of yearly sales. A very high number isn't wrong, but it needs a reason."""
+    sales, name, formula = figures.get("revenue"), "Valuation to yearly sales", "Pre-money valuation / yearly sales"
+    if sales is None:
+        return []
+    if sales.value <= 0:
+        return [make("VALUE_TO_SALES", name, None, "x", formula, result=NOT_MEANINGFUL, notes=("The company has no sales yet",))]
+    span = (history.spans if history else {}).get("revenue")
+    months = _months(span) if span else Decimal(12)
+    if 0 < months < 11:
+        sales = (sales * (Decimal(12) / months)).noted(f"Sales of {months.normalize():f} months are turned into a year", estimate=True)
+    return [make("VALUE_TO_SALES", name, valuation / sales, "x", formula)]
 
 
 def note_conversion_price(round_price: Decimal, discount: Decimal, valuation_cap: Decimal, fully_diluted: Decimal) -> Decimal:

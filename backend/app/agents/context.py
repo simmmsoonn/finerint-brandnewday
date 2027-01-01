@@ -112,6 +112,7 @@ class Context:
         self.refused_sites: set[str] = set()  # Sites that turned the app away. They aren't tried again in this run
         self.own_files: set[str] = set()  # Addresses outside the company's site that its own site sent us to, such as its investor relations file server
         self.wrapping_up = False  # True once the research is over. The time limit ends the research, never the report
+        self.checked_warnings: set[tuple[str, str, str]] = set()  # Passages that were asked about once
         self.checked_events: set[str] = set()  # Warning events that a second model has confirmed
         self.checked_facts: set[str] = set()  # Facts in words whose passage was already checked
         self.deadline = time.monotonic() + config()["limits"]["run_minutes"] * 60

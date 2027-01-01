@@ -187,6 +187,20 @@ def shares_per_receipt(texts: list[str]) -> str | None:
     return format(found.pop().normalize(), "f") if len(found) == 1 else None
 
 
+_CLASS = re.compile(r"(?<![\d,.])(\d{1,3}(?:,\d{3}){2,3})\s+(?:issued\s+|unlisted\s+|listed\s+)*(Class\s+[AB]|A|B|H|domestic)\s+(?:ordinary\s+)?shares\b", re.I)
+
+
+def all_classes(texts: list[str]) -> int | None:
+    """Every class of share together, if the report counts them apart, such as A shares on the mainland and H shares in Hong Kong. Counting one class made the value of a share five times too large."""
+    for text in texts:  # One page, so that two dates are never mixed
+        counts: dict[str, int] = {}
+        for match in _CLASS.finditer(text):
+            counts.setdefault(re.sub(r"\s+", " ", match[2]).casefold(), int(match[1].replace(",", "")))
+        if len(counts) > 1:
+            return sum(counts.values())
+    return None
+
+
 def share_count(store: OwnerStore, case: Case) -> ShareCount | None:
     """From the newest stored report that names it. The number that the report repeats most is the one in issue."""
     if case.goal != "equity":
@@ -202,6 +216,8 @@ def share_count(store: OwnerStore, case: Case) -> ShareCount | None:
         found = [entry for entry in note if size(entry[0]) >= max((size(number) for number, _ in said), default=0) / 2] or said
         if found:
             number, place = max(found, key=lambda entry: size(entry[0]))
+            if (every := all_classes([page.text for page in pages])) and every > size(number):
+                number = f"{every:,}"
             return ShareCount(count=str(size(number)), source=f"{document.title}, page {place}", printed_on=document.published_on, per_receipt=shares_per_receipt([page.text for page in pages]))
     return None
 

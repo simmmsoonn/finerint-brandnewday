@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+from datetime import date
 from dataclasses import dataclass, field, replace
 from decimal import Decimal
 
@@ -169,6 +170,34 @@ def other_repayments(base: Base, schedule: dict[int, Fig], years: int) -> tuple[
         amounts.append(due)
     amounts[0] += owner
     return amounts, guessed
+
+
+def repayment_plans(base: Base, cash: Fig | None, yearly_costs: Decimal, schedule: dict[int, Fig], start: date | None, years: int, currency: str | None) -> list[str]:
+    """Other debt that falls due during our loan and that a year's cash can't cover. Each one needs a plan six months before (approved on 2 January 2027).
+
+    This also holds if an exception leaves the repayments out of the cover tests: the debt is still owed.
+    """
+    if cash is None:
+        return []
+    money = lambda amount: f"{currency or ''} {(amount / 10**6).quantize(Decimal('0.1')):,f} million".strip()  # noqa: E731
+    held, asked, known = base.cash.value if base.cash else ZERO, [], ZERO
+    for year in range(1, years + 1):
+        owed = base.principal.value if year == 1 and base.principal else schedule[year].value if year in schedule else ZERO
+        known += owed
+        ready = max(ZERO, held + cash.value - yearly_costs)
+        if owed > ready and owed > 0:
+            when = None if start is None or year == 1 else add_months(start, 12 * (year - 1) - 6)
+            asked.append(f"Get a signed repayment or refinancing plan for the {money(owed)} of other debt due in year {year}{f', by {when}' if when else ', before any money goes out'}. Cash covers only {money(ready)} of it")
+        held = max(ZERO, ready - owed)
+    left = base.borrowings.value - known if base.borrowings else ZERO
+    if base.borrowings and left > base.borrowings.value * config()["compare"]["debt_parts_tolerance"] and left > max(ZERO, cash.value - yearly_costs) and not any(year > 1 for year in schedule):
+        asked.append(f"Get the full repayment list of all other debt, before any money goes out. {money(left)} has no repayment date yet, and it could fall due during this loan")
+    return asked
+
+
+def add_months(day: date, months: int) -> date:
+    year, month = divmod(day.month - 1 + months, 12)
+    return date(day.year + year, month + 1, min(day.day, 28))
 
 
 def loan_terms(intake: Intake, kind: str, base: Base, amount: Fig | None) -> Terms | None:

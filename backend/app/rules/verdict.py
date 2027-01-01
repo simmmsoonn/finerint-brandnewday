@@ -1,13 +1,14 @@
 """Severity, families, confidence and the best verdict allowed (Finance Reference A2.2 to A2.5, A2.7). No AI."""
 from __future__ import annotations
 
+import re
 from collections import defaultdict
 from decimal import Decimal
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from ..schemas import DecimalText, Decision, Finding, Judgement, Question
+from ..schemas import DecimalText, Decision, Fact, Finding, Judgement, Question
 from ..settings import checklist, config
 
 RANKED: dict[str, list[str]] = {
@@ -261,7 +262,7 @@ def _first_row(inputs: VerdictInputs, findings: list[Finding]) -> Allowed:
     if reasons or conditions:
         if goal != "equity" and reasons:
             conditions += _own_conditions(inputs, findings)
-        return Allowed(verdict=middle, row="Any High finding, the downside case fails, or a loan condition is open", reasons=reasons or ["A loan condition is open"], conditions=conditions)
+        return Allowed(verdict=middle, row="Any High finding, the downside case fails, or a loan condition is open", reasons=reasons or ["A key claim or the price of the round isn't proven yet" if goal == "startup" else "A loan condition is open"], conditions=conditions)
     return Allowed(verdict=good, row="None of the above", reasons=["No row above applies"])
 
 
@@ -270,9 +271,26 @@ def lower(severity: str) -> str:
     return SEVERITIES[max(0, SEVERITIES.index(severity) - 1)]
 
 
+def same_risk(finding: Finding, cited: list[Fact]) -> bool:
+    """Whether one of the cited facts is about the risk of this finding. A fact about the dividend never excuses too much debt."""
+    words = (config()["families"].get(finding.family) or {}).get("about")
+    text = [f"{fact.item.replace('_', ' ')} {fact.text_value or ''} {fact.quote}" for fact in cited]
+    if words:
+        return any(re.search(words, line, re.I) for line in text)
+    told = {word for word in re.findall(r"[a-z]{5,}", finding.summary.lower()) if word not in _COMMON}  # Events: the same words as the event itself
+    return not told or finding.source_id in {fact.id for fact in cited} or any(len({word for word in told if word[:5] in line.lower()}) >= min(2, len(told)) for line in text)
+
+
+_COMMON = {"confirmed", "official", "source", "company", "reported", "sources", "stated", "another", "other", "which", "their", "there", "because", "about", "after", "before"}
+
+
 def apply_judgements(findings: list[Finding], judgements: list[Judgement]) -> list[Finding]:
-    """Lowers a finding by one level where the agent gave a reason and a source. Critical findings never move."""
+    """Lowers a finding by one level where the agent gave a reason and a source. Critical findings never move, and only one High finding can."""
     answers = {judgement.finding_id: judgement for judgement in judgements}
+    high = [finding for finding in findings if finding.severity == "high" and finding.can_lower and (found := answers.get(finding.id)) and found.answer == "lower" and found.source_fact_ids]
+    if len(high) > 1:
+        for finding in high:
+            del answers[finding.id]
     changed = []
     for finding in findings:
         judgement = answers.get(finding.id)
@@ -281,7 +299,7 @@ def apply_judgements(findings: list[Finding], judgements: list[Judgement]) -> li
     return changed
 
 
-def check_decision(decision: Decision, findings: list[Finding], inputs: VerdictInputs, known_facts: set[str]) -> tuple[list[str], Allowed, list[Finding]]:
+def check_decision(decision: Decision, findings: list[Finding], inputs: VerdictInputs, known_facts: set[str] | dict[str, Fact]) -> tuple[list[str], Allowed, list[Finding]]:
     """Problems with a proposed decision, and the best verdict allowed once its lowered findings are counted."""
     problems: list[str] = []
     known = {finding.id: finding for finding in findings}
@@ -295,7 +313,7 @@ def check_decision(decision: Decision, findings: list[Finding], inputs: VerdictI
         if finding is None:
             problems.append(f"Unknown finding {judgement.finding_id}")
             continue
-        if unknown := set(judgement.source_fact_ids) - known_facts:
+        if unknown := set(judgement.source_fact_ids) - set(known_facts):
             problems.append(f"{finding.id} cites unknown facts: {', '.join(sorted(unknown))}")
         if judgement.answer != "lower":
             continue
@@ -305,6 +323,11 @@ def check_decision(decision: Decision, findings: list[Finding], inputs: VerdictI
             problems.append(f"{finding.id} can never be lowered, because it is a failed core test")
         elif not judgement.source_fact_ids:
             problems.append(f"{finding.id} was lowered without a cited source")
+        elif isinstance(known_facts, dict) and finding.severity == "high" and not same_risk(finding, [known_facts[name] for name in judgement.source_fact_ids if name in known_facts]):
+            problems.append(f"{finding.id} was lowered with a fact about something else. Cite a fact about this same risk, or keep it")
+    lowered = [judgement.finding_id for judgement in decision.judgements if judgement.answer == "lower" and judgement.finding_id in known and known[judgement.finding_id].severity == "high"]
+    if len(lowered) > 1:
+        problems.append(f"Only one High finding can be lowered, and {len(lowered)} were: {', '.join(lowered)}. Lower the one with the strongest fact, and keep the others")
     after = apply_judgements(findings, decision.judgements)
     allowed = best_verdict(inputs, after)
     if decision.verdict not in RANKED[inputs.goal]:

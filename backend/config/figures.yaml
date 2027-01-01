@@ -153,6 +153,7 @@ figures:
   beta: {kind: rate, text: "Five-year weekly beta against the Hang Seng Index, or against the main index of its home market if it is listed elsewhere"}
   industry_unlevered_beta: {kind: rate, rare: true, text: "Public offer only: average unlevered beta of the company's industry, from Damodaran's January table of that year"}
   equity_risk_premium: {kind: rate, highest_as_ratio: 1, text: "Equity risk premium for the country, Damodaran January table"}
+  peer_business: {kind: text, text: "What one named peer sells and where, which shows why it is similar. company = the peer. A peer without it isn't used"}
   peer_pe: {kind: rate, text: "P/E of one named peer. company = the peer"}
   peer_ev_ebitda: {kind: rate, text: "EV/EBITDA of one named peer. company = the peer"}
   peer_price_to_book: {kind: rate, text: "P/B of one named peer. company = the peer"}

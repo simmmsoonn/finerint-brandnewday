@@ -16,7 +16,7 @@ from ..rules.compare import compare, compare_words
 from ..rules.engine import about_a_loan
 from ..rules.figures import _LOOKS_AHEAD, NET_INVESTING, company_words, fact_amount, same_company
 from ..schemas import Action, BorrowerType, Company, CompanyType, Decision, Fact, Judgement, Question, Scale, Section, SectionKey, Sentence
-from ..settings import checklist, config, event_rules, figure_names
+from ..settings import checklist, config, event_rules, figure_names, figures_for
 from .base import Arguments, ToolProblem, clipped, tool
 from .companies import fill_in, same_record
 from .services import has_id_number
@@ -254,6 +254,7 @@ def save_fact(ctx: "Context", agent: str, args: SaveFact) -> dict[str, Any]:
             raise ToolProblem("Net cash used in investing activities isn't capital spending, because sales and other investments are taken off it. Save the payments for property, equipment, land and intangibles instead")
         if args.item == "dividend_per_share" and _SPECIAL.search(args.quote) and not _NORMAL.search(args.quote):
             raise ToolProblem("This is a special dividend, which may never come again. Save it as special_dividend_per_share, and look for the ordinary one for dividend_per_share")
+        _check_meaning(args)
         if args.item == "adjusted_ebitda" and re.search(r"ebitda", args.quote, re.I) and not _is_adjusted(args.quote):
             raise ToolProblem("This row says EBITDA, not adjusted EBITDA, so one-off items can still be in it. Don't save it as adjusted_ebitda. Save operating_profit and depreciation_amortisation, and code works EBITDA out")
         if known is None and not args.text_value and not args.event_rule and (near := _close_names(args.item)):
@@ -304,6 +305,32 @@ def save_fact(ctx: "Context", agent: str, args: SaveFact) -> dict[str, Any]:
     if basis != args.basis:
         saved["note"] = f"{args.period_end} is after the cut-off date, so this is a forecast. It never replaces a real figure"
     return saved
+
+
+# What a number on a page is not, whatever name it was given: (figures, words that show it, words that settle it, what to do)
+_NOT_THIS = (
+    (("short_term_debt", "long_term_debt", "total_debt_reported", "short_term_borrowings", "long_term_borrowings", "principal_due_12m"),
+     r"(customer|client|member)s?['’]?\s+deposits|deposits\s+(from|of|by|due to)\s+(customers|clients|members|the public)|吸收存款|客[户戶]存款", r"\b(borrowings?|loans?|notes|bonds|debentures)\b",
+     "Customer deposits of a finance business aren't the group's own borrowing. Leave them out of debt, and save them as a fact in words with the amount"),
+    (("revenue", "new_recurring_revenue_period"),
+     r"letters?\s+of\s+intent|\bLOIs?\b|memorand\w+\s+of\s+understanding|\bMOUs?\b|\bpilots?\b|\btrials?\b|\bpipeline\b|\bGMV\b|gross\s+merchandise|transaction\s+(value|volume)|(value|volume)\s+of\s+transactions|platform\s+(sales|volume)|\bbookings\b|\bbacklog\b|意向|成交[总總]?[额額]|交易[总總]?[额額]", r"recogni[sz]ed|audited|invoiced|(?<!not )\bearned\b",
+     "This isn't earned revenue. Letters of intent, pilots, orders and the total value of sales on a platform belong in a fact in words. Save as revenue only what the company earned and invoiced in the period"),
+    (("paying_customers", "new_customers"),
+     r"\bfree\b|\btrials?\b|freemium|inactive|registered|sign(ed)?[\s-]?ups?|downloads?|visitors?|wait(ing)?[\s-]?list|\bbeta\b|\b(monthly|daily)\s+active\b|\b[MD]AUs?\b|免[费費]|注[册冊]|下[载載]", r"\bpaying\b|\bpaid\b(?!\s+(ads|marketing))|付[费費]",
+     "These users don't pay, so they aren't customers here. Look for the number of paying customers, and save this one as a fact in words"),
+)
+_ONE_CLASS = re.compile(r"\b(A|B|H|domestic|class\s+[AB])[\s-]+(ordinary\s+)?shares\b|[AＨH]股|内资股|內資股", re.I)
+
+
+def _check_meaning(args: "SaveFact") -> None:
+    """The number in the quote has to be the thing that its name says."""
+    for quote, value in [(part.quote, part.value) for part in args.parts] or [(args.quote, args.value)]:
+        clause = next((line for line in re.split(r"\n|(?<=[a-z)])[.;]\s", quote) if number_in_quote(value, line)), quote)
+        for items, wrong, settled, advice in _NOT_THIS:
+            if args.item in items and re.search(wrong, clause, re.I) and not re.search(settled, clause, re.I):
+                raise ToolProblem(advice)
+    if args.item in ("shares_outstanding", "shares_diluted") and not args.parts and _ONE_CLASS.search(args.quote) and not re.search(r"total|all classes|only class|single class|[总總]股", f"{args.quote} {args.text_value or ''}", re.I):
+        raise ToolProblem("This counts one class of share, such as only the Hong Kong shares. A company with more classes is worth all of them together. Give the total, or one entry in parts for every class. If it has only this class, say \"only class\" in text_value")
 
 
 def _added_up(ctx: "Context", args: "SaveFact") -> "SaveFact":
@@ -589,7 +616,7 @@ def save_claim(ctx: "Context", agent: str, args: SaveClaim) -> dict[str, Any]:
     facts = {fact.id: fact for fact in ctx.store.facts(ctx.case_id)}
     if unknown := set(args.evidence_fact_ids) - set(facts):
         raise ToolProblem(f"Unknown fact IDs: {', '.join(sorted(unknown))}")
-    _check_evidence(ctx, args.label, [facts[fact_id] for fact_id in args.evidence_fact_ids])
+    _check_evidence(ctx, args.label, [facts[fact_id] for fact_id in args.evidence_fact_ids], args.text)
     changes = {"label": args.label, "evidence_fact_ids": args.evidence_fact_ids, "reason": args.reason, "key": args.key}
     for claim in ctx.store.claims(ctx.case_id):
         if claim.text.casefold() == args.text.casefold():
@@ -597,9 +624,29 @@ def save_claim(ctx: "Context", agent: str, args: SaveClaim) -> dict[str, Any]:
     return {"claim_id": ctx.store.add_claim(ctx.case_id, question_id=args.question_id, text=args.text, page_id=args.page_id, quote=args.quote, **changes).id, "tier": "D"}
 
 
-def _check_evidence(ctx: "Context", label: str, evidence: list[Fact]) -> None:
+_BY_THE_COMPANY = {"company_announcement", "marketing", "web_page", "social_post", "pitch_deck", "business_plan", "loan_application", "forecast", "management_accounts", "wealth_statement"}
+_CLAIM_WORDS = {"company", "founder", "founders", "their", "which", "with", "from", "that", "have", "been", "this", "were", "will", "over", "more", "than", "business", "group", "million", "billion", "limited"}
+
+
+def _stems(text: str) -> set[str]:
+    return {word[:6] for word in re.findall(r"[a-z]{4,}", text.lower()) if word not in _CLAIM_WORDS} | set(re.findall(r"[\u4e00-\u9fff]{2}", text)) | {number.replace(",", "") for number in re.findall(r"\d[\d,]*(?:\.\d+)?", text) if len(number) > 1}
+
+
+def _check_proof(ctx: "Context", claim: str, evidence: list[Fact]) -> None:
+    """"Proven" needs someone other than the company, or a signed or audited document, and it has to be about the claim itself."""
+    words = _stems(claim)
+    independent = [fact for fact in evidence if ctx.store.document(ctx.case_id, ctx.store.page(ctx.case_id, fact.page_id).document_id).document_type not in _BY_THE_COMPANY]
+    if not independent:
+        raise ToolProblem("The company's own press release, website or deck can't prove its own claim. 'proven' needs an independent source, or a signed or audited document. Use 'unproven' until there is some")
+    if not any(len(words & _stems(f"{fact.item.replace('_', ' ')} {fact.text_value or ''} {fact.quote} {fact.value or ''}")) >= min(2, len(words)) for fact in independent):
+        raise ToolProblem("This fact is about something else than the claim. Cite a fact that shows the claim itself, or use 'unproven'")
+
+
+def _check_evidence(ctx: "Context", label: str, evidence: list[Fact], claim: str = "") -> None:
     if label in ("proven", "contradicted") and not {_tier(ctx, fact) for fact in evidence} & {"A", "B", "C"}:
         raise ToolProblem(f"'{label}' needs evidence from outside the pitch or application. Use 'unproven' until there is some")
+    if label == "proven":
+        _check_proof(ctx, claim, evidence)
 
 
 class LabelClaim(Arguments):
@@ -614,9 +661,10 @@ def label_claim(ctx: "Context", agent: str, args: LabelClaim) -> dict[str, Any]:
     facts = {fact.id: fact for fact in ctx.store.facts(ctx.case_id)}
     if unknown := set(args.evidence_fact_ids) - set(facts):
         raise ToolProblem(f"Unknown fact IDs: {', '.join(sorted(unknown))}")
-    if args.claim_id not in {claim.id for claim in ctx.store.claims(ctx.case_id)}:
+    told = next((claim.text for claim in ctx.store.claims(ctx.case_id) if claim.id == args.claim_id), None)
+    if told is None:
         raise ToolProblem(f"{args.claim_id} isn't a claim in this case")
-    _check_evidence(ctx, args.label, [facts[fact_id] for fact_id in args.evidence_fact_ids])
+    _check_evidence(ctx, args.label, [facts[fact_id] for fact_id in args.evidence_fact_ids], told)
     claim = ctx.store.update_claim(ctx.case_id, args.claim_id, label=args.label, evidence_fact_ids=args.evidence_fact_ids, reason=args.reason)
     return {"claim_id": claim.id, "label": claim.label}
 
@@ -906,7 +954,19 @@ def evidence_status(ctx: "Context", question_id: str) -> tuple[bool, bool, int]:
     known = {fact.id: fact for fact in ctx.store.facts(ctx.case_id)}
     against = any(sources[known[fact_id].page_id][0].tier != "A" for conflict in ctx.store.conflicts(ctx.case_id) if conflict.question_id == question_id for fact_id in conflict.fact_ids if fact_id in known)
     clean_a = any(document.tier == "A" for document in used) and not open_conflict and not against
-    return clean_a or (len({document.origin for document in used}) >= 2 and not open_conflict), open_conflict, len(facts)
+    return (clean_a or (len({document.origin for document in used}) >= 2 and not open_conflict)) and not main_facts_missing(ctx, question_id), open_conflict, len(facts)
+
+
+def main_facts_missing(ctx: "Context", question_id: str) -> list[str]:
+    """The main figures of a question that nobody saved from a source above Tier D. One small official fact never makes the whole question Verified (A2.3)."""
+    case = ctx.case
+    rule = next((rule for rule in checklist(case.goal) if rule["id"] == question_id), None)
+    if rule is None:
+        return []
+    asked, sources = set(figures_for(rule, case.company_type)), page_sources(ctx)
+    saved = {fact.item for fact in ctx.store.facts(ctx.case_id) if fact.value is not None and fact.status != "disagrees" and sources[fact.page_id][0].tier != "D" and same_company(fact.company, case.company.legal_name)}
+    given = {"share_price"} if case.intake.share_price else set()
+    return [group[0] for group in config()["key_figures"][case.goal].get(case.company_type, []) if set(group) & asked and not set(group) & (saved | given)]
 
 
 def _usable_facts(ctx: "Context", question_id: str) -> bool:
@@ -920,7 +980,8 @@ def set_question_status(ctx: "Context", agent: str, args: SetQuestionStatus) -> 
     _question(ctx, args.question_id)
     may_verify, open_conflict, count = evidence_status(ctx, args.question_id)
     if args.status == "verified" and not may_verify:
-        raise ToolProblem("'verified' needs two independent sources, or one Tier A source with nothing against it. Use another status")
+        missing = main_facts_missing(ctx, args.question_id)
+        raise ToolProblem((f"The main figures of this question aren't saved yet: {', '.join(missing)}. " if missing else "") + "'verified' needs two independent sources, or one Tier A source with nothing against it. Use another status")
     if args.status == "single_source" and count == 0:
         raise ToolProblem("There is no fact for this question. Use not_found or no_access, and report a gap")
     if args.status == "conflicting" and not open_conflict:
