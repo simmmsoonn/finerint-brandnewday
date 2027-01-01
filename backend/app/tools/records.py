@@ -287,7 +287,7 @@ def save_fact(ctx: "Context", agent: str, args: SaveFact) -> dict[str, Any]:
         if args.item == "income_tax_expense":
             value = tax_sign(value, args.quote)
     if args.item == "debt_due_by_year" and value is not None and args.period_end:
-        args = args.model_copy(update={"period_end": _due_year(args, value, ctx.case.as_of_date)})
+        args = args.model_copy(update={"period_end": _due_year(args, value, ctx.case.as_of_date, _published(ctx, args.page_id))})
     if currency:
         currency = _CURRENCIES.get(currency.strip().upper(), currency.strip().upper())
     if value is not None or args.text_value:
@@ -314,7 +314,14 @@ def save_fact(ctx: "Context", agent: str, args: SaveFact) -> dict[str, Any]:
     return saved
 
 
-def _due_year(args: "SaveFact", value: str, as_of: date) -> date:
+def _published(ctx: "Context", page_id: str) -> date | None:
+    try:
+        return ctx.store.document(ctx.case_id, ctx.store.page(ctx.case_id, page_id).document_id).published_on
+    except NotFound:
+        return None  # The store says so itself
+
+
+def _due_year(args: "SaveFact", value: str, as_of: date, published: date | None = None) -> date:
     """The end of the year in which this debt falls due, from the words of its row. "Over 1 to 2 years" was saved with the balance sheet date, and "Between one and two years" with a date one year too early."""
     row = next((row for row in args.quote.split("\n") if number_in_quote(value, row)), args.quote)
     band, end = years_ahead(row), args.period_end
@@ -327,7 +334,8 @@ def _due_year(args: "SaveFact", value: str, as_of: date) -> date:
         amounts = re.findall(r"\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+\.\d+", row)
         if amounts and amounts[0].replace(",", "") != value.replace(",", "").lstrip("-"):
             return end  # Last year's column counts from an earlier balance sheet
-        end = day(as_of.year) if day(as_of.year) <= as_of else day(as_of.year - 1)
+        newest = min(as_of, published or as_of)  # The balance sheet is the last one before the report came out
+        end = day(newest.year) if day(newest.year) <= newest else day(newest.year - 1)
     return day(end.year + band[1])
 
 

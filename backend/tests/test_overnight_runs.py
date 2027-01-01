@@ -222,6 +222,9 @@ def test_a_repayment_row_with_a_wrong_later_date_gets_the_right_one():
     row = "Between one and two years 351,049 427,888"
     give = lambda end, value="351,049", quote=row: _due_year(SimpleNamespace(quote=quote, period_end=end), value, date(2027, 1, 2))  # noqa: E731
     assert give(date(2027, 9, 30)) == give(date(2028, 9, 30)) == give(date(2026, 9, 30)) == date(2028, 9, 30)
+    # A year that ended in December 2025, checked in January 2027. Its report came out in March 2026, so December 2027 is right
+    last = lambda end: _due_year(SimpleNamespace(quote=row, period_end=end), "351,049", date(2027, 1, 2), date(2026, 3, 30))  # noqa: E731
+    assert last(date(2027, 12, 31)) == last(date(2026, 12, 31).replace(year=2025)) == date(2027, 12, 31)
     assert give(date(2028, 3, 31), "427,888") == date(2028, 3, 31)  # Last year's column counts from an older balance sheet
     assert give(date(2029, 12, 31), "1,200", "2029 1,200") == date(2029, 12, 31)
 
