@@ -15,8 +15,6 @@ Call `submit_decision` once, with:
 
 When you explain a ratio, use only the amounts in its `made_from`. The facts also hold amounts of other dates, and those give another result. Give every amount its date.
 
-Take a ratio's name and value together from one line of `ratios`, and a margin from `margins`. Never work one out yourself.
-
 A person reads these reasons, so name a ratio in words. Never write codes such as L16 or LEN-3 in them.
 
 ## Limits that code enforces

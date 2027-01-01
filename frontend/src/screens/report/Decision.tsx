@@ -5,7 +5,7 @@ import { download } from "@/api/client";
 import { useStartRun } from "@/api/hooks";
 import { Confirm } from "@/components/Confirm";
 import { ErrorNote } from "@/components/Page";
-import { answered, finalDecision, missing, notPublished, plain } from "@/lib/report";
+import { answered, finalDecision, missing, plain } from "@/lib/report";
 import { AddMissing } from "./AddMissing";
 import { useData } from "./parts";
 
@@ -18,7 +18,6 @@ export function Decision() {
   const again = useStartRun(id);
   const pdf = useMutation({ mutationFn: () => download(`/api/cases/${id}/report/document/pdf`, "report.pdf") });
   const gaps = missing(view);
-  const unpublished = notPublished(view);
   const changes = finalDecision(view)?.would_change_verdict ?? [];
   const ready = stage === "finished" && verdict && report;
   return (
@@ -58,7 +57,6 @@ export function Decision() {
       {verdict && verdict.conditions.length > 0 && <Bullets title="Conditions" items={verdict.conditions.map((condition) => plain(condition, view.ratios))} />}
       {changes.length > 0 && (goal === "equity" || !verdict?.conditions.length) && <Bullets title="What would change it" items={changes} most={3} />}
       {gaps.length > 0 && <Bullets title="Still missing" items={gaps} most={6} />}
-      {unpublished.length > 0 && <Bullets title="Not published by the company" items={unpublished} most={2} />}
       {ready && (
         <div className="stack" style={{ gap: 8 }}>
           <Link className="btn main wide" href={`/cases/${id}/report/edit`}>

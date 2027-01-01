@@ -98,34 +98,6 @@ def total_borrowings(figures: Figures) -> tuple[Fig | None, Fig | None, Fig | No
     return short, long, total
 
 
-_EXTRAS = (("finance_leases_current", "finance_leases_noncurrent"), ("convertible_bonds_current", "convertible_bonds_noncurrent"))
-
-
-def same_debt_parts(one: Figures, two: Figures) -> bool:
-    """Whether the debt of two years holds the same things, so that a change between them is a real one.
-
-    A live run called net gearing "161% worse": the company's own total for 2025 held its bonds, and for 2024 only the bank loans were found.
-    """
-    def parts(figures: Figures) -> tuple[bool, set[int], Decimal]:
-        total = total_borrowings(figures)[2]
-        size = total.value if total else Decimal(0)
-        lines = plus(*(figures.get(name) for name in ("short_term_borrowings", "long_term_borrowings")))
-        extras = {index: plus(*(figures.get(name) for name in names)) for index, names in enumerate(_EXTRAS)}
-        # The total says more than its lines if it is larger than the loans and the named extras, or if there are no lines to compare it with.
-        # A stated total is whole even if it is no larger: the accounts then show that there were no bonds, so later ones are new debt and never hidden (A2.2)
-        built = plus(lines, *extras.values())
-        stated = "total_debt_reported" in figures or any(name in figures for name in ("short_term_debt", "long_term_debt"))
-        more = total is not None and (stated or built is None or size > built.value * (1 + _ROUNDING))
-        return more, {index for index, held in extras.items() if held is not None and held.value > size / 20}, size
-
-    (more_one, extras_one, size_one), (more_two, extras_two, size_two) = parts(one), parts(two)
-    if not size_one and not size_two:
-        return True
-    if more_one and more_two:
-        return True  # Both are whole totals
-    return more_one == more_two and extras_one == extras_two
-
-
 # 46,210.5 against 46,210.4 is rounding. Anything above 0.1% is a missing part.
 _ROUNDING = config()["compare"]["debt_parts_tolerance"]
 
@@ -416,12 +388,6 @@ def covers(base: Base, case: str = "base", **choices) -> dict[str, Decimal | Non
     return {"L1": _against(now.before_debt, debt_service(base, now)), "L16": _against(now.before_debt, now.interest), "L17": _against(*both) if both else None}
 
 
-def _with_shortfall(cover: Fig | None, now: Strain) -> Fig | None:
-    """The amount that is missing for the interest, for the table of worse cases. It changes no ratio and no level."""
-    cash, interest = now.before_debt, now.interest
-    return cover.noted(f"Shortfall after interest: {(interest.value - cash.value).quantize(Decimal(1)):f}") if cover and cash and interest and cash.value < interest.value else cover
-
-
 def cash_before_interest(figures: Figures | None) -> tuple[Fig | None, bool]:
     """L18's amount for one year, and whether its sign is certain. It isn't if interest was paid and the amount wasn't found."""
     cash = figures.get("operating_cash_flow") if figures else None
@@ -500,7 +466,7 @@ def _lender_ratios(history: History, *, sector: str | None = None, sector_decide
                 notes = (nothing, *(("The business loses cash, so this counts as below 1.00x",) if losing else ()))
                 add(code, None, result=NOT_MEANINGFUL, level=("high" if losing else "healthy") if case == "base" else None, case=case, basis=base.basis, notes=notes, inputs=(now.before_debt or now.after_interest).facts)
             else:
-                add(code, _with_shortfall(value, now) if code == "L16" else value, case=case, basis=base.basis, **shown)
+                add(code, value, case=case, basis=base.basis, **shown)
     if base.unproven_lines:
         add("L17", cash_cover(base, base_now, unproven=False), variant="without unproven lines", basis=base.basis, sets_level=False)
     if base.owner_line:

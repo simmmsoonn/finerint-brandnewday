@@ -56,8 +56,6 @@ def filled(store):
     store.log_call(case.id, run, agent="financial", tool="web_search", input={"query": "GDS lenders"}, result={"hits": 3}, error=None, milliseconds=5)
     store.add_message(case.id, {"role": "user", "text": "How much are the Consolidated borrowings of GDS Holdings?"})
     store.save_report_edit(case.id, report.id, {"sections": [{"text": "Leverage is modest, the treasurer says"}]})
-    store.save_report_content(case.id, report.id, {"format": 1, "content": {"headline": "Leverage is modest, the treasurer says"}})
-    store.set_report_design(case.id, "nightline")
     return {"case": case, "document": document, "page": page, "fact": fact, "claim": claim, "conflict": conflict, "report": report}
 
 

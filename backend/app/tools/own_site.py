@@ -47,7 +47,7 @@ def site_score(host: str, name: str) -> float:
     if len(words[0]) >= 3 and words[0] in core:
         return len(found) / len(words)
     initials = "".join(word[0] for word in re.findall(r"[a-z]+", name.casefold()) if word not in _SMALL)
-    return 0.8 if len(initials) >= 3 and (core.startswith(initials) or core in (f"hk{initials}", f"{initials}hk")) else 0  # hkbea.com for The Bank of East Asia
+    return 0.8 if len(initials) >= 3 and core.startswith(initials) else 0
 
 
 def find_website(ctx: "Context") -> str | None:
@@ -230,13 +230,13 @@ def own_reports(ctx: "Context") -> list[tuple[str, int, str, str]]:
     return [(kind, year, *reports[kind, year]) for kind, year in chosen]
 
 
-def import_own_reports(ctx: "Context") -> tuple[list[Any], list[dict[str, Any]]]:
-    """Stores the newest reports, whole, with their real rank as a source. Returns the stored documents, and each report that couldn't be read."""
+def import_own_reports(ctx: "Context") -> tuple[list[Any], list[str]]:
+    """Stores the newest reports, whole, with their real rank as a source. Returns the stored documents, and in words each report that couldn't be read."""
     from . import call_tool
 
     names = {"annual": "annual report", "results": "annual results", "interim": "interim report", "quarter": "quarterly report"}
     before, until, stored = {document.id for document in ctx.store.documents(ctx.case_id)}, time.monotonic() + config()["limits"]["own_report_seconds"], []
-    unread: list[dict[str, Any]] = []
+    unread: list[str] = []
     for kind, year, address, _ in own_reports(ctx):
         if time.monotonic() > until:
             break
@@ -245,5 +245,5 @@ def import_own_reports(ctx: "Context") -> tuple[list[Any], list[dict[str, Any]]]
         if answer.get("document_id") and answer["document_id"] not in before:
             stored.append(ctx.store.document(ctx.case_id, answer["document_id"]))
         elif "error" in answer:
-            unread.append({"kind": kind, "year": year, "url": address, "words": f"the {names[kind]} for {year}"})
+            unread.append(f"the {names[kind]} for {year} ({address})")
     return stored, unread

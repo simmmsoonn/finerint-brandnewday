@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import io
-import re
 import zipfile
 from datetime import date
 from types import SimpleNamespace
@@ -12,10 +11,9 @@ import pytest
 from app.api.reports import collect
 from app.data.store import now
 from app.export.citations import Citer, short_company, source_labels, source_link
-from app.export.document import draw_sheets
-from app.export.record import build_content
-from app.export.sheets_docx import make_sheets_docx
-from app.export.sheets_pdf import make_sheets_pdf
+from app.export.content import Link, build, plain
+from app.export.docx import make_docx
+from app.export.pdf import make_pdf
 from app.schemas import Document
 
 from .builders import fact
@@ -72,19 +70,22 @@ def test_the_report_uses_short_links_everywhere(store):
     data = collect(SimpleNamespace(store=store, user_id="u"), ctx.case_id)
     cited = [sentence for section in data.report.sections if section.key not in ("coverage", "sources") for sentence in section.sentences if sentence.fact_ids]
     assert cited and all(data.citations[sentence.id] for sentence in cited) and all(item.citation.text and item.citation.pages[0].href.startswith("https://www.sec.gov/") for item in data.facts)
-    given = {"company": "GDS", "kind": "Report", "verdict": data.verdict.headline, "day": "1 January 2027", "footnote": "AI-generated"}
-    html = {sheet.id: sheet.html for sheet in draw_sheets(build_content(data))}
-    assert '<a href="#source-1">1, p.1</a>' in html["borrower"] + html["repayment"] and data.facts[0].document_title not in html["repayment"]  # Short in the text, in full in the list
-    assert 'id="source-1"' in html["sources"] and 'href="https://www.sec.gov/' in html["sources"]
+    content = build(data)
+    notes = [note for block in content.blocks for _, note in block.paragraphs if not isinstance(note, str)]
+    assert notes and all(data.facts[0].document_title not in plain(note) for note in notes) and any("[GDS 20-F" in plain(note) for note in notes)
 
-    # An upload has no public address, so its row in the list is plain words
+    # One upload among them: no public address, so it leads to its row in section 8.
     uploaded = data.facts[0].document_id
+    for citation in [item.citation for item in data.facts] + [one for found in data.citations.values() for one in found]:
+        for page in citation.pages if citation.document_id == uploaded else ():
+            page.href = None
     data.sources = [document.model_copy(update={"url": None, "kind": "upload"}) if document.id == uploaded else document for document in data.sources]
-    sheets = draw_sheets(build_content(data))
-    row = next(row for row in re.findall(r"<tr id=.*?</tr>", next(sheet.html for sheet in sheets if sheet.id == "sources")) if "GDS" in row)
-    assert "<a " not in row
+    content = build(data)
+    inside = [piece for block in content.blocks for _, note in block.paragraphs if not isinstance(note, str) for piece in note if isinstance(piece, Link) and piece.href.startswith("#")]
+    assert inside and inside[0].href == f"#source-{uploaded}"
 
-    links = [found.get_object() for page in PdfReader(io.BytesIO(make_sheets_pdf(sheets, **given, review_status="Draft"))).pages for found in page.get("/Annots") or []]
-    word = zipfile.ZipFile(io.BytesIO(make_sheets_docx(sheets, **given))).read("word/document.xml").decode()
-    html = "".join(sheet.html for sheet in sheets)
-    assert word.count("<w:hyperlink") == html.count("<a href") and len(links) >= html.count("<a href") and 'w:anchor="source_1"' in word and 'w:name="source_1"' in word
+    links = [found.get_object() for page in PdfReader(io.BytesIO(make_pdf(content))).pages for found in page.get("/Annots") or []]
+    outside = [link for link in links if "/URI" in link.get("/A", {})]
+    assert len(links) > len(outside) and all(link["/Contents"] for link in outside)  # Tooltips, and links inside the file
+    word = zipfile.ZipFile(io.BytesIO(make_docx(content))).read("word/document.xml").decode()
+    assert word.count("<w:hyperlink") == len(links) and "w:tooltip=" in word and f'w:anchor="source_{uploaded}"' in word and f'w:name="source_{uploaded}"' in word

@@ -123,17 +123,9 @@ class ScriptedModels:
         if key == "actions":
             finding = given["findings"][0]["finding_id"] if given["findings"] else given["questions"][0]["id"]
             return Reply(calls=[call("submit_section", key=key, actions=[dict(what="Request the refinancing plan with dates", why="Debt is due", owner="Relationship manager", when="Before approval", finding_id=finding)])])
-        if key == "decision_summary" and not given.get("task"):
-            number = next(fact.id for fact in ctx.store.facts(ctx.case_id) if fact.item == "cash_unrestricted")
-            rows = [("One line", "The cash is there, but the debt is large", "judgement"), *[("Reason", f"{word} shows that cash was RMB 14,306.0 million at the end of 2025.", "fact") for word in ("The balance sheet", "The cash note", "The first page")], ("Main risk", "Refinancing may cost more than today.", "judgement"), ("What would change it", "A signed refinancing plan would change the answer.", "judgement")]
-            return Reply(calls=[call("submit_section", key=key, sentences=[{"text": self.sentences.get(key, text) if part == "Reason" and place == 1 else text, "kind": kind, "fact_ids": [number] if kind == "fact" else [], "cells": {"Part": part}} for place, (part, text, kind) in enumerate(rows)])])
-        cash = {"fact_id": next(fact.id for fact in ctx.store.facts(ctx.case_id) if fact.item == "cash_unrestricted")}  # A section only gets the facts of its own topic
+        cash = next(fact for fact in given["facts"] if fact["item"] == "cash_unrestricted")
         text = "Cash was RMB 14,306.0 million at the end of 2025." if given.get("task") else self.sentences.get(key, "Cash was RMB 14,306.0 million at the end of 2025.")
-        cells = {name: (given.get("choices", {}).get(name) or ["Given in words"])[0] for name in given.get("columns", []) if name != given.get("words")}
-        ratio = {"ratio_ids": [given["ratios"][0]["ratio_id"]]} if given.get("columns") == ["What it means"] and given["ratios"] else {}
-        if not any(fact["fact_id"] == cash["fact_id"] for fact in given["facts"]) and not given.get("task"):
-            return Reply(calls=[call("submit_section", key=key, sentences=[{"text": "Nothing that matters here was found.", "kind": "judgement", "cells": cells, **ratio}])])  # Cash isn't the topic of this section
-        return Reply(calls=[call("submit_section", key=key, sentences=[{"text": text, "kind": "fact", "fact_ids": [cash["fact_id"]], "cells": cells, **ratio}, {"text": "This supports short-term repayment.", "kind": "judgement", "cells": cells, **ratio}])])
+        return Reply(calls=[call("submit_section", key=key, sentences=[{"text": text, "kind": "fact", "fact_ids": [cash["fact_id"]]}, {"text": "This supports short-term repayment.", "kind": "judgement"}])])
 
     def citation_checker(self, ctx, agent, messages, turn):
         return Reply(calls=[call("mark_citation", sentence_id=self._given(messages)["sentence_id"], result=self.citations, reason="Read the passage")])

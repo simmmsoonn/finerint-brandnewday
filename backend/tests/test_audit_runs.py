@@ -34,7 +34,7 @@ def test_a_run_that_is_out_of_time_still_writes_its_report(store):
     ctx.services.models.cross_checker = slow
     run_case(ctx)
     assert ctx.case.stage == "finished", ctx.case.stage_reason
-    assert len(store.report(ctx.case_id).sections) == 11 and store.latest_run(ctx.case_id)["state"]["round"] == 1
+    assert len(store.report(ctx.case_id).sections) == 8 and store.latest_run(ctx.case_id)["state"]["round"] == 1
 
 
 def test_an_approval_that_comes_while_the_last_step_is_closing_is_not_lost():

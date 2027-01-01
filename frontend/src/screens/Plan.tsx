@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useApprovePlan, useCase, useEditPlan, useNeeds, usePlan } from "@/api/hooks";
+import { useApprovePlan, useCase, useEditPlan, usePlan } from "@/api/hooks";
 import type { Case, Plan } from "@/api/types";
 import { ErrorNote, Loading, Problem } from "@/components/Page";
 import { Shell } from "@/components/Shell";
@@ -12,7 +12,6 @@ import "@/styles/plan.css";
 import "@/styles/state.css";
 import { CompanyCheck } from "./PlanCompany";
 import { PlanFiles } from "./PlanFiles";
-import { PlanNeeds, PricePanel } from "./PlanNeeds";
 import { Questions } from "./PlanQuestions";
 import { MakingPlan } from "./MakingPlan";
 import { NotHongKong } from "./NotHongKong";
@@ -40,8 +39,6 @@ function PlanView({ current, plan }: { current: Case; plan: Plan }) {
   const edit = useEditPlan(current.id);
   const approve = useApprovePlan(current.id);
   const open = current.stage === "awaiting_approval";
-  const needs = useNeeds(current.id);
-  const lacking = open && (needs.data?.length ?? 0) > 0;
   const busy = edit.isPending || approve.isPending;
 
   const choose = mustChoose(plan.company, plan.company_matches);
@@ -66,7 +63,7 @@ function PlanView({ current, plan }: { current: Case; plan: Plan }) {
           </div>
           {open ? (
             <button className="btn main" type="button" disabled={busy || choose || !plan.questions.length} title={choose ? "Choose the company first" : undefined} onClick={() => void start()}>
-              {approve.isPending ? "Starting…" : lacking ? (needs.data!.length > 1 ? "Continue without them" : "Continue without it") : "Approve and start"}
+              {approve.isPending ? "Starting…" : "Approve and start"}
             </button>
           ) : current.stage === "finished" ? (
             <Link className="btn main" href={`/cases/${current.id}/report`}>
@@ -80,8 +77,6 @@ function PlanView({ current, plan }: { current: Case; plan: Plan }) {
         </div>
         <ErrorNote error={approve.error ?? edit.error} />
         {open && <CompanyCheck plan={plan} busy={busy} onConfirm={(company) => edit.mutate({ company })} />}
-        {open && !choose && <PlanNeeds current={current} plan={plan} />}
-        {open && !choose && !(needs.data ?? []).some((need) => need.key === "share_price" || need.key === "old_price") && <PricePanel current={current} plan={plan} />}
         <div className="split">
           <div className="stack" style={{ gap: 12 }}>
             <section className="panel stack">

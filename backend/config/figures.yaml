@@ -56,9 +56,6 @@ figures:
   owner_loans_in_debt: {kind: text, rare: true, text: "yes, if the saved debt figures (short_term_debt or short_term_borrowings) already hold owner_loans. no, if the accounts show them on another line, such as amounts due to directors"}
   trade_loans: {kind: balance, rare: true, text: "Trade or gold loans due in 12 months: only loans that the accounts, the bank or a loan letter link to stock, customer invoices, imports or gold"}
   pledged_stock_and_invoices: {kind: balance, rare: true, text: "Book value of the stock and customer invoices pledged for the trade or gold loans"}
-  net_cash_stated: {kind: balance, rare: true, text: "The company's own stated net cash. If it states net debt instead, use net_debt_stated"}
-  net_debt_stated: {kind: balance, rare: true, text: "The company's own stated net debt, as a positive figure"}
-  free_cash_flow: {kind: flow, rare: true, text: "Free cash flow as the company states it, for the newest quarter or half-year and for the same months a year earlier. Negative if it is"}
   total_debt_reported: {kind: balance, text: "The company's own stated total debt or total indebtedness"}
   short_term_borrowings: {kind: balance, text: "Balance sheet line: short-term borrowings AND the current portion of long-term borrowings together, without leases or bonds"}
   long_term_borrowings: {kind: balance, text: "Balance sheet line: long-term borrowings EXCLUDING the current portion, without leases or bonds. Not the total in the note on borrowings, which still holds the part due this year"}

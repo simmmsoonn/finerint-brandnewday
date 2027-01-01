@@ -17,9 +17,7 @@ from ..schemas import Case
 from ..settings import config
 from .checking import run_cross_check, worth_another_round
 from .context import Context, Stopped
-from .crucial import refresh_without
 from .deciding import run_calculation, run_decision
-from .gaps import tidy_gaps
 from .intake import OUT_OF_SCOPE, run_intake
 from .models import ModelFailed
 from .research import run_research
@@ -79,8 +77,6 @@ def build_graph(ctx: Context):
         return move("calculating", research_finished=True)
 
     def calculating(state: RunState) -> dict:
-        tidy_gaps(ctx)  # Before the decision and the report read them
-        refresh_without(ctx.store, ctx.case_id)  # A researcher can have found the report that was missing
         results = run_calculation(ctx)
         return move("deciding", verdict_inputs=results.inputs.model_dump(mode="json"), valuation=describe_valuation(results.valuation) if results.valuation else None)
 

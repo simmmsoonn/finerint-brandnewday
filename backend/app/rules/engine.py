@@ -11,12 +11,11 @@ from pydantic import ValidationError
 
 from ..schemas import Case, Claim, Conflict, Document, Fact, Finding, Question, Ratio
 from ..settings import config
-from .changes import latest_changes
 from .equity import Valuation, equity_ratios, pre_tax_profit, value_shares
 from .figures import D, Fig, History, SourceInfo, build_history
 from .financials import ONLY_A_LOSS, bank_ratios, insurer_ratios
 from .findings import EventContext, from_claims, from_conflicts, from_events, from_ratios, listed_risks, make_finding, on_demand_risk, trend_findings
-from .lender import NO_OWNER_LOAN, Base, breached_covenants, clean_base, covers, lender_ratios, same_debt_parts, shown_again, strain
+from .lender import NO_OWNER_LOAN, Base, breached_covenants, clean_base, covers, lender_ratios, shown_again, strain
 from .levels import family_of, show
 from .loans import NO_SCHEDULE, CoverTest, application_conditions, check_loan, classify, loan_terms, test_cover, trade_loans
 from .startup import startup_ratios
@@ -207,7 +206,6 @@ def _calculate(evidence: Evidence, prefer: tuple[str, ...] = ()) -> Results:
     inputs.check_by = str(case.as_of_date + timedelta(days=config()["own_condition_days"]))
     ratios: list[Ratio] = []
     yearly: list[list[Ratio]] = []
-    same_debt: list[bool] = []
     base: Base | None = None
     assumptions: list[str] = [*history.notes, *filled]
     exception, valuation = None, None
@@ -235,15 +233,6 @@ def _calculate(evidence: Evidence, prefer: tuple[str, ...] = ()) -> Results:
         # "In one year" compares two full years, not the last 12 months with a year that ended 18 months before
         last_year = work_out(History(history.full_year, history.earlier, history.words))[0] if history.full_year and history.current.balance_date else ratios
         yearly = [last_year] + [work_out(History(earlier, history.earlier[index + 1:], history.words))[0] for index, earlier in enumerate(history.earlier)]
-        full = history.full_years
-        if history.newer:
-            ratios += [ratio.model_copy(update={"variant": f"at {history.newer.period_end}", "sets_level": False, "level": None, "notes": [*ratio.notes, "From a newer balance sheet. It is shown beside the main result and isn't included in it"]})
-                       for ratio in lender_ratios(History(history.newer, [], history.words), sector=sector, sector_decides=proven is not None)[0] if ratio.code in ("L8", "L9") and ratio.case_name == "base" and ratio.variant == "main" and ratio.value is not None]
-        same_debt = [same_debt_parts(newer, older) for newer, older in zip(full, full[1:])]
-        if same_debt and not same_debt[0] and len(yearly) > 1:
-            shown = [next((ratio.display for ratio in year if ratio.code == "L8" and ratio.variant == "main" and ratio.value is not None), None) for year in yearly[:2]]
-            values = f" Net gearing came out at {shown[0]}, and at {shown[1]} the year before." if all(shown) else ""
-            assumptions.append(f"Debt ratios aren't compared with the year before, because the debt that was found for one of the two years leaves out bonds or leases that the other has.{values} Find the missing part")
     if case.goal == "startup":
         ratios = startup_ratios(history, intake)
         _startup_tests(evidence, inputs, ratios)
@@ -265,7 +254,7 @@ def _calculate(evidence: Evidence, prefer: tuple[str, ...] = ()) -> Results:
     around = _event_context(case, history, base, official)
     events = from_events(evidence.facts, evidence.documents, case.goal, hidden_debt_high=any(ratio.code == "L15" and ratio.level == "high" for ratio in ratios), around=around)
     assumptions += [note for note in history.notes if note not in assumptions]
-    findings = from_ratios(ratios, goal=case.goal, l1_exception=exception, legal_cet1=legal) + on_demand_risk(ratios) + listed_risks(ratios) + _other_risks(history, base, ratios, kind) + trend_findings(yearly, ratios, same_debt) + _newest_losses(evidence, ratios, kind) + events + from_claims(evidence.claims)
+    findings = from_ratios(ratios, goal=case.goal, l1_exception=exception, legal_cet1=legal) + on_demand_risk(ratios) + listed_risks(ratios) + _other_risks(history, base, ratios, kind) + trend_findings(yearly, ratios) + events + from_claims(evidence.claims)
     for ratio in ratios:
         if ratio.code == "K1" and ratio.value is not None and ratio.variant == "main" and D(ratio.value) < legal:
             findings.append(make_finding("ratio", ratio.id, "K1", "capital", "critical", f"CET1 ratio of {ratio.display} is below the {(legal * 100).normalize():f}% legal minimum", can_lower=False))
@@ -316,16 +305,6 @@ def _other_risks(history: History, base: Base | None, ratios: list[Ratio], kind:
         size = f", or {show(unpaid.value / capital.value, 'percent')} of its capital" if capital and capital.value > 0 else ""
         found.append(make_finding("ratio", first.id, f"{first.code}-fine", first.family, "low", f"A fine of {money(unpaid.value)} isn't paid or provided for yet{size}. A listed risk", counts=False))
     return found
-
-
-def _newest_losses(evidence: Evidence, ratios: list[Ratio], kind: str) -> list[Finding]:
-    """A2.1: a new loss or a negative free cash flow since the last accounts is listed as a risk. It isn't in the ratios, and doesn't change the decision."""
-    if kind != "ordinary" or evidence.case.goal not in ("lender", "equity"):
-        return []
-    sources = {fact.id: SourceInfo(document.tier, document.published_on) for fact in evidence.facts if (document := evidence.documents.get(fact.page_id))}
-    families = {"free_cash_flow": "short_term_cash", "profit": "recent_events"}
-    return [make_finding("event", change.facts[0], f"newest-{change.key.replace('_', '-')}", families[change.key], "low", f"{change.words} A listed risk. It isn't included in the ratios", counts=False)
-            for change in latest_changes(evidence.facts, sources, tested_company(evidence.case)) if change.key in families and change.now < 0]
 
 
 def _one_bank_loss(ratios: list[Ratio], findings: list[Finding]) -> list[Finding]:

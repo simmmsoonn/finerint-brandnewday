@@ -19,7 +19,7 @@ from ..rules.sources import home_of, on_site, origin_of, tier_for, web_document_
 from ..schemas import Company, Page
 from ..settings import CONFIG, config, figure_names, load_yaml
 from .base import Arguments, ToolProblem, clipped, tool
-from .companies import can_hold, fill_in, from_edgar, hong_kong_listing, listing_in, merge, owner_of, same_record, twice
+from .companies import fill_in, from_edgar, hong_kong_listing, listing_in, merge, same_record, twice
 from .services import ANNUAL_FORMS, Filing, has_id_number
 
 if TYPE_CHECKING:
@@ -50,16 +50,13 @@ def find_company(ctx: "Context", agent: str, args: FindCompany) -> dict[str, Any
         except ServiceError as error:
             problems.append(str(error))
     matches += [company for company in ctx.store.company_names() if company.confirmed_by_user and same_company(company.legal_name, args.name)]
-    owner = owner_of(code)
-    if owner and same_company(owner.legal_name, args.name) and can_hold(Company(legal_name=args.name), code):
-        matches.insert(0, owner)  # Most of these companies don't file with the SEC, so public records alone can't show their code
     merged = merge(matches) or [Company(legal_name=args.name, scope_evidence="No public record was found under this name")]
     listing = hong_kong_listing(services, args.name, code, next((company.cik for company in merged if company.cik), None), ctx.case.as_of_date)
     if not listing.code:
         problems += [f"The Hong Kong listing couldn't be checked: {problem}" for problem in listing.problems]
     results = []
     for company in merged:
-        if listing.code and company.stock_code in (None, listing.code) and can_hold(company, listing.code):
+        if listing.code and company.stock_code in (None, listing.code):
             company = company.model_copy(update={"listed_on_hkex": True, "stock_code": listing.code, "scope_evidence": f"{listing.evidence}. {company.scope_evidence or ''}".strip()})
         results.append(company.model_copy(update={"confirmed_by_user": False}))
     if agent == "intake":
@@ -145,9 +142,7 @@ def check_query(ctx: "Context", query: str) -> None:
     if _PRIVATE.search(query) or has_id_number(query):
         raise ToolProblem("The search holds personal details. Search for names and public topics only")
     own = (hkex_code(ctx.case.company.stock_code) or "").split(".")[0].lstrip("0")
-    # A peer is often named by its stock code, such as 9988.HK or HKEX: 9988. That is a name, not a figure
-    unnamed = re.sub(r"\b0*\d{1,5}\.HK\b|\b(?:HKEX|SEHK|stock code)\W{1,2}0*\d{1,5}\b", " ", query, flags=re.I)
-    for number in re.findall(r"\d[\d,]*(?:\.\d+)?%?", unnamed):
+    for number in re.findall(r"\d[\d,]*(?:\.\d+)?%?", query):
         digits = number.replace(",", "").rstrip("%")
         year = re.fullmatch(r"(19|20)\d{2}", digits)
         if not year and digits.lstrip("0") != own and (len(digits.replace(".", "")) >= 3 or "." in digits or number.endswith("%")):
@@ -186,20 +181,10 @@ def web_search(ctx: "Context", agent: str, args: WebSearch) -> dict[str, Any]:
     left = ctx.use_search(agent)
     if left < 0:
         raise ToolProblem("This round's web searches are used up. Work with what is stored, or report a gap")
-    hits = [hit for hit in ctx.services.search.search(args.query, news=args.news, as_of=ctx.case.as_of_date) if not _by_hand_only(hit.url)]
+    hits = ctx.services.search.search(args.query, news=args.news, as_of=ctx.case.as_of_date)
     for hit in hits:
         ctx.search_hits[hit.url] = hit
     return {"note": NOTE, "searches_left": left, "results": [{"title": hit.title, "url": hit.url, "published_on": str(hit.published) if hit.published else None, "source": _kind_of(ctx, hit.url, hit.url), "extract": hit.extract[:700]} for hit in hits]}
-
-
-def _by_hand_only(url: str) -> bool:
-    """Price sites whose terms forbid automated collection. A person can open them, the app doesn't."""
-    return on_site((urlsplit(url).hostname or "").lower(), config()["no_automated_reading"])
-
-
-def _closed_to_us(error: Exception) -> bool:
-    """Whether the whole site turns automatic visitors away, and not only this page is missing or slow."""
-    return bool(re.search(r"HTTP (401|402|403|406|429|451|5[67]\d)", str(error)))  # robots.txt closes only some of a site's pages
 
 
 class FetchPage(Arguments):
@@ -210,27 +195,15 @@ class FetchPage(Arguments):
 @tool("fetch_page", "Reads one public page and stores a short extract with its link, or the whole file if it is a filing on the company's own or an official site. HKEX sites are blocked.", FetchPage)
 def fetch_page(ctx: "Context", agent: str, args: FetchPage) -> dict[str, Any]:
     check_address(ctx, args.url)
-    with ctx.one_at_a_time(args.url):
-        return _fetch(ctx, args)
-
-
-def _fetch(ctx: "Context", args: FetchPage) -> dict[str, Any]:
     company, hit = ctx.case.company, ctx.search_hits.get(args.url)
     for document in ctx.store.documents(ctx.case_id):
         if document.url == args.url or (document.kind == "filing" and document.url and _file_key(document.url) == _file_key(args.url)):
             return _stored(ctx, document.id, "This page is already stored")
-    if _by_hand_only(args.url):
-        raise ToolProblem("This site doesn't allow automated collection. Use another source. The share price comes from the user")
-    site = (urlsplit(args.url).hostname or "").lower()
     try:
-        if site in ctx.refused_sites:
-            raise Blocked("This site has already refused automatic access in this run")
         page = ctx.services.web.fetch(args.url)
     except (Blocked, ServiceError) as error:
-        if _closed_to_us(error):
-            ctx.refused_sites.add(site)
         if hit and not blocked_site(args.url) and hit.extract:  # The search service's own extract still has a source and a link
-            return _store_web(ctx, args.url, f"{hit.title} (search extract)", hit.extract, hit.published, [hit.extract], note=f"The page itself couldn't be read ({error}), so the search extract was stored. It is a weak source: look for a second one before you rely on a figure from it")
+            return _store_web(ctx, args.url, hit.title, hit.extract, hit.published, [hit.extract], note=f"The page itself couldn't be read ({error}), so the search extract was stored")
         raise
     kind = _kind_of(ctx, args.url, page.url)
     trusted = kind in ("regulator_record", "company_announcement", "marketing")
@@ -260,14 +233,7 @@ def _fetch(ctx: "Context", args: FetchPage) -> dict[str, Any]:
     if kind == "regulator_record" or kind == "company_announcement":
         answer = _store_web(ctx, page.url, title, text[:300], published, [item.text for item in pages[:12]], kind=kind)
     else:
-        part = _extract(text, args.about, company.legal_name)
-        # What the search showed can be drawn by a script, and is then missing in the page's own text. Both are kept, so a number seen in the search can be quoted
-        seen = hit.extract.strip() if hit and hit.extract else ""
-        both = [part, seen] if seen and " ".join(seen.split())[:200] not in " ".join(text.split()) else None
-        answer = _store_web(ctx, page.url, title, part, published, both)
-        if both:
-            answer["search_extract_page_id"] = ctx.store.page_ids(ctx.case_id, answer["document_id"])[-1]
-            answer["search_extract"] = seen[:1500]
+        answer = _store_web(ctx, page.url, title, _extract(text, args.about, company.legal_name), published, None)
     return {**answer, "links_on_this_page": links} if links else answer
 
 

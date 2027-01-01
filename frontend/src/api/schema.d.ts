@@ -4,26 +4,6 @@
  */
 
 export interface paths {
-    "/api/designs": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List Designs
-         * @description Every design, the one that is used without a choice first.
-         */
-        get: operations["list_designs_api_designs_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/auth/google": {
         parameters: {
             query?: never;
@@ -162,26 +142,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/companies/price": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Share Price
-         * @description From a market data service that allows it. Never an error: without a key or an answer, the person types the price.
-         */
-        get: operations["share_price_api_companies_price_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/companies/lookup": {
         parameters: {
             query?: never;
@@ -256,26 +216,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/cases/{case_id}/needs": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Needs
-         * @description What a full result can't do without and the app doesn't have: reports, the share price, or a file that seems to be something else. Empty if nothing is missing. Asked once, before the research.
-         */
-        get: operations["get_needs_api_cases__case_id__needs_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/cases/{case_id}/plan/approve": {
         parameters: {
             query?: never;
@@ -328,11 +268,7 @@ export interface paths {
         delete: operations["delete_document_api_cases__case_id__documents__document_id__delete"];
         options?: never;
         head?: never;
-        /**
-         * Change Document
-         * @description Corrects what kind of file it is, before the research starts. Code then works out again how far it is trusted.
-         */
-        patch: operations["change_document_api_cases__case_id__documents__document_id__patch"];
+        patch?: never;
         trace?: never;
     };
     "/api/cases/{case_id}/documents/{document_id}/first-page": {
@@ -518,26 +454,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/cases/{case_id}/report/document/design": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Choose Design
-         * @description Another look for the same report. No agent runs, and no word, figure or order changes. An unknown design gives the first one.
-         */
-        put: operations["choose_design_api_cases__case_id__report_document_design_put"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/cases/{case_id}/report/document/pdf": {
         parameters: {
             query?: never;
@@ -547,29 +463,9 @@ export interface paths {
         };
         /**
          * Document Pdf
-         * @description The person's copy as a PDF if there is one, otherwise the agents' report, in the chosen design.
+         * @description The person's copy as a PDF if there is one, otherwise the agents' report.
          */
         get: operations["document_pdf_api_cases__case_id__report_document_pdf_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/cases/{case_id}/report/document/docx": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Document Docx
-         * @description The same as a Word file.
-         */
-        get: operations["document_docx_api_cases__case_id__report_document_docx_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -644,13 +540,6 @@ export interface components {
             /** Text */
             text: string;
         };
-        /** Bars */
-        Bars: {
-            /** Name */
-            name: string;
-            /** Values */
-            values: (number | null)[];
-        };
         /**
          * CaseView
          * @description A case as the web app sees it, with the labels every output must carry.
@@ -719,65 +608,6 @@ export interface components {
              * @default true
              */
             started: boolean;
-        };
-        /**
-         * ChangeView
-         * @description One line of "What changed since the last annual accounts".
-         */
-        ChangeView: {
-            /** Name */
-            name: string;
-            /** Period */
-            period: string;
-            /** Now */
-            now: string;
-            /** Before */
-            before: string | null;
-            /** Worse */
-            worse: boolean | null;
-            /** Turned Negative */
-            turned_negative: boolean;
-            /** Fact Ids */
-            fact_ids: string[];
-        };
-        /**
-         * Chart
-         * @description Figures for one chart. Each design draws it in its own style, always with the exact values beside the marks.
-         */
-        Chart: {
-            /** Id */
-            id: string;
-            /**
-             * Kind
-             * @enum {string}
-             */
-            kind: "range" | "bars";
-            /** Title */
-            title: string;
-            /** Unit */
-            unit: string;
-            /**
-             * Places
-             * @default 1
-             */
-            places: number;
-            /** Labels */
-            labels?: string[];
-            /** Bars */
-            bars?: components["schemas"]["Bars"][];
-            /** Ranges */
-            ranges?: components["schemas"]["Range"][];
-            /** Line */
-            line?: number | null;
-            /**
-             * Line Label
-             * @default
-             */
-            line_label: string;
-            /** Source */
-            source: string;
-            /** Words */
-            words: string;
         };
         /** ChatMessage */
         ChatMessage: {
@@ -1004,41 +834,6 @@ export interface components {
             /** Problems */
             problems?: string[];
         };
-        /** DesignChoice */
-        DesignChoice: {
-            /** Design */
-            design: string;
-        };
-        /**
-         * DesignView
-         * @description A look that the person can choose. Colours are #rrggbb.
-         */
-        DesignView: {
-            /** Id */
-            id: string;
-            /** Name */
-            name: string;
-            /** Look */
-            look: string;
-            /** Cover */
-            cover: string;
-            /** Photo */
-            photo: string | null;
-            /** Serif Head */
-            serif_head: boolean;
-            /** Serif Body */
-            serif_body: boolean;
-            /** Ink */
-            ink: string;
-            /** Accent */
-            accent: string;
-            /** Dark */
-            dark: string;
-            /** Shade */
-            shade: string;
-            /** Page */
-            page: string;
-        };
         /**
          * Details
          * @description Answers with a field of their own. What is left out stays as it was.
@@ -1069,10 +864,6 @@ export interface components {
             share_price?: string | null;
             /** Share Price Currency */
             share_price_currency?: string | null;
-            /** Share Price Date */
-            share_price_date?: string | null;
-            /** Share Price Source */
-            share_price_source?: string | null;
             /**
              * No Security
              * @description True if the borrower offers no security and no guarantee
@@ -1125,11 +916,6 @@ export interface components {
             page_count: number;
             /** Origin */
             origin?: string | null;
-        };
-        /** DocumentEdit */
-        DocumentEdit: {
-            /** Document Type */
-            document_type: string;
         };
         /** FactView */
         FactView: {
@@ -1252,7 +1038,7 @@ export interface components {
              * Reason
              * @enum {string}
              */
-            reason: "not_found" | "no_access" | "limit_reached" | "error" | "not_disclosed";
+            reason: "not_found" | "no_access" | "limit_reached" | "error";
             /** Tried */
             tried?: string[];
             /** Request */
@@ -1375,8 +1161,6 @@ export interface components {
             share_price_currency?: string | null;
             /** Share Price Source */
             share_price_source?: string | null;
-            /** Share Price Date */
-            share_price_date?: string | null;
             targets?: components["schemas"]["Targets"] | null;
             /** Expected Dividends */
             expected_dividends?: string | null;
@@ -1471,15 +1255,6 @@ export interface components {
             /** Sector High */
             sector_high?: string | null;
         };
-        /** LoanDetails */
-        LoanDetails: {
-            /** Amount */
-            amount?: string | null;
-            /** Currency */
-            currency?: string | null;
-            /** Purpose */
-            purpose?: string | null;
-        };
         /** LoggedIn */
         LoggedIn: {
             /** Name */
@@ -1510,33 +1285,6 @@ export interface components {
         Message: {
             /** Message */
             message: string;
-        };
-        /** Need */
-        Need: {
-            /**
-             * Key
-             * @enum {string}
-             */
-            key: "annual_report" | "interim_report" | "share_price" | "old_price" | "wrong_type" | "wrong_company" | "accounts" | "existing_debts" | "loan_details" | "cash_and_spending" | "signed_revenue" | "round_terms" | "exchange_rate" | "capital_figures";
-            /** Title */
-            title: string;
-            /** Why */
-            why: string;
-            /** Reason */
-            reason: string;
-            /** Without */
-            without: string;
-            /** Link */
-            link?: string | null;
-            /** Document Id */
-            document_id?: string | null;
-            /** Suggested Type */
-            suggested_type?: string | null;
-            /**
-             * None Is An Answer
-             * @default false
-             */
-            none_is_an_answer: boolean;
         };
         /** NewCase */
         NewCase: {
@@ -1657,9 +1405,6 @@ export interface components {
             assumptions: string[];
             /** Questions */
             questions: components["schemas"]["Question"][];
-            share_count?: components["schemas"]["ShareCount"] | null;
-            /** Price Warning */
-            price_warning?: string | null;
         };
         /** PlanEdit */
         PlanEdit: {
@@ -1670,20 +1415,6 @@ export interface components {
             borrower_type?: ("large" | "sme" | "startup" | "new_business") | null;
             /** Company Type */
             company_type?: ("ordinary" | "bank" | "insurer") | null;
-            /** @description The share price that the person looked up */
-            price?: components["schemas"]["SharePrice"] | null;
-            /** @description The amount and purpose of the loan, if they were missing */
-            loan?: components["schemas"]["LoanDetails"] | null;
-            /**
-             * Fx Rate
-             * @description How much of the accounts' currency one unit of the price's currency is worth, if the official service doesn't have it
-             */
-            fx_rate?: string | null;
-            /**
-             * Nothing
-             * @description The person says that there is none. It is kept as the company's own claim
-             */
-            nothing?: ("existing_debts" | "signed_revenue") | null;
         };
         /** Question */
         Question: {
@@ -1711,17 +1442,6 @@ export interface components {
             status: "open" | "verified" | "single_source" | "conflicting" | "not_found" | "no_access";
             /** Status Reason */
             status_reason?: string | null;
-        };
-        /** Range */
-        Range: {
-            /** Label */
-            label: string;
-            /** Low */
-            low: number;
-            /** Middle */
-            middle: number;
-            /** High */
-            high: number;
         };
         /** Ratio */
         Ratio: {
@@ -1857,10 +1577,6 @@ export interface components {
             footnote: string;
             /** Sheets */
             sheets: components["schemas"]["Sheet"][];
-            /** Charts */
-            charts: components["schemas"]["Chart"][];
-            /** Design */
-            design: string;
         };
         /** ReportEdit */
         ReportEdit: {
@@ -1908,21 +1624,11 @@ export interface components {
             levels: {
                 [key: string]: components["schemas"]["LevelRule"];
             };
-            /** Market Value */
-            market_value?: string | null;
             /**
              * Edited
              * @default false
              */
             edited: boolean;
-            /** Changes */
-            changes?: components["schemas"]["ChangeView"][];
-            /** Started Without */
-            started_without?: string[];
-            /** Left Out */
-            left_out?: string[];
-            /** Price Note */
-            price_note?: string[];
             valuation?: components["schemas"]["ValuationView"] | null;
         };
         /** Section */
@@ -1931,7 +1637,7 @@ export interface components {
              * Key
              * @enum {string}
              */
-            key: "decision_summary" | "company_snapshot" | "analysis" | "business" | "request" | "borrower" | "company_offer" | "team" | "market" | "latest_results" | "financial_check" | "repayment" | "numbers" | "results_over_time" | "worse_cases" | "peers" | "valuation" | "price_events" | "security" | "round" | "conditions" | "contradictions" | "risks_and_changes" | "actions" | "coverage" | "sources";
+            key: "decision_summary" | "company_snapshot" | "analysis" | "contradictions" | "risks_and_changes" | "actions" | "coverage" | "sources";
             /** Sentences */
             sentences?: components["schemas"]["Sentence"][];
             /** Actions */
@@ -1954,59 +1660,10 @@ export interface components {
             ratio_ids?: string[];
             /** Conflict Ids */
             conflict_ids?: string[];
-            /**
-             * Cells
-             * @description The other cells of its table row, such as Likelihood. The text itself is one cell too
-             */
-            cells?: {
-                [key: string]: string;
-            };
             /** Citation Result */
             citation_result?: ("supported" | "partly_supported" | "unsupported") | null;
             /** Citation Reason */
             citation_reason?: string | null;
-        };
-        /**
-         * ShareCount
-         * @description How many shares the company has, as its own newest report says. Price x shares stands beside the price box, so a typing mistake is easy to see (A1.2).
-         */
-        ShareCount: {
-            /** Count */
-            count: string;
-            /** Source */
-            source: string;
-        };
-        /** SharePrice */
-        SharePrice: {
-            /** Price */
-            price: string;
-            /** Currency */
-            currency: string;
-            /**
-             * Day
-             * Format: date
-             */
-            day: string;
-            /** Source */
-            source?: string | null;
-        };
-        /**
-         * SharePriceView
-         * @description The last closing price on or before a date, for the price boxes. The person can always change it.
-         */
-        SharePriceView: {
-            /** Available */
-            available: boolean;
-            /** Price */
-            price?: string | null;
-            /** Currency */
-            currency?: string | null;
-            /** Day */
-            day?: string | null;
-            /** Source */
-            source?: string | null;
-            /** Reason */
-            reason?: string | null;
         };
         /**
          * Sheet
@@ -2083,7 +1740,6 @@ export interface components {
             possible: boolean;
             /** Unfinished */
             unfinished: boolean;
-            share_count?: components["schemas"]["ShareCount"] | null;
             details: components["schemas"]["Details"];
             /** Items */
             items: components["schemas"]["UpdateItem"][];
@@ -2101,57 +1757,6 @@ export interface components {
              * @description The details that fill it, such as purpose. Empty: it needs words or a file
              */
             fields: string[];
-        };
-        /** UploadedDocument */
-        UploadedDocument: {
-            /** Id */
-            id: string;
-            /** Title */
-            title: string;
-            /** Publisher */
-            publisher?: string | null;
-            /** Url */
-            url?: string | null;
-            /**
-             * Kind
-             * @enum {string}
-             */
-            kind: "upload" | "filing" | "web_extract" | "figures";
-            /** Document Type */
-            document_type: string;
-            /** Published On */
-            published_on?: string | null;
-            /**
-             * Retrieved At
-             * Format: date-time
-             */
-            retrieved_at: string;
-            /**
-             * Tier
-             * @enum {string}
-             */
-            tier: "A" | "B" | "C" | "D";
-            /** Fingerprint */
-            fingerprint: string;
-            /**
-             * Readable
-             * @default true
-             */
-            readable: boolean;
-            /** Problem */
-            problem?: string | null;
-            /**
-             * Page Count
-             * @default 0
-             */
-            page_count: number;
-            /** Origin */
-            origin?: string | null;
-            /**
-             * Looks Like
-             * @description Another document type that its first pages show. Ask the person which one is right
-             */
-            looks_like?: string | null;
         };
         /** User */
         User: {
@@ -2229,8 +1834,6 @@ export interface components {
             methods_agree: boolean;
             dcf: components["schemas"]["DcfDetails"] | null;
             target?: components["schemas"]["TwelveMonthTarget"] | null;
-            /** Yearly */
-            yearly?: components["schemas"]["YearlyTable"][];
             /** Second Look */
             second_look?: string | null;
             /** Missing */
@@ -2277,35 +1880,6 @@ export interface components {
             /** Review Status */
             review_status: string;
         };
-        /**
-         * YearlyRow
-         * @description One case: what a share is worth today, and what one bought at today's price could be worth after 1, 2 and 3 years.
-         */
-        YearlyRow: {
-            /**
-             * Case
-             * @enum {string}
-             */
-            case: "bear" | "base" | "bull";
-            /** Value */
-            value: string;
-            /** Worth More */
-            worth_more: string;
-            /** Yearly Return */
-            yearly_return: string;
-            /** Years */
-            years: string[];
-        };
-        /**
-         * YearlyTable
-         * @description A4.7. Display only: label it "An illustration based on our assumptions, not a forecast."
-         */
-        YearlyTable: {
-            /** Method */
-            method: string;
-            /** Rows */
-            rows: components["schemas"]["YearlyRow"][];
-        };
     };
     responses: never;
     parameters: never;
@@ -2315,26 +1889,6 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
-    list_designs_api_designs_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DesignView"][];
-                };
-            };
-        };
-    };
     google_setup_api_auth_google_get: {
         parameters: {
             query?: never;
@@ -2558,38 +2112,6 @@ export interface operations {
             };
         };
     };
-    share_price_api_companies_price_get: {
-        parameters: {
-            query: {
-                stock_code: string;
-                as_of?: string | null;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SharePriceView"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     lookup_api_companies_lookup_get: {
         parameters: {
             query?: {
@@ -2801,37 +2323,6 @@ export interface operations {
             };
         };
     };
-    get_needs_api_cases__case_id__needs_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                case_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Need"][];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     approve_plan_api_cases__case_id__plan_approve_post: {
         parameters: {
             query?: never;
@@ -2930,7 +2421,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["UploadedDocument"];
+                    "application/json": components["schemas"]["Document"];
                 };
             };
             /** @description Validation Error */
@@ -2962,42 +2453,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    change_document_api_cases__case_id__documents__document_id__patch: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                case_id: string;
-                document_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DocumentEdit"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Document"];
-                };
             };
             /** @description Validation Error */
             422: {
@@ -3403,41 +2858,6 @@ export interface operations {
             };
         };
     };
-    choose_design_api_cases__case_id__report_document_design_put: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                case_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DesignChoice"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ReportDocument"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     document_pdf_api_cases__case_id__report_document_pdf_get: {
         parameters: {
             query?: never;
@@ -3456,37 +2876,6 @@ export interface operations {
                 };
                 content: {
                     "application/pdf": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    document_docx_api_cases__case_id__report_document_docx_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                case_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": unknown;
                 };
             };
             /** @description Validation Error */

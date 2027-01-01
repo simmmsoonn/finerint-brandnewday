@@ -7,22 +7,16 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, Query, Response
 from pydantic import BaseModel, Field
 
-from ..agents.crucial import WITHOUT, share_count
 from ..agents.deciding import final_decision
-from ..agents.gaps import in_order
-from ..agents.selecting import changes_of, price_lines
 from ..data.sessions import Owner
 from ..export.citations import Citation, Citer
-from ..export.document import draw_sheets, rule_names
-from ..export.record import Content, content_of, money
-from ..export.sheets_docx import make_sheets_docx
-from ..export.sheets_pdf import make_sheets_pdf
-from ..rules.changes import say
+from ..export.content import build
+from ..export.docx import make_docx
+from ..export.pdf import make_pdf
 from ..rules.engine import has_loan_request
-from ..rules.figures import LEFT_OUT
 from ..rules.levels import EXCEPTIONS
 from ..rules.verdict import as_decided, best_verdict, disclosure, headline, label, step
-from ..schemas import Case, Claim, Conflict, Decision, Document, Fact, Finding, Gap, Question, Ratio, Report
+from ..schemas import Claim, Conflict, Decision, Document, Fact, Finding, Gap, Question, Ratio, Report
 from ..settings import config
 from .cases import CaseView, view
 from .deps import CurrentOwner
@@ -90,21 +84,6 @@ class ValuationMethod(BaseModel):
     notes: list[str]
 
 
-class YearlyRow(BaseModel):
-    """One case: what a share is worth today, and what one bought at today's price could be worth after 1, 2 and 3 years."""
-    case: Literal["bear", "base", "bull"]
-    value: str
-    worth_more: str  # Yes, Too close to call or No
-    yearly_return: str
-    years: list[str]
-
-
-class YearlyTable(BaseModel):
-    """A4.7. Display only: label it "An illustration based on our assumptions, not a forecast." """
-    method: str
-    rows: list[YearlyRow]
-
-
 class DcfDetails(BaseModel):
     discount_rate: str
     last_growth: str  # Last year's actual sales growth
@@ -156,22 +135,10 @@ class ValuationView(BaseModel):
     methods_agree: bool
     dcf: DcfDetails | None
     target: TwelveMonthTarget | None = None  # Null for older runs
-    yearly: list[YearlyTable] = Field(default_factory=list)  # Empty for older runs, and without a usable price or value
     second_look: str | None = None  # Why a second result makes this a Hold at best
     missing: list[str]
     limits_confidence: list[str]
     notes: list[str]
-
-
-class ChangeView(BaseModel):
-    """One line of "What changed since the last annual accounts"."""
-    name: str
-    period: str
-    now: str
-    before: str | None
-    worse: bool | None  # Null: neither good nor bad, or there is nothing to compare it with
-    turned_negative: bool
-    fact_ids: list[str]
 
 
 class ReportView(BaseModel):
@@ -191,12 +158,7 @@ class ReportView(BaseModel):
     citations: dict[str, list[Citation]]  # Sentence ID -> its sources, one for each document
     models: dict[str, Any]
     levels: dict[str, LevelRule]  # Ratio code -> its draft limits
-    market_value: str | None = None  # Price x shares in the company's newest report
     edited: bool = False  # True: a person has saved their own copy
-    changes: list[ChangeView] = Field(default_factory=list)  # What changed since the last annual accounts, worked out by code
-    started_without: list[str] = Field(default_factory=list)  # Crucial things that the person went on without. Show them at the top
-    left_out: list[str] = Field(default_factory=list)  # Newer figures that the ratios don't include, and why. Show them beside the ratios (A2.1)
-    price_note: list[str] = Field(default_factory=list)  # Where the share price comes from, and if it is old. Show it under the valuation
     valuation: ValuationView | None = None  # For shares, and for a start-up at a public offer. Null for older runs
 
 
@@ -247,10 +209,6 @@ def valuation_view(saved: dict[str, Any] | None) -> ValuationView | None:
                          above_price=format((Decimal(leading.value) / Decimal(price) - 1).quantize(Decimal("0.0001")), "f") if leading and price else None, meets_required=Decimal(expected) >= Decimal(required) if expected and required else None)
 
 
-def _changes(facts: list[Fact], documents: dict[str, Document], case: Case) -> list[ChangeView]:
-    return [ChangeView(name=change.name, period=change.period, now=say(change.now, change.currency), before=None if change.before is None else say(change.before, change.currency), worse=change.worse, turned_negative=change.turned, fact_ids=change.facts) for change in changes_of(facts, documents, case.company.legal_name, case.company_type)]
-
-
 def _text(value: Any) -> str | None:
     return None if value is None else str(value)
 
@@ -269,7 +227,6 @@ def collect(owner: Owner, case_id: str) -> ReportView:
     documents = {document.id: document for document in store.documents(case_id)}
     pages = {page.id: page for page in store.pages(case_id)}
     stored = store.facts(case_id)
-    pages_of = {page.id: documents[page.document_id] for page in pages.values()}
     citer = Citer(case_id, case.company.legal_name, documents.values(), {page.id: (page.document_id, page.number) for page in pages.values()}, stored)
     report, by_id = store.report(case_id), {fact.id: fact for fact in stored}
     citations = {sentence.id: found for section in (report.sections if report else []) if section.key not in ("coverage", "sources") for sentence in section.sentences if (found := citer.cite(by_id[name] for name in sentence.fact_ids if name in by_id))}
@@ -281,12 +238,10 @@ def collect(owner: Owner, case_id: str) -> ReportView:
         allowed = as_decided(best_verdict(inputs, store.findings(case_id)), decision, inputs)
         verdict = Verdict(verdict=decision.final_draft_verdict, label=label(case.goal, decision.final_draft_verdict), headline=headline(case.goal, decision.final_draft_verdict, loan_request=has_loan_request(case)), disclosure=disclosure(case.goal, case.company.legal_name, target=((_saved_valuation(store, case_id) or {}).get("target") or {}).get("kind") in ("single", "range")), step=step(case.goal, decision.final_draft_verdict, decision.missing_information), missing_information=decision.missing_information, best_verdict_allowed=decision.best_verdict_allowed, best_verdict_label=label(case.goal, decision.best_verdict_allowed),
                           rule_used=decision.rule_used, rule_reasons=allowed.reasons, conditions=allowed.conditions, confidence=decision.confidence, confidence_reason=decision.confidence_reason, decided_by=decision.decided_by, settled_because=decision.settled_because, notice=labels["verdict"], review_status=labels["review_status"])
-    run, found = store.latest_run(case_id), share_count(store, case)
-    worth = money(Decimal(case.intake.share_price) * Decimal(found.count), case.intake.share_price_currency) if found and case.intake.share_price else None
+    run = store.latest_run(case_id)
     return ReportView(case=view(owner, case), report=report, verdict=verdict, decisions=store.decisions(case_id), ratios=store.ratios(case_id), findings=store.findings(case_id), conflicts=store.conflicts(case_id), claims=store.claims(case_id),
-                      gaps=in_order(store.gaps(case_id), {question.id for question in store.questions(case_id) if question.critical}, case.goal, case.company_type), coverage=store.questions(case_id), facts=facts, sources=list(documents.values()), source_labels=citer.labels, citations=citations, models=run["models"] if run else {},
-                      levels=level_rules(store.ratios(case_id), case.goal), valuation=valuation_view(_saved_valuation(store, case_id)), edited=bool(report and store.report_edit(case_id, report.id)),
-                      changes=_changes(stored, pages_of, case), started_without=[text.removeprefix(WITHOUT) for text in case.assumptions if text.startswith(WITHOUT)], left_out=[text for text in case.assumptions if LEFT_OUT.search(text)], price_note=price_lines(case, stored, pages_of, found.count if found else None), market_value=worth)
+                      gaps=store.gaps(case_id), coverage=store.questions(case_id), facts=facts, sources=list(documents.values()), source_labels=citer.labels, citations=citations, models=run["models"] if run else {},
+                      levels=level_rules(store.ratios(case_id), case.goal), valuation=valuation_view(_saved_valuation(store, case_id)), edited=bool(report and store.report_edit(case_id, report.id)))
 
 
 @router.get("/report")
@@ -300,14 +255,8 @@ def export(case_id: str, owner: CurrentOwner, format: Annotated[Literal["pdf", "
     data = collect(owner, case_id)
     if data.report is None or data.verdict is None or data.case.stage != "finished":
         raise ApiError(409, "The report isn't finished yet", "report_not_ready")
-    content = content_of(owner.store, data)
-    return as_file(format, data, content, draw_sheets(content, rule_names(data.ratios)), content.status, owner.store.report_design(case_id))
-
-
-def as_file(format: str, data: ReportView, content: Content, sheets: list[Any], footnote: str, design: str | None) -> Response:
-    """The same sheets as a PDF or a Word file, in the chosen design."""
-    given = {"company": content.title, "kind": content.type, "verdict": data.verdict.headline, "day": content.date, "footnote": footnote, "charts": content.charts, "design": design}
-    body = make_sheets_pdf(sheets, **given, review_status=content.levels_note) if format == "pdf" else make_sheets_docx(sheets, **given)
-    name = re.sub(r"[^A-Za-z0-9]+", "-", content.title).strip("-")[:60] or "report"
+    content = build(data)
+    body = make_pdf(content) if format == "pdf" else make_docx(content)
+    name = re.sub(r"[^A-Za-z0-9]+", "-", data.case.company.legal_name).strip("-")[:60] or "report"
     kind = "application/pdf" if format == "pdf" else "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
     return Response(body, media_type=kind, headers={"Content-Disposition": f'attachment; filename="{name}-{data.case.goal}.{format}"', "Cache-Control": "no-store"})

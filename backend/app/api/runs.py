@@ -9,13 +9,12 @@ from fastapi import APIRouter, Header, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 
-from ..agents.crucial import ShareCount, refresh_without, share_count
 from ..agents.graph import begin_run
 from ..agents.updating import Details, can_update, fields_for, prepare, unfinished_update
 from ..data.encryption import KeyDropped
 from ..data.store import NotFound
 from ..rules.verdict import VerdictInputs
-from .cases import CaseView, check_loan, check_price, view
+from .cases import CaseView, view
 from .deps import CurrentOwner, session_token
 from .errors import ApiError
 
@@ -35,7 +34,6 @@ def start_run(case_id: str, owner: CurrentOwner, request: Request) -> CaseView:
     if case.stage in ("stopped", "failed", "finished"):
         approved = case.company.confirmed_by_user and bool(owner.store.questions(case_id))
         owner.store.reset_for_new_run(case_id)
-        refresh_without(owner.store, case_id)
         owner.store.set_stage(case_id, "researching" if approved else "intake")
     elif case.stage == "out_of_scope":
         raise ApiError(409, "This company is out of scope. Create a new case for another company", "out_of_scope")
@@ -54,7 +52,6 @@ class UpdateForm(BaseModel):
     """What a person can add to a finished report."""
     possible: bool  # False: there is no decision yet, so only a whole run helps
     unfinished: bool  # An update was stopped or failed. Sending nothing new goes on with it
-    share_count: ShareCount | None = None  # For price x shares beside the price box
     details: Details  # As they are now
     items: list[UpdateItem]
 
@@ -76,7 +73,7 @@ def update_form(case_id: str, owner: CurrentOwner) -> UpdateForm:
     """The missing points of a finished report, each with the details that would fill it."""
     case = owner.store.get_case(case_id)
     known = {name: getattr(case.intake, name) for name in Details.model_fields if name != "no_security"}
-    return UpdateForm(possible=can_update(owner.store, case), unfinished=unfinished_update(owner.store, case_id) is not None, share_count=share_count(owner.store, case), details=Details(**known), items=[UpdateItem(gap_id=gap.id, item=gap.item, request=gap.request, fields=list(fields_for(case, gap))) for gap in owner.store.gaps(case_id)])
+    return UpdateForm(possible=can_update(owner.store, case), unfinished=unfinished_update(owner.store, case_id) is not None, details=Details(**known), items=[UpdateItem(gap_id=gap.id, item=gap.item, request=gap.request, fields=list(fields_for(case, gap))) for gap in owner.store.gaps(case_id)])
 
 
 @router.post("/update", status_code=202)
@@ -87,8 +84,6 @@ def start_update(case_id: str, body: Update, owner: CurrentOwner, request: Reque
         raise ApiError(409, "This case is already running", "already_running")
     if not can_update(store, case):
         raise ApiError(409, "This case has no decision yet. Run the research again instead", "no_decision")
-    check_price(body.details.share_price or (case.intake.share_price if body.details.share_price_date else None), body.details.share_price_date, case.as_of_date)
-    check_loan(body.details.amount, body.details.interest_rate)
     if (told := prepare(store, case, body.details, [answer.model_dump() for answer in body.answers])) is None:
         raise ApiError(422, "Fill in at least one point, or add a file", "nothing_new")
     begin_run(store, store.get_case(case_id), {"update": told})

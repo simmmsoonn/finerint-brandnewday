@@ -9,15 +9,15 @@ import { Logo } from "./icons";
 
 export type Step = "plan" | "research" | "report";
 
-/** The frame of every screen after login. Screens that belong to a case show only the F logo, then "Company · Goal". bare: without the top bar, for a screen with a bar of its own. */
-export function Shell({ page, current, step, className = "", bare = false, children }: { page: string; current?: Case; step?: Step; className?: string; bare?: boolean; children: ReactNode }) {
+/** The frame of every screen after login. Screens that belong to a case show only the F logo, then "Company · Goal". */
+export function Shell({ page, current, step, className = "", children }: { page: string; current?: Case; step?: Step; className?: string; children: ReactNode }) {
   const me = useMe();
   const logout = useLogout();
   const router = useRouter();
   return (
     <div className={`pg-${page}`}>
       <div className={`app ${className}`}>
-        {!bare && <header className="top">
+        <header className="top">
           <Link className="brand" href="/" aria-label={current ? "Fine Print, my cases" : undefined}>
             <Logo />
             {!current && "Fine Print"}
@@ -30,7 +30,7 @@ export function Shell({ page, current, step, className = "", bare = false, child
               Log out
             </button>
           </span>
-        </header>}
+        </header>
         {children}
       </div>
     </div>

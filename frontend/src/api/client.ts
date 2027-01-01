@@ -11,7 +11,7 @@ export class ApiError extends Error {
   }
 }
 
-type Options = { method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"; body?: unknown; form?: FormData; signal?: AbortSignal };
+type Options = { method?: "GET" | "POST" | "PUT" | "DELETE"; body?: unknown; form?: FormData; signal?: AbortSignal };
 
 async function send(path: string, { method = "GET", body, form, signal }: Options): Promise<Response> {
   let reply: Response;

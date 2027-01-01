@@ -108,10 +108,10 @@ def test_gds_runs_from_intake_to_a_draft_report(store):
     decisions = store.decisions(ctx.case_id)
     assert len(decisions) == 4 and decisions[-1].final_draft_verdict == "lend_with_conditions" and decisions[-1].decided_by == "agent"
     report = store.report(ctx.case_id)
-    assert [section.key for section in report.sections] == ["decision_summary", "borrower", "repayment", "results_over_time", "worse_cases", "conditions", "contradictions", "risks_and_changes", "actions", "coverage", "sources"]  # Nobody asked for a loan, so nothing about a request or its security
+    assert [section.key for section in report.sections] == ["decision_summary", "company_snapshot", "analysis", "contradictions", "risks_and_changes", "actions", "coverage", "sources"]
     assert "Lend with conditions" in report.sections[0].sentences[0].text and report.state == "finished"
     assert all(sentence.citation_result == "supported" for section in report.sections for sentence in section.sentences if sentence.kind == "fact")
-    assert len(next(section for section in report.sections if section.key == "coverage").sentences) == 10  # Every question is in the coverage table  # Nine questions, and a line for the ones about a loan that nobody asked for
+    assert len(report.sections[6].sentences) == 10  # Every question is in the coverage table  # Nine questions, and a line for the ones about a loan that nobody asked for
     run = store.latest_run(ctx.case_id)
     assert run["models"]["decide"] == config()["models"]["decide"] and run["ended_at"]
     assert {event["stage"] for event in ctx.progress.since(ctx.key, 0)} >= {"researching", "cross_checking", "deciding", "writing", "verifying"}
@@ -150,7 +150,7 @@ def test_the_equity_goal_gives_a_different_report_from_the_same_company(store):
     # Interest cover and Debt load are both High, and two High families mean Sell for a share.
     assert final.final_draft_verdict == "sell" and final.rule_used == "High findings in two or more families"
     summary = [sentence.text for sentence in store.report(ctx.case_id).sections[0].sentences[:2]]
-    assert "Analysis result: Sell" in summary[0]
+    assert "Model result: Sell" in summary[0]
     assert all(words in summary[1] for words in ("(E1) 3.51x", "(L16) 0.90x", "(L3) 6.15x"))  # The numbers that caused it, not only E1
 
 
@@ -437,11 +437,11 @@ def test_instruction_words_are_recognised():
 
 # ------------------------------------------------------------------ citations
 def test_a_false_sentence_is_flagged_and_rewritten_once(store):
-    models = ScriptedModels(sentences={"repayment": "Cash was RMB 41,306.0 million at the end of 2025."})
+    models = ScriptedModels(sentences={"analysis": "Cash was RMB 41,306.0 million at the end of 2025."})
     ctx = whole_run(store, models)
     assert ctx.case.stage == "finished"
     text = " ".join(sentence.text for section in store.report(ctx.case_id).sections for sentence in section.sentences)
-    assert "41,306.0" not in text and len(models.seen["writer_repayment"]) == 2
+    assert "41,306.0" not in text and len(models.seen["writer_analysis"]) == 2
 
 
 def test_a_sentence_that_stays_false_is_removed(store):
@@ -450,7 +450,7 @@ def test_a_sentence_that_stays_false_is_removed(store):
     assert ctx.case.stage == "finished"
     sections = {section.key: section for section in store.report(ctx.case_id).sections}
     assert not [sentence for section in sections.values() for sentence in section.sentences if sentence.kind == "fact" and sentence.citation_result != "supported"]
-    assert re.match(r"Left out: \d+ statements, because the cited source didn't fully support them", sections["coverage"].sentences[-1].text) and len(sections) == 11
+    assert re.match(r"Left out: \d+ statements, because the cited source didn't fully support them", sections["coverage"].sentences[-1].text) and len(sections) == 8
 
 
 @pytest.mark.parametrize("text, wrong", [
@@ -546,7 +546,7 @@ def test_one_failed_researcher_does_not_end_the_run(store):
 
 
 def test_a_failed_writer_keeps_the_verdict(store):
-    ctx = whole_run(store, ScriptedModels(broken={"writer_repayment"}))
+    ctx = whole_run(store, ScriptedModels(broken={"writer_analysis"}))
     assert ctx.case.stage == "failed" and "kept" in ctx.case.stage_reason
     assert store.decisions(ctx.case_id)[-1].final_draft_verdict and store.ratios(ctx.case_id)
 

@@ -3,9 +3,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { api, ApiError, messageOf, upload as sendFile } from "@/api/client";
 import { keys } from "@/api/hooks";
-import type { Case, NewCase, UploadedDocument } from "@/api/types";
+import type { Case, NewCase, SourceDocument } from "@/api/types";
 import { uploadForm } from "@/lib/files";
-import { documentType } from "@/lib/words";
 
 /** One of the person's files. "documentId" is set once the case has it, also if the form has changed since. */
 export type Picked = { key: string; file: File; type: string; publishedOn: string; state: "new" | "sending" | "saved" | "failed"; share?: number; problem?: string; documentId?: string };
@@ -31,11 +30,10 @@ export function useFiles(button: string) {
       try {
         if (item.documentId) await api(`/api/cases/${id}/documents/${item.documentId}`, { method: "DELETE" }).catch(ignoreMissing);
         change(item.key, { documentId: undefined });
-        const document = await sendFile<UploadedDocument>(`/api/cases/${id}/documents`, uploadForm(item.file, item.type, item.publishedOn), (share) => change(item.key, { share }));
+        const document = await sendFile<SourceDocument>(`/api/cases/${id}/documents`, uploadForm(item.file, item.type, item.publishedOn), (share) => change(item.key, { share }));
         const unread = document.readable === false;
-        const other = !unread && document.looks_like ? documentType(document.looks_like).toLowerCase() : null;
-        if (unread || other) failed += 1;
-        change(item.key, { state: "saved", documentId: document.id, problem: unread ? `Saved, but we couldn't read it: ${(document.problem ?? "no text was found").replace(/ \(\w+\)$/, "").replace(/\.$/, "")}. Remove it, or press “${button}” again to go on with it as it is.` : other ? `You chose “${documentType(item.type)}”, but its first pages look like “${other}”. Change the type, or press “${button}” again to keep it.` : undefined });
+        if (unread) failed += 1;
+        change(item.key, { state: "saved", documentId: document.id, problem: unread ? `Saved, but we couldn't read it: ${(document.problem ?? "no text was found").replace(/ \(\w+\)$/, "").replace(/\.$/, "")}. Remove it, or press “${button}” again to go on with it as it is.` : undefined });
       } catch (problem) {
         failed += 1;
         change(item.key, { state: "failed", problem: `Not uploaded. ${messageOf(problem)}` });

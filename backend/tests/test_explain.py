@@ -25,7 +25,7 @@ def mgm():
     case = make_case()
     facts = [*balance(case, "current_assets", "5871.3", "6239.6", "6558.3"), *balance(case, "inventory", "241.0", "240.2"), *balance(case, "current_liabilities", "11464.4", "11653.9", "9120.0"), *balance(case, "total_equity", "3821.5", "3247.46", "527.5"),
              *balance(case, "short_term_borrowings", "5872.9", "5831.6"), *balance(case, "long_term_borrowings", "12080.1", "13124.1"), *balance(case, "total_debt_reported", None, "18955.6"), *balance(case, "cash_unrestricted", "4030.0", "4396.6"), fact("operating_cash_flow", "8737.7", case=case, currency="HKD")]
-    ratio = lambda code, *items: SimpleNamespace(id=f"r_{code}", code=code, case_name="base", variant="main", value=None, display="", name=code, input_fact_ids=[f"{item}_{JUNE}" for item in items])  # noqa: E731
+    ratio = lambda code, *items: SimpleNamespace(id=f"r_{code}", code=code, case_name="base", variant="main", input_fact_ids=[f"{item}_{JUNE}" for item in items])  # noqa: E731
     ratios = {"L7": ratio("L7", "current_assets", "inventory", "current_liabilities"), "L8": ratio("L8", "short_term_borrowings", "long_term_borrowings", "cash_unrestricted", "total_equity")}
     return SimpleNamespace(facts=facts, by_id={item.id: item for item in facts}, ratios=ratios, amounts=Amounts(ratios.values(), facts, AS_OF))
 
@@ -87,8 +87,3 @@ def test_one_year_is_one_year_when_the_report_covers_the_last_12_months():
     trend = next(finding for finding in results.findings if finding.code == "L6-trend")
     assert now.display == "0.50x" and "25% in one year, to 0.75x (year to 31 December 2025)" in trend.summary and trend.source_id == now.id
     assert trend_findings([[]]) == []
-
-
-def test_a_sentence_that_compares_two_years_gets_no_single_date(mgm):
-    text = "Cash was HK$4,030 million against HK$4,325 million a year earlier."
-    assert mgm.amounts.true(text)[0] == text

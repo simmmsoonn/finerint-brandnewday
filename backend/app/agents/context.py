@@ -5,8 +5,6 @@ import copy
 import threading
 import time
 from collections import defaultdict
-from collections.abc import Iterator
-from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
@@ -17,7 +15,6 @@ from ..data.store import OwnerStore
 from ..observe.trace import QUIET
 from ..schemas import Case
 from ..settings import config
-from ..tools.market import MarketData
 from ..tools.services import Edgar, Gleif, SearchHit, Tavily
 
 
@@ -75,7 +72,6 @@ class Services:
     gleif: Any = field(default_factory=Gleif)
     search: Any = field(default_factory=Tavily)
     web: Any = field(default_factory=WebReader)
-    market: Any = field(default_factory=MarketData)
     models: Any = None
 
     def __post_init__(self) -> None:
@@ -107,14 +103,11 @@ class Context:
         self.inbox: dict[str, Any] = {}  # Results handed in by submit_decision, for one agent at a time
         self.working_on: list[str] = []  # The questions of the researcher who has this context
         self.search_hits: dict[str, SearchHit] = {}
-        self.refused_sites: set[str] = set()  # Sites that turned the app away. They aren't tried again in this run
         self.own_files: set[str] = set()  # Addresses outside the company's site that its own site sent us to, such as its investor relations file server
         self.wrapping_up = False  # True once the research is over. The time limit ends the research, never the report
         self.checked_events: set[str] = set()  # Warning events that a second model has confirmed
         self.checked_facts: set[str] = set()  # Facts in words whose passage was already checked
         self.deadline = time.monotonic() + config()["limits"]["run_minutes"] * 60
-        self._fetching: dict[str, threading.Lock] = {}
-        self._fetch_failed: dict[str, tuple[float, Exception]] = {}
         self._searches: dict[tuple[int, str], int] = defaultdict(int)
         self._lock = threading.Lock()
         self._hidden: set[str] = set()  # Pages of uploads that the internal log already leaves out
@@ -137,29 +130,6 @@ class Context:
         other = copy.copy(self)
         other.inbox = {}
         return other
-
-    @contextmanager
-    def one_at_a_time(self, address: str) -> Iterator[None]:
-        """Agents that want the same page at the same moment: one reads it, and the others wait and use what it stored, or hear why it failed.
-
-        In a live run three researchers each downloaded and read the same annual report at once. It took them 68, 92 and 98 seconds.
-        """
-        with self._lock:
-            turn = self._fetching.setdefault(address, threading.Lock())
-        asked = time.monotonic()
-        while not turn.acquire(timeout=0.5):
-            self.check_stop()
-        try:
-            failed = self._fetch_failed.get(address)
-            if failed and failed[0] > asked:  # While this one waited. A later try starts afresh
-                raise failed[1]
-            try:
-                yield
-            except Exception as error:
-                self._fetch_failed[address] = (time.monotonic(), error)
-                raise
-        finally:
-            turn.release()
 
     def out_of_time(self) -> bool:
         return time.monotonic() > self.deadline

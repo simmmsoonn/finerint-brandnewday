@@ -75,15 +75,10 @@ def listed_risks(ratios: list[Ratio]) -> list[Finding]:
     return found
 
 
-# Ratios with the company's debt in them. A change says nothing if one year's debt leaves out bonds or leases that the other has
-DEBT_RATIOS = {"L3", "L4", "L5", "L8"}
-
-
-def trend_findings(yearly: list[list[Ratio]], shown: list[Ratio] | None = None, same_debt: list[bool] | None = None) -> list[Finding]:
+def trend_findings(yearly: list[list[Ratio]], shown: list[Ratio] | None = None) -> list[Finding]:
     """A Warning* if a ratio got worse by 25% in one year, or worse in each of the last three years. yearly is newest first.
 
-    shown: the ratios of the report, if they cover the last 12 months and not a full year. The finding then belongs to those.
-    same_debt: for each year and the one before it, whether their debt has the same parts."""
+    shown: the ratios of the report, if they cover the last 12 months and not a full year. The finding then belongs to those."""
     rule, levels = config()["aggregation"]["trend"], config()["levels"]
     series: list[dict[tuple[str, str | None], Ratio]] = [
         {(ratio.code, ratio.basis): ratio for ratio in ratios if ratio.case_name == "base" and ratio.sets_level and ratio.variant == "main" and ratio.value is not None and ratio.code in levels} for ratios in yearly]
@@ -94,8 +89,8 @@ def trend_findings(yearly: list[list[Ratio]], shown: list[Ratio] | None = None, 
         if "high" in (now.level, own.level) or now.family is None:
             continue
         values = [Decimal(now.value)]
-        for index, year in enumerate(series[1:]):
-            if key not in year or (now.code in DEBT_RATIOS and same_debt is not None and not same_debt[index]):
+        for year in series[1:]:
+            if key not in year:
                 break
             values.append(Decimal(year[key].value))
         if len(values) < 2 or values[1] <= 0:

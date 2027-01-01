@@ -53,9 +53,6 @@ export function money(text: string, currency?: string | null, scale = ""): strin
   return `${minus ? "-" : ""}${currency ? (SIGNS[currency] ?? `${currency} `) : ""}${group(minus ? text.slice(1) : text)}${scale ? ` ${scale}` : ""}`;
 }
 
-/** "HKD 1,779.46" is 1779.46. Newer reports write the currency in the value itself. */
-export const bareValue = (text: string) => text.replace(/^[A-Z]{3}\s*/, "").replaceAll(",", "");
-
 /** A whole amount such as 3365300000 in the size that people read: RMB 3,365.3 million. */
 export function largeMoney(text: string, currency?: string | null): string {
   const digits = text.replace("-", "").split(".")[0]!.length;
@@ -296,7 +293,7 @@ export function sourceGroups(view: ReportView): { groups: SourceGroup[]; unused:
 }
 
 // ------------------------------------------------------------------ the verdict
-const BY_CODE = /^(Analysis result:|Model result:|This result was made without:|Verdict:|Conditions:|12-month target|The numbers behind it:|Rule used:|Confidence:)/;
+const BY_CODE = /^(Model result:|Verdict:|Conditions:|12-month target|The numbers behind it:|Rule used:|Confidence:)/;
 export const finalDecision = (view: ReportView) => view.decisions.findLast((decision) => decision.final_draft_verdict);
 export const section = (view: ReportView, key: Section["key"]) => view.report?.sections?.find((item) => item.key === key);
 
@@ -329,26 +326,8 @@ export function gapShort(item: string): string {
 }
 /** What is still missing, in a few plain words and without repeats. The coverage list has the whole text. */
 export function missing(view: ReportView): string[] {
-  return named(view, false);
-}
-/** What the company doesn't publish. Nobody can bring it, so it isn't "missing". */
-export const notPublished = (view: ReportView): string[] => named(view, true);
-function named(view: ReportView, unpublished: boolean): string[] {
-  const names = view.gaps.filter((gap) => (gap.reason === "not_disclosed") === unpublished).map((gap) => gapShort(gap.item));
+  const names = view.gaps.map((gap) => gapShort(gap.item));
   return [...new Map(names.map((name) => [name.toLowerCase(), name])).values()];
-}
-
-/** "0.4579520756" is 45.8%. A return is an estimate, so one decimal is enough. */
-export const percentText = (fraction: string) => `${(Number(fraction) * 100).toFixed(1)}%`;
-
-/** Newer figures that the ratios leave out, because a part of them is missing. Code says it among its notes: "Interim figures to 2026-09-30 are incomplete (capital_spending is missing), so the last 12 months to 2026-06-30 are used". */
-export const leftOut = (view: ReportView): string[] =>
-  (view.left_out ?? []).map((text) => text.replaceAll("_", " ").replace(/\d{4}-\d{2}-\d{2}/g, (iso) => day(iso)));
-
-/** "last 12 months to 2026-06-30" is "Last 12 months to 30 June 2026". */
-export function periodWords(period: string): string {
-  const text = period.replace(/\d{4}-\d{2}-\d{2}/g, (iso) => day(iso));
-  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 // ------------------------------------------------------------------ the tests at the top
@@ -506,7 +485,7 @@ function shareTests(view: ReportView): KeyTest[] {
   if (value?.value && value.price != null && value.above != null) {
     const { above } = value;
     const tag = above === 0 ? { word: "The same", tone: "" as const } : above > 0 ? { word: `${above}% above`, tone: "ok" as const } : { word: `${-above}% below`, tone: "high" as const };
-    tests.push({ question: second, big: money(bareValue(value.value.display), value.currency), tag, ratio: value.value, hint: `Our estimate per share. The price is ${money(value.price, value.currency)}${value.priceFact?.period_end ? ` on ${day(value.priceFact.period_end)}` : ""}` });
+    tests.push({ question: second, big: money(value.value.display.replaceAll(",", ""), value.currency), tag, ratio: value.value, hint: `Our estimate per share. The price is ${money(value.price, value.currency)}${value.priceFact?.period_end ? ` on ${day(value.priceFact.period_end)}` : ""}` });
   } else tests.push({ question: second, big: "Not found", hint: value?.price ? `The price is ${money(value.price, value.currency)}. ${why}` : why });
   return tests;
 }
@@ -662,7 +641,7 @@ export function cardCounts(cards: Card[]): { word: string; tone: Tone }[] {
 }
 
 // ------------------------------------------------------------------ where a fact is used
-export const SECTIONS: Partial<Record<Section["key"], string>> & { actions: string; coverage: string } = { decision_summary: "Why this result", company_snapshot: "The company", analysis: "The analysis in words", contradictions: "Contradictions", risks_and_changes: "Risks and what could change", actions: "What to do next", coverage: "Questions we asked", sources: "Sources" };
+export const SECTIONS: Record<Section["key"], string> = { decision_summary: "Why this result", company_snapshot: "The company", analysis: "The analysis in words", contradictions: "Contradictions", risks_and_changes: "Risks and what could change", actions: "What to do next", coverage: "Questions we asked", sources: "Sources" };
 export type Use = { label: string; href: string };
 
 /** Everything in the report that rests on this fact or this ratio. */
@@ -683,7 +662,7 @@ export function usedIn(view: ReportView, at: { pageId: string; factId?: string |
   }
   for (const item of view.report?.sections ?? []) {
     if (item.key !== "actions") continue; // The other written sections aren't on this screen
-    if (item.sentences?.some((sentence) => (own ? sentence.ratio_ids?.includes(own.id) : factId && sentence.fact_ids?.includes(factId)))) uses.push({ label: SECTIONS.actions, href: `/cases/${id}/report#${item.key}` });
+    if (item.sentences?.some((sentence) => (own ? sentence.ratio_ids?.includes(own.id) : factId && sentence.fact_ids?.includes(factId)))) uses.push({ label: SECTIONS[item.key], href: `/cases/${id}/report#${item.key}` });
   }
   return [...new Map(uses.map((use) => [use.label, use])).values()];
 }

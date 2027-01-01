@@ -1,8 +1,0 @@
-/* The share price boxes. Used on the New case page, the plan and the form for missing data. */
-.app .price{display:flex;flex-direction:column;gap:12px}
-.app .price .fields{gap:14px}
-.app .price .amt{display:grid;grid-template-columns:88px minmax(0,1fr);gap:6px}.app .price .amt select{padding-inline:8px}
-.app .price .wrong{font-weight:400;color:var(--bad)}.app .price .field[aria-invalid=true]{border-color:var(--bad)}
-.app .whyprice{padding:12px 14px;font-size:14px;color:var(--soft);background:#fff;border:1px solid var(--line);border-radius:8px}
-.app .whyprice b{color:var(--ink)}.app .whyprice a{font-weight:600;color:var(--ink);text-decoration:underline 2px var(--accent);text-underline-offset:3px}
-.app .whole{font-size:15px}.app .whole small{display:block;color:var(--soft)}

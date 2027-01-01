@@ -473,7 +473,7 @@ def _tier(ctx: "Context", fact: Fact) -> str:
 class ReportGap(Arguments):
     question_id: str
     item: clipped(200) = Field(min_length=2, max_length=200, description="What is missing")
-    reason: Literal["not_found", "no_access", "not_disclosed"] = Field(default="not_found", description="not_disclosed: the company's own report says or shows that it doesn't publish this. Then nobody has to look for it")
+    reason: Literal["not_found", "no_access"] = "not_found"
     tried: list[str] = Field(min_length=1, max_length=12, description="Where you looked")
     request: clipped(500) = Field(min_length=5, max_length=500, description="What to ask the user or the company for")
 
@@ -803,27 +803,6 @@ class NewSentence(Arguments):
     fact_ids: list[str] = Field(default_factory=list)
     ratio_ids: list[str] = Field(default_factory=list)
     conflict_ids: list[str] = Field(default_factory=list)
-    cells: dict[str, str] = Field(default_factory=dict, max_length=6, description="Only if the section has columns: the other cells of this row, by the name of their column. Each in a few words")
-
-
-class CreateChart(Arguments):
-    words: str = Field(min_length=10, max_length=240, description="What the chart shows, in one sentence without any figure")
-
-
-@tool("create_chart", "Adds the second chart, results over time, if it helps the reader. Code finds the figures and draws it. It refuses if there are fewer than two that can be compared. Call it before submit_section.", CreateChart)
-def create_chart(ctx: "Context", agent: str, args: CreateChart) -> dict[str, Any]:
-    from ..rules.results import history_lines
-
-    if (ctx.inbox.get("format") or {}).get("key") != "results_over_time":
-        raise ToolProblem("Only the section Results over time can have this chart")
-    if re.search(r"\d", args.words):
-        raise ToolProblem("Leave every figure out. Code adds them to the chart")
-    facts = [fact for fact in ctx.store.facts(ctx.case_id)]
-    table = history_lines(facts, {page: source[0] for page, source in page_sources(ctx).items()}, ctx.case)
-    if table is None or not table.charted():
-        raise ToolProblem("There are fewer than two full years of revenue or profit in one currency, so there is nothing to compare. Explain the figures in words")
-    ctx.inbox["chart"] = args.words
-    return {"accepted": True}
 
 
 class SubmitSection(Arguments):
@@ -844,36 +823,6 @@ def _without_ids(text: str) -> str:
 _VAGUE = re.compile(r"\b(monitor|watch|keep an eye|follow)\b[^.]{0,30}\b(closely|carefully|situation|developments?)\b", re.I)
 
 
-def _cells(rules: dict[str, Any], sentence: NewSentence, ids: dict[str, list[str]]) -> tuple[dict[str, str], str | None]:
-    """The other cells of a row, and what is wrong with them. A row is never lost for a cell: what is missing shows a dash."""
-    if not rules.get("columns"):
-        return {}, None
-    names = [name for name in rules["columns"] if name != rules.get("words")]
-    given = {name: _without_ids(" ".join(str(sentence.cells.get(name, "")).split()))[:240] for name in names}
-    choices = rules.get("choices", {})
-    wrong = None
-    if missing := [name for name in names if not given[name]]:
-        wrong = f"fill in the cells {', '.join(missing)}"
-    elif bad := next((name for name in names if name in choices and given[name] not in choices[name]), None):
-        wrong = f"{bad} has to be one of: {', '.join(choices[bad])}"
-    elif rules.get("table") == "checks" and len(ids["ratio"]) != 1:
-        wrong = "a row is about exactly one ratio, so cite one ratio_id"
-    elif re.search(r"\d", " ".join(value for name, value in given.items() if name not in ("Date", "When"))) and not any(ids.values()):
-        wrong = "a cell has a figure, so the row needs an ID"
-    return {name: value if name not in choices or value in choices[name] else "–" for name, value in ((name, given[name] or "–") for name in names)}, wrong
-
-
-def _too_many(rules: dict[str, Any], sentences: list[Sentence]) -> tuple[str, list[Sentence]] | None:
-    """More points than the section may have. What has to appear doesn't count, and the first points are kept: they are the most important ones."""
-    needed = lambda sentence: bool({*sentence.fact_ids, *sentence.ratio_ids, *sentence.conflict_ids} & rules["needed"])  # noqa: E731
-    most = rules["most"] + (1 if rules["key"] == "decision_summary" else 0)  # Its one line isn't a point
-    free = [sentence for sentence in sentences if not needed(sentence)]
-    if len(free) <= most:
-        return None
-    cut = {sentence.id for sentence in free[most:]}
-    return f"This section takes at most {most} points, and has {len(free)}. Keep the most important ones", [sentence for sentence in sentences if sentence.id not in cut]
-
-
 @tool("submit_section", "Submits one report section. Every factual sentence needs a real fact, ratio or conflict ID. Unknown IDs are refused.", SubmitSection)
 def submit_section(ctx: "Context", agent: str, args: SubmitSection) -> dict[str, Any]:
     report = ctx.store.report(ctx.case_id)
@@ -883,11 +832,8 @@ def submit_section(ctx: "Context", agent: str, args: SubmitSection) -> dict[str,
     codes: dict[str, str] = {ratio.code: ratio.id for ratio in reversed(ratios) if ratio.case_name == "base" and ratio.variant == "main"}
     known = {"fact": {fact.id for fact in ctx.store.facts(ctx.case_id)}, "ratio": {ratio.id for ratio in ratios}, "conflict": {conflict.id for conflict in ctx.store.conflicts(ctx.case_id)}}
     findings = {finding.id for finding in ctx.store.findings(ctx.case_id)} | {question.id for question in ctx.store.questions(ctx.case_id)}
-    problems, sentences, rules = [], [], ctx.inbox.get("format") or {}
-    if rules and rules["key"] != args.key:
-        raise ToolProblem(f"You write the section {rules['key']}")
+    problems, sentences = [], []
     no_loan = ctx.case.goal == "lender" and not about_a_loan(ctx.case, ctx.store.documents(ctx.case_id))
-    first = not ctx.inbox.get("section_tries", {}).get(args.key)
     for number, sentence in enumerate(args.sentences, 1):
         ids = {"fact": sentence.fact_ids, "ratio": [codes.get(name, name) for name in sentence.ratio_ids], "conflict": sentence.conflict_ids}
         if unknown := [name for kind, names in ids.items() for name in names if name not in known[kind]]:
@@ -898,22 +844,8 @@ def submit_section(ctx: "Context", agent: str, args: SubmitSection) -> dict[str,
             problems.append(f"Sentence {number} is about a loan, but nobody asked for one. Write about the borrower only, or leave it out")
         elif sentence.kind == "judgement" and re.search(r"\d", sentence.text) and not any(ids.values()):
             problems.append(f"Sentence {number} has a figure, so it needs an ID")
-        elif rules and (stray := [name for name in ids["fact"] if name not in rules["allowed"] | rules["needed"]]):
-            problems.append(f"Sentence {number} uses facts that don't belong in this section: {', '.join(stray)}. They stand in the appendix")
         else:
-            cells, wrong = _cells(rules, sentence, ids)
-            if wrong:
-                problems.append(f"Sentence {number}: {wrong}")
-                if first:
-                    continue
-            sentences.append(Sentence(id=new_id("sent"), text=_without_ids(sentence.text), kind=sentence.kind, fact_ids=ids["fact"], ratio_ids=ids["ratio"], conflict_ids=ids["conflict"], cells=cells))
-    if rules and (trouble := _too_many(rules, sentences)):
-        problems.append(trouble[0])
-        sentences = trouble[1]
-    if rules.get("key") == "decision_summary" and not rules.get("rewrite") and first:
-        parts = [sentence.cells.get("Part") for sentence in sentences]
-        if parts.count("One line") != 1 or parts.count("Reason") != 3 or "Main risk" not in parts:
-            problems.append("Our view needs one row with Part One line, three with Part Reason, one with Main risk and one with What would change it")
+            sentences.append(Sentence(id=new_id("sent"), text=_without_ids(sentence.text), kind=sentence.kind, fact_ids=ids["fact"], ratio_ids=ids["ratio"], conflict_ids=ids["conflict"]))
     actions = []
     for action in args.actions:
         if action.finding_id not in findings:
@@ -935,8 +867,6 @@ def submit_section(ctx: "Context", agent: str, args: SubmitSection) -> dict[str,
         sentences = [sentence for sentence in sentences if sentence.kind == "judgement"][:2] if actions else sentences  # The table of actions is the section
     elif sentences:
         actions = []  # Actions belong in their own section
-    if args.key == "results_over_time" and (words := ctx.inbox.pop("chart", None)):
-        sentences.append(Sentence(id=new_id("sent"), text=words, kind="judgement", cells={"chart": "results"}))
     ctx.store.save_section(ctx.case_id, report.id, Section(key=args.key, sentences=sentences, actions=actions))
     return {"accepted": args.key, **({"left_out": problems[:8]} if problems else {})}
 

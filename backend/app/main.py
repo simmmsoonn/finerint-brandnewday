@@ -38,7 +38,6 @@ def create_app(keys: Secrets | None = None, services: Services | None = None, ve
     app.state.jobs = Jobs(app.state.sessions, services)
     app.add_middleware(CORSMiddleware, allow_origins=[keys.frontend_origin], allow_credentials=True, allow_methods=["*"], allow_headers=["*"], expose_headers=["Content-Disposition"])
     add_error_handlers(app)
-    app.include_router(editor.looks)
     for part in (auth, companies, cases, documents, runs, reports, editor, chat):
         app.include_router(part.router)
     app.include_router(auth.page)

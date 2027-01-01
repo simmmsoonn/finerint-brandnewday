@@ -9,7 +9,6 @@ import httpx
 from app.agents.context import Context, Progress, Services
 from app.data.net import ServiceError, WebReader
 from app.schemas import Company
-from app.tools.market import MarketData
 from app.tools.services import Filing, SearchHit
 
 
@@ -78,7 +77,7 @@ class FakeEdgar:
 
 
 def make_context(store, case, **services) -> Context:
-    defaults = dict(edgar=FakeEdgar(), gleif=FakeGleif(), search=FakeSearch(), web=web({}), market=MarketData(key=""))
+    defaults = dict(edgar=FakeEdgar(), gleif=FakeGleif(), search=FakeSearch(), web=web({}))
     ctx = Context(store, case.id, services=Services(**{**defaults, **services}), progress=Progress())
     ctx.run_id = store.start_run(case.id, {}, {}, {})
     return ctx

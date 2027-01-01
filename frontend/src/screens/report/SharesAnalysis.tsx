@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { money, percentText, rangeOf, valuationOf } from "@/lib/report";
+import { money, rangeOf, valuationOf } from "@/lib/report";
 import { Cite, RatioCite, useData } from "./parts";
 
 const METHODS: Record<string, string> = { "Discounted cash flow": "the cash the company should earn over 10 years, in today's money", "Peer multiples": "the prices of similar companies", "User target prices": "your own target prices", "Fair price-to-book": "a fair price for the company's book value", "Peer price-to-book": "the book value that similar companies trade at" };
@@ -44,11 +44,6 @@ export function ShareValue() {
           </span>
         )}
       </div>
-      {view.price_note?.map((text) => (
-        <p className="hint" key={text}>
-          {text}
-        </p>
-      ))}
       {value.tiles.length > 0 && (
         <dl className="vfacts">
           {value.tiles.map((tile) => (
@@ -62,42 +57,6 @@ export function ShareValue() {
           ))}
         </dl>
       )}
-      {view.valuation?.yearly?.map((table) => (
-        <div key={table.method} className="yearly">
-          <h3>
-            What the return could mean each year{view.valuation!.yearly!.length > 1 && `: ${table.method.toLowerCase()}`}
-          </h3>
-          <div className="scroll">
-            <table className="t">
-              <thead>
-                <tr>
-                  <th scope="col">Case</th>
-                  <th scope="col">Value today</th>
-                  <th scope="col">Worth more than the price?</th>
-                  <th scope="col">Yearly return</th>
-                  <th scope="col">Year 1</th>
-                  <th scope="col">Year 2</th>
-                  <th scope="col">Year 3</th>
-                </tr>
-              </thead>
-              <tbody>
-                {table.rows.map((row) => (
-                  <tr key={row.case}>
-                    <th scope="row">{{ bear: "Bear", base: "Middle", bull: "Bull" }[row.case]}</th>
-                    <td>{cash(row.value)}</td>
-                    <td>{row.worth_more}</td>
-                    <td>{percentText(row.yearly_return)}</td>
-                    {row.years.map((amount, year) => (
-                      <td key={year}>{cash(amount)}</td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <p className="hint">An illustration based on our assumptions, not a forecast. It is one average yearly return, and includes dividends.</p>
-        </div>
-      ))}
       {(value.notes.length > 0 || value.priceFact) && (
         <details className="quiet" id="value-notes">
           <summary>What this value assumes</summary>

@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import type { Ratio } from "@/api/types";
-import { findRatio, levelTag, ratioRows, periodWords, ratioText, webOnly } from "@/lib/report";
+import { findRatio, levelTag, ratioRows, ratioText, webOnly } from "@/lib/report";
 import { plural } from "@/lib/words";
 import { RatioCite, Tag, useData } from "./parts";
 
@@ -31,7 +31,7 @@ export function Ratios() {
             </thead>
             <tbody>
               {shown.map((ratio) => (
-                <Row key={ratio.id} ratio={ratio} result={ratioText(ratio, facts)} newer={view.ratios.find((other) => other.code === ratio.code && other.variant?.startsWith("at 20"))} />
+                <Row key={ratio.id} ratio={ratio} result={ratioText(ratio, facts)} />
               ))}
             </tbody>
           </table>
@@ -56,8 +56,7 @@ export function Ratios() {
   );
 }
 
-/** newer: the same ratio from a newer balance sheet, which the result doesn't include. */
-function Row({ ratio, result, newer }: { ratio: Ratio; result: string; newer?: Ratio }) {
+function Row({ ratio, result }: { ratio: Ratio; result: string }) {
   const level = levelTag(ratio.level);
   return (
     <tr>
@@ -65,15 +64,9 @@ function Row({ ratio, result, newer }: { ratio: Ratio; result: string; newer?: R
         {ratio.name}
         {ratio.capped && "*"}
         {ratio.estimate && ", estimate"}
-        {ratio.period && <small className="when">{periodWords(ratio.period)}</small>}
       </th>
       <td>
         <span className="n">{result}</span>
-        {newer && (
-          <small className="when">
-            {newer.display} {periodWords(newer.variant!).replace("At", "at")}
-          </small>
-        )}
       </td>
       <td>{level ? <Tag {...level} /> : "No level"}</td>
       <td>

@@ -1,4 +1,3 @@
-import { Changes } from "./Changes";
 import { Findings } from "./Findings";
 import { More } from "./More";
 import { useData } from "./parts";
@@ -16,7 +15,6 @@ export function Analysis() {
       <KeyTests />
       <ShareValue />
       <Claims />
-      <Changes />
       <Ratios />
       <Findings />
       <More />

@@ -12,7 +12,6 @@ from ..settings import config
 from .figures import D, Fig, Figures, History, code, into_accounts, plus
 from .lender import Base, clean_base, total_borrowings
 from .levels import NOT_MEANINGFUL, grade, make_ratio
-from .prices import price_origin
 
 ONE, ZERO = Decimal(1), Decimal(0)
 
@@ -117,7 +116,7 @@ def without_gains(earned: Fig, figures: Figures) -> Fig | None:
 
 def share_price(figures: Figures, intake: Intake) -> Fig | None:
     if intake.share_price:
-        return Fig(D(intake.share_price), notes=(f"Share price {price_origin(intake.share_price_source)}{f', dated {intake.share_price_date}' if intake.share_price_date else ''}",))
+        return Fig(D(intake.share_price), notes=(f"Share price given by the user{f' from {intake.share_price_source}' if intake.share_price_source else ''}",))
     return figures.get("share_price")
 
 
@@ -138,12 +137,7 @@ def exchange(history: History, intake: Intake) -> Fig | None:
     currency = price_currency(history, intake)
     if currency == "":  # Neither the price nor the accounts name a currency, so there is nothing to convert
         return Fig(ONE)
-    return into_accounts(history, currency, price_day(history, intake))
-
-
-def price_day(history: History, intake: Intake) -> date | None:
-    """The day of the share price, whoever found it."""
-    return intake.share_price_date if intake.share_price else history.dates.get("share_price")
+    return into_accounts(history, currency, None if intake.share_price else history.dates.get("share_price"))
 
 
 def in_price_currency(history: History, item: str, amount: Fig, price_rate: Fig | None) -> Fig | None:
@@ -297,7 +291,6 @@ class Valuation:
     price_currency: str | None = None
     price_date: date | None = None
     price_given: bool = False  # The user gave the price, so it has no stored source
-    yearly: list[dict[str, Any]] = field(default_factory=list)  # What the return means after 1, 2 and 3 years, for each method (A4.7). Display only
     dcf: dict[str, Decimal] = field(default_factory=dict)  # Discount rate, growth and the values at other rates, for the report
 
 
@@ -308,7 +301,7 @@ def describe_valuation(valuation: Valuation) -> dict[str, Any]:
     return {"currency": valuation.price_currency or None, "price": text(price.value) if price else None, "price_date": str(valuation.price_date) if valuation.price_date else None, "price_fact_ids": list(price.facts) if price else [], "price_given_by_user": valuation.price_given,
             "leading_method": valuation.source, "expected_return": text(valuation.expected_return), "required_return": text(valuation.required_return), "required_is_estimate": valuation.required_is_estimate, "bear_return": text(valuation.bear_return),
             "methods": [{"name": method.name, "value": text(method.value), "cases": {name: text(value) for name, value in method.cases.items()}, "fact_ids": list(method.facts), "notes": list(method.notes)} for method in valuation.methods],
-            "methods_agree": valuation.agree, "dcf": {name: text(value) for name, value in valuation.dcf.items()}, "yearly": valuation.yearly, "missing": list(valuation.missing), "limits_confidence": list(valuation.caps_confidence), "notes": list(valuation.notes), "second_look": valuation.second_look or valuation.hold_because, "target": valuation.target}
+            "methods_agree": valuation.agree, "dcf": {name: text(value) for name, value in valuation.dcf.items()}, "missing": list(valuation.missing), "limits_confidence": list(valuation.caps_confidence), "notes": list(valuation.notes), "second_look": valuation.second_look or valuation.hold_because, "target": valuation.target}
 
 
 def standing(value: Decimal, price: Decimal) -> str:
@@ -325,29 +318,6 @@ def yearly_return(value: Decimal, price: Decimal, required: Decimal) -> Decimal:
         return Decimal(-1)
     share = value * (1 - rule["trading_cost"]) / price
     return share ** (ONE / rule["dcf"]["years_to_value"]) * (1 + required) - 1
-
-
-_WORTH = {"above": "Yes", "neither": "Too close to call", "below": "No"}
-
-
-def yearly_tables(out: "Valuation", intake: Intake, required: Decimal, *, suspended: bool) -> list[dict[str, Any]]:
-    """A4.7: what one share bought today could be worth after 1, 2 and 3 years in each case. One average return, not a forecast for each year, and it never changes the decision.
-
-    None without a usable price or value, at a public offer, during a suspension, or for target prices of the user's own.
-    """
-    if out.price is None or intake.public_offer or suspended or intake.targets:
-        return []
-    price, text = out.price.value, lambda value: format(value.quantize(Decimal("0.01")), "f")
-    tables = []
-    disagree = len({standing(method.value, price) for method in out.methods}) > 1  # Then there is a table for each, and none is hidden
-    for method in out.methods if disagree else out.methods[:1]:
-        cases = {name: method.cases[name] for name in ("bear", "base", "bull") if name in method.cases} or {"base": method.value}
-        rows = []
-        for name, value in cases.items():
-            rate = yearly_return(value, price, required)
-            rows.append({"case": name, "value": text(value), "worth_more": _WORTH[standing(value, price)], "yearly_return": format(rate, "f"), "years": [text(max(ZERO, price * (1 + rate) ** year)) for year in range(1, config()["equity"]["dcf"]["years_to_value"] + 1)]})
-        tables.append({"method": method.name, "rows": rows})
-    return tables
 
 
 def scenario_return(targets: list[tuple[Decimal, Decimal]], dividends: Decimal, price: Decimal, years: Decimal) -> Decimal:
@@ -731,7 +701,7 @@ def target_price(history: History, intake: Intake, out: Valuation, returns: dict
 
 def value_shares(history: History, intake: Intake, *, financial: bool = False, suspended: bool = False) -> Valuation:
     figures, rule = history.current, config()["equity"]
-    out = Valuation(price=share_price(figures, intake), agree=True, price_currency=price_currency(history, intake), price_date=price_day(history, intake), price_given=bool(intake.share_price))
+    out = Valuation(price=share_price(figures, intake), agree=True, price_currency=price_currency(history, intake), price_date=None if intake.share_price else history.dates.get("share_price"), price_given=bool(intake.share_price))
     if out.price is None or out.price.value <= 0:
         out.missing.append("Share price at the cut-off date")
         out.price, out.agree = None, False
@@ -774,7 +744,6 @@ def value_shares(history: History, intake: Intake, *, financial: bool = False, s
     if unknown_rate:
         out.notes.append(f"Not found: {missing_rate(history, intake)}. The accounts can't be compared with the share price without it")
     out.methods = [method for method, _, _ in candidates]
-    out.yearly = [] if unknown_rate else yearly_tables(out, intake, required, suspended=suspended)
     out.target = target_price(history, intake, out, {method.name: result for method, result, _ in candidates}, required, suspended=suspended)
     # Peer multiples are only ever the second check. They don't set the expected return by themselves.
     leading = next((candidate for candidate in candidates if candidate[0].name in ("User target prices", "Discounted cash flow", "Fair price-to-book")), None)
@@ -808,6 +777,4 @@ def value_shares(history: History, intake: Intake, *, financial: bool = False, s
 
 def _list_values(out: Valuation) -> None:
     for method in out.methods:
-        made = make_ratio("VALUE", Fig(method.value, method.facts, False, method.notes), name=f"Value per share: {method.name.lower()}", unit="currency", formula=method.name, variant=method.name, sets_level=False)
-        # Like the price, not like the accounts. A live report called a value in Hong Kong dollars "RMB 864.40"
-        out.ratios.append(made.model_copy(update={"display": f"{out.price_currency} {made.display}", "notes": [f"In {out.price_currency} a share, like the share price", *made.notes]}) if out.price_currency else made)
+        out.ratios.append(make_ratio("VALUE", Fig(method.value, method.facts, False, method.notes), name=f"Value per share: {method.name.lower()}", unit="currency", formula=method.name, variant=method.name, sets_level=False))

@@ -70,7 +70,7 @@ def test_answers_are_used_without_new_research(finished):
     assert answers.tier == "D" and "Nobody has checked them" in store.pages(case_id, answers.id)[0].text
     kinds = [(ratio.code, ratio.case_name, ratio.variant) for ratio in store.ratios(case_id)]
     assert len(kinds) == len(set(kinds)) > ratios  # None twice, and with its purpose known the new loan is tested too
-    assert store.report(case_id).id != old_report and len(store.report(case_id).sections) == 13  # With a loan: its request and its security too
+    assert store.report(case_id).id != old_report and len(store.report(case_id).sections) == 8
     brief = json.loads(models.seen["decision_run_1"][0][1]["content"])
     assert brief["facts"][0]["item"] == "given_purpose"  # First, so a long list never cuts it off
 
@@ -133,7 +133,7 @@ def test_when_an_update_is_refused(finished):
 def test_an_update_that_failed_goes_on_with_what_was_told(finished):
     client, alice, case_id, models = finished
     store = owner_store(client, alice)
-    models.broken = {f"writer_{key}" for key in ("borrower",)}
+    models.broken = {f"writer_{key}" for key in ("company_snapshot",)}
     send(client, alice, case_id, details={"purpose": "Buy slot machines"})
     until(client, alice, case_id, "failed")
     models.broken = set()

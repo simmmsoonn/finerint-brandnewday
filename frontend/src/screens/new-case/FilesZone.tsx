@@ -54,7 +54,7 @@ export function FilesZone({ goal, files, setFiles, remove, asOf, today, busy, ch
         }}
       >
         <span className="grow">
-          {goal === "startup" ? "Drop the pitch deck, accounts or financial model here" : goal === "equity" ? "Drop the latest annual and interim reports here" : "Drop annual reports, accounts or a loan application here"}
+          {goal === "startup" ? "Drop the pitch deck, accounts or financial model here" : "Drop annual reports, accounts or a loan application here"}
           <br />
           <small>PDF, Word, Excel or PowerPoint, up to 50 MB each</small>
         </span>

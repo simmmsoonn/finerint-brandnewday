@@ -1,8 +1,8 @@
 # Backend: Goal-Based Due Diligence Agent
 
-A FastAPI server that plans, researches, calculates and writes a cited due diligence report for three goals: lender, listed equity and start-up. The [PRD](../PRD_Goal_Based_Due_Diligence_Agent.md) says what it does, the [technical specification](../TECH_SPEC.md) how the parts fit, and the [finance reference](../due_diligence_agent_finance_reference_1.md) holds every formula. The rules follow **Rule Version 13**, the final version for the submission. PRD 1.13 and the third draft of the technical specification describe this backend as it is built.
+A FastAPI server that plans, researches, calculates and writes a cited due diligence report for three goals: lender, listed equity and start-up. The [PRD](../PRD_Goal_Based_Due_Diligence_Agent.md) says what it does, the [technical specification](../TECH_SPEC.md) how the parts fit, and the [finance reference](../due_diligence_agent_finance_reference_1.md) holds every formula. The rules follow **Rule Version 12**, the final version for the submission. PRD 1.13 and the third draft of the technical specification describe this backend as it is built.
 
-> Every verdict is a **draft recommendation. Not advice. A person decides.** The warning levels are **draft levels, not yet reviewed**. Hans and Dixon approved version 13 on 1 January 2027. It isn't signed off by a qualified person. The last test round, on version 12, gave 25 of 30 against a target of 27. That round tested the rules file, not this app, so never present it as the app's accuracy.
+> Every verdict is a **draft recommendation. Not advice. A person decides.** The warning levels are **draft levels, not yet reviewed**. Hans approved version 12 on 31 December 2026. It isn't signed off by a qualified person, and its last test round gave 25 of 30 against a target of 27. That round tested the rules file, not this app, so never present it as the app's accuracy.
 
 ## Start it
 
@@ -157,8 +157,8 @@ Langfuse shows the same runs on a website: steps, agents, model calls and tool c
 
 ## How a run goes
 
-1. `POST /api/cases`, then upload any files, then `POST /api/cases/{id}/runs`. For listed shares, the user gives the share price with its date: the app never collects prices.
-2. Follow `GET /api/cases/{id}/progress`. Code already fetches the company's newest reports in this step. At `awaiting_approval`, `GET /needs` lists what is crucial and still missing: a report, the share price, or a file of the wrong kind (`PATCH /documents/{id}` corrects it). The user adds it or goes on without it, and the report then says so at the top. Then confirm the company with `PUT /plan` and call `POST /plan/approve`.
+1. `POST /api/cases`, then upload any files, then `POST /api/cases/{id}/runs`.
+2. Follow `GET /api/cases/{id}/progress`. At `awaiting_approval`, confirm the company with `PUT /plan` and call `POST /plan/approve`.
 3. At `finished`, read `GET /report` and download `GET /export`. There is nothing to confirm.
 4. Optional: `GET /update` lists what is still missing, and `POST /update` works the report out again with those answers and any new files. It keeps the stored facts and doesn't search the web, so it takes about 3 minutes instead of 15. What a person types is Tier D and shown as "not checked".
 
@@ -209,17 +209,6 @@ Real models on real filings made mistakes that no offline test had shown. Code n
 - **Unsupported sentences** are rewritten once, then removed (PRD 7.2). The report says how many were left out.
 - **A researcher that only reads** is told halfway to save what it has found. If a figure that the decision turns on is still missing after round 1, round 2 looks for it by name (`key_figures` in `settings.yaml`).
 - **A record with a different name**, such as a parent company, never replaces the company the user typed.
-
-## What rule version 13 changed
-
-| Change | In the code |
-|---|---|
-| **141** A trend compares the same kinds of debt | `same_debt_parts` in `rules/lender.py`. Bonds that the accounts show as new still count as a rise |
-| **142** Part-year figures only if they are complete | `_last_twelve_months` in `rules/figures.py` takes the newest complete period. Newer figures stand beside the ratios (`rules/changes.py`), with L8 and L9 at the date of a newer balance sheet. A new loss or negative free cash flow is a listed risk |
-| **143** The share price comes from the user | `rules/prices.py`, and `check_price` in `api/cases.py`. The report shows what the whole company is worth at that price |
-| **144** Crucial documents are asked for once | `agents/crucial.py`, `GET /needs` |
-| **145** Two earlier years of a smaller borrower's accounts | Asked for with the accounts |
-| **147** What the return means after 1, 2 and 3 years | `yearly_tables` in `rules/equity.py`. Display only |
 
 ## What rule version 12 changed
 
@@ -280,27 +269,3 @@ All 74 changes of the [finance team's list](../RULES_CODE_CHANGES.md) are built.
 - **"One Tier A source with nothing against it"** (PRD section 8) is read strictly. If a weaker source contradicts it, the question is "single source" even when the conflict is explained, so confidence is Medium at best.
 - **Rules that wait for a reviewer** can say so beside the ratio (`awaiting_confirmation` in `settings.yaml`). None does at the moment.
 - **Not in version 1:** comparing runs (R13), custom templates (R15), Traditional Chinese reports and later goals.
-
-## The report: content and design
-
-Content and design are separate, as `OUTPUT_FORMAT_FIXES.md` asks.
-
-- **What each type must show** is in `config/report_formats.yaml`: the sections, the facts and ratios each may use, the most points, the tables and the charts. The finance rules win if the two disagree.
-- **Code fills every table, chart and cover number** (`app/export/record.py`, `app/rules/results.py`). The writer agent only explains them. Every other saved fact is in the appendix.
-- **One record for each report.** It is saved once. The web page, the PDF and the Word file are drawn from the same sheets, so they have the same words, figures and order.
-- **Designs** are in the same settings file, by ID. Choosing one never runs an agent and never changes a word. An unknown ID gives the first design. To add one, add an entry, and its photo in `app/export/photos` and `frontend/public/designs`.
-
-| Address | What it does |
-|---|---|
-| `GET /api/designs` | Every design, the default first |
-| `PUT /api/cases/{id}/report/document/design` | Chooses one: `{"design": "nightline"}` |
-| `GET /api/cases/{id}/report/document/pdf` or `/docx` | The report, with the person's own edits, in the chosen design |
-
-## The share price
-
-With `MARKETSTACK_API_KEY` in `backend/.env`, the app fills in the last closing price by itself, with its date and source. The person can always change it. Without a key they type it, as before.
-
-1. Make a free account at https://marketstack.com/signup/free. The free plan covers the Hong Kong exchange, closing prices only, 100 requests a month, for non-commercial use (checked on 1 January 2027).
-2. Copy the access key into `backend/.env` and restart the backend.
-
-The app never reads prices from Yahoo Finance or StockAnalysis: their terms forbid automated collection. The market bar on "My cases" shows sample data and says so.
