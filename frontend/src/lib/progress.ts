@@ -44,9 +44,23 @@ export function bars(run: SeenEvent[], now: number): { bars: Bar[]; step: number
   return {
     step,
     fill: Math.min(step * 100 + share, 600),
-    bars: STEPS.map((name, index) => ({ name, state: index < step ? "done" : index === step ? "now" : "next", share: index < step ? 100 : index === step ? share : 0 })),
+    bars: barsAt(step * 100 + share),
   };
 }
+
+/** The six bars for a place between 0 and 600. */
+export function barsAt(fill: number): Bar[] {
+  const step = Math.floor(fill / 100);
+  return STEPS.map((name, index) => ({ name, state: index < step ? "done" : index === step ? "now" : "next", share: index < step ? 100 : index === step ? Math.floor(fill - step * 100) : 0 }));
+}
+
+/** When a step ends, its number counts up to 100 instead of jumping. Milliseconds for the way: short, and never so long that the report opens first. */
+export const countTime = (way: number) => Math.min(1_300, 350 + way * 7);
+/** Where the count is after some of that time. It starts fast and slows a little at the end. */
+export const countedTo = (from: number, to: number, passed: number) => (passed >= countTime(to - from) ? to : from + (to - from) * (1 - (1 - Math.max(0, passed) / countTime(to - from)) ** 1.6));
+
+/** A quick update of a finished report does no research, so it is over much sooner. */
+export const usualTime = (run: SeenEvent[]) => (run.some((event) => event.message.startsWith("Updating the report with what you added")) ? "about 3 to 5 minutes" : "10 to 20 minutes");
 
 // ------------------------------------------------------------------ the ducks
 export type Room = "supervisor" | "finance" | "business" | "legal" | "goal";

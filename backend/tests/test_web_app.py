@@ -78,7 +78,7 @@ def test_a_stock_code_alone(tmp_path):
         alice = register(client, "alice")
         assert look(client, alice, stock_code="09698")["matches"][0]["proof"] == "Listed in Hong Kong as 9698. Found in its SEC filing."
         ours = look(client, alice, stock_code="0700.HK")["matches"][0]
-        assert ours["company"]["legal_name"] == "Tencent Holdings Limited" and ours["proof"] == "Listed in Hong Kong as 700. From our own list of large Hong Kong companies."
+        assert ours["company"]["legal_name"] == "Tencent Holdings Limited" and ours["proof"] == "Listed in Hong Kong as 0700. From our own list of large Hong Kong companies."
         unknown = look(client, alice, stock_code="1234")  # GDS's own filing names 9698, so it is never offered for another code
         assert unknown["matches"] == [] and "stock code 1234" in unknown["problem"]
         assert "isn't a Hong Kong stock code" in look(client, alice, stock_code="AAPL")["problem"]

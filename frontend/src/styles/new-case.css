@@ -48,7 +48,7 @@
   @media(prefers-reduced-motion:reduce){.spin{animation:none} }
   .look:empty{display:none}
   .app .msg{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:12px 16px;background:var(--raised);border-radius:6px}
-  .app .msg.good{color:var(--good);background:var(--good-soft)}
+  .app .msg.good{padding:2px 0;color:var(--good);background:none}
   .app .msg.good .btn{color:var(--ink)}
   .app .msg.warnmsg .btn{color:var(--ink)}
   .app .btn.main:disabled{color:var(--soft);background:var(--raised);border-color:var(--raised);cursor:default}
@@ -61,6 +61,10 @@
   .fsay{flex:1 0 100%;font-size:14px;color:var(--soft)}.fsay.wrong{color:var(--bad)}.fsay.done{color:var(--good)}.fsay .bar{margin-top:6px}
   .drop.over{background:var(--accent-soft);border-color:var(--accent)}
   .look:focus{outline:none}
-  .app .msg.pick .btn{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+  .app .msg.pick{flex-direction:column;align-items:stretch;gap:12px}
+  .opts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px}.opts.rest{padding-top:12px;border-top:1px solid var(--edge)}
+  .app .opts .btn{width:100%;overflow:hidden;text-align:left;text-overflow:ellipsis;justify-content:flex-start}
+  .msg.pick .more{align-self:flex-start}
+  @media(max-width:600px){.opts{grid-template-columns:minmax(0,1fr)} }
 }
 @keyframes turn{to{transform:rotate(360deg)} }

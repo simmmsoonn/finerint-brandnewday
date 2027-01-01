@@ -19,7 +19,7 @@ it("says only what the records show", () => {
 it("shows whose website counts as the company's own", () => {
   expect(proofOf(company({ listed_on_hkex: true, website: "https://en.mgmchinaholdings.com/investors" }))).toBe("Listed on HKEX. Its own website: en.mgmchinaholdings.com.");
 });
-it("shows the code as people write it", () => expect(nameAndCode(company({ stock_code: "0001.HK" }))).toBe("GDS Holdings Limited, 1"));
+it("shows the whole four-digit code", () => expect(nameAndCode(company({ stock_code: "0001.HK" }))).toBe("GDS Holdings Limited, 0001"));
 it("offers each company once", () => {
   const mine = company({ stock_code: "9698.HK", lei: "A" });
   expect(choices(mine, [company({ lei: "A" })])).toEqual([mine]);

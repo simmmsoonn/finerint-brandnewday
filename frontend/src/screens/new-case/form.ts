@@ -28,7 +28,7 @@ export const FACILITIES: { value: Facility; label: string }[] = [
 /** Whole units only: "50,000,000.00" is 50000000, never a hundred times more. */
 export const digitsOf = (text: string) => text.split(".")[0]!.replace(/\D/g, "").replace(/^0+/, "").slice(0, 15);
 export const withCommas = (digits: string) => digits.replace(/\B(?=(\d{3})+$)/g, ",");
-/** "09698.HK" is shown as "9698". */
+/** "09698.HK" is looked up as "9698". On the screen it is shownCode. */
 export const plainCode = (code: string | null | undefined) => (code ?? "").trim().replace(/\.HK$/i, "").replace(/^0+(?=\d)/, "");
 
 export const monthsProblem = (months: string) => (months === "" || (/^\d+$/.test(months) && Number(months) >= 1 && Number(months) <= 600) ? null : "Use a whole number from 1 to 600.");

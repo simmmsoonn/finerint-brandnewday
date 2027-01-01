@@ -360,7 +360,7 @@ def proof(found: Found) -> str:
     if place and (place.endswith("Islands") or place in ("Netherlands", "United Kingdom", "Philippines", "Bahamas", "United Arab Emirates", "Isle of Man")):
         place = f"the {place}"
     if company.listed_on_hkex and company.stock_code:
-        first = f"Listed in Hong Kong as {company.stock_code.split('.')[0].lstrip('0')}"
+        first = f"Listed in Hong Kong as {company.stock_code.split('.')[0].lstrip('0').zfill(4)}"
         return f"{first}. {'Known from' if where == SAVED else 'From' if where == OURS else 'Found in'} {where}."
     if scope:
         return f"Registered in Hong Kong. Found in {where}."

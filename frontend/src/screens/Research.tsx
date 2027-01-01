@@ -7,7 +7,7 @@ import { useProgress } from "@/api/stream";
 import type { Case, PlanQuestion } from "@/api/types";
 import { ErrorNote, Loading, Problem } from "@/components/Page";
 import { Shell } from "@/components/Shell";
-import { bars, ducks, headline, logLines, newestRun, RUNNING, type Duck, type Room, type SeenEvent } from "@/lib/progress";
+import { bars, barsAt, countedTo, ducks, headline, logLines, newestRun, RUNNING, type Duck, type Room, type SeenEvent, usualTime } from "@/lib/progress";
 import "@/styles/progress.css";
 import "@/styles/state.css";
 import { Dialog } from "./Dialog";
@@ -88,6 +88,7 @@ export function Watch({ current, events, questions, hint, paused, stopping, onSt
     const planned = !run.length || run.at(-1)!.stage === "awaiting_approval"; // Approved a moment ago, before the first event of the research
     return bars(planned ? [...run, { ...STAND_IN, time: new Date(now).toISOString() }] : run, now);
   }, [finished, now, run]);
+  const fill = useCounted(flow.fill);
   const rooms = useMemo(() => ducks(finished ? run.map((event) => ({ ...event, stage: "finished" as const })) : run), [finished, run]);
   const lines = useMemo(() => logLines(run, questions), [run, questions]);
   const [asking, setAsking] = useState(false);
@@ -100,7 +101,7 @@ export function Watch({ current, events, questions, hint, paused, stopping, onSt
             <div className="grow">
               <h1>{finished ? "The report is ready" : headline(run)}</h1>
               <p className="hint" style={{ marginTop: 2, fontSize: 15 }}>
-                {finished ? "The research is finished." : "Nothing more is needed from you. The report opens here when it is finished, usually in 10 to 20 minutes."}
+                {finished ? "The research is finished." : `Nothing more is needed from you. The report opens here when it is finished, usually in ${usualTime(run)}.`}
                 {hint && <span role="status"> {hint}</span>}
               </p>
             </div>
@@ -124,9 +125,9 @@ export function Watch({ current, events, questions, hint, paused, stopping, onSt
           )}
           <ErrorNote error={error} />
           <section className="funnel" aria-label="Steps of the research">
-            <Flow fill={flow.fill} />
+            <Flow fill={fill} />
             <ol>
-              {flow.bars.map((bar) => (
+              {barsAt(fill).map((bar) => (
                 <li key={bar.name} className={bar.state} aria-current={bar.state === "now" ? "step" : undefined}>
                   <b>{bar.share}%</b>
                   <span>{bar.name}</span>
@@ -184,6 +185,28 @@ function useNow(ticking: boolean): number {
     return () => clearInterval(timer);
   }, [ticking]);
   return now;
+}
+
+/** Follows the real progress. A step that ends is counted up quickly, number by number. Going back, as for a new run, is shown at once. */
+function useCounted(target: number): number {
+  const [shown, setShown] = useState(target);
+  const place = useRef(target);
+  useEffect(() => {
+    const from = place.current;
+    const put = (fill: number) => {
+      place.current = fill;
+      setShown(fill);
+    };
+    if (target - from <= 2 || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return put(target);
+    const began = performance.now();
+    const step = () => {
+      put(countedTo(from, target, performance.now() - began));
+      if (place.current < target) frame = requestAnimationFrame(step);
+    };
+    let frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+  }, [target]);
+  return shown;
 }
 
 const WALK = 1_700; // The Legal duck's way out of its room

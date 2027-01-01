@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ProgressEvent } from "@/api/types";
-import { addEvents, bars, ducks, fakeShare, headline, logLines, newestRun, sentence, withoutRules, type SeenEvent } from "./progress";
+import { addEvents, bars, barsAt, countedTo, countTime, ducks, fakeShare, headline, logLines, newestRun, sentence, usualTime, withoutRules, type SeenEvent } from "./progress";
 
 const START = Date.parse("2026-12-30T20:22:14Z");
 const at = (seconds: number) => START + seconds * 1000;
@@ -173,4 +173,23 @@ describe("events", () => {
     expect(headline(until(600))).toBe("Looking for what is still missing");
     expect(headline(run)).toBe("The report is ready");
   });
+});
+
+describe("the count when a step ends", () => {
+  it("passes every stage on its way to 100 and ends exactly there", () => {
+    const counted = Array.from({ length: 100 }, (_, frame) => countedTo(145, 200, frame * 16));
+    expect(counted[0]).toBe(145);
+    expect(counted.at(-1)).toBe(200);
+    expect(counted.every((fill, index) => index === 0 || (fill >= counted[index - 1]! && fill - counted[index - 1]! < 4))).toBe(true);
+    expect(barsAt(counted[20]!)[1]).toMatchObject({ state: "now" });
+    expect(barsAt(200)[1]).toMatchObject({ state: "done", share: 100 });
+    expect(barsAt(600).every((bar) => bar.share === 100)).toBe(true);
+  });
+  it("is over before the report opens by itself", () => expect(countTime(600)).toBeLessThan(1_800));
+});
+
+it("a quick update promises less time", () => {
+  const event = { id: 1, time: "2027-01-01T10:00:00Z", stage: "researching", agent: "supervisor", message: "Updating the report with what you added. The facts from before are kept", counts: {} } as SeenEvent;
+  expect(usualTime([event])).toBe("about 3 to 5 minutes");
+  expect(usualTime([{ ...event, message: "Round 1 starts" }])).toBe("10 to 20 minutes");
 });

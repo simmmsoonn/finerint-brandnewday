@@ -1,8 +1,10 @@
 "use client";
 import { useId, useRef } from "react";
 import { Tick } from "@/components/icons";
+import type { CompanyMatch } from "@/api/types";
+import { shownCode } from "@/lib/company";
 import { shortName } from "@/lib/words";
-import { BORROWERS, plainCode, type Borrower } from "./form";
+import { BORROWERS, type Borrower } from "./form";
 import type { CompanySearch } from "./useCompany";
 
 type Props = {
@@ -37,7 +39,7 @@ export function CompanyZone({ company, lending, borrower, setBorrower, asOf, set
         <label>
           Stock code
           <span className="box">
-            <input className={found && listed ? "field ok" : "field"} value={company.code} onChange={(event) => company.typeCode(event.target.value)} placeholder={!found ? "Filled in for you" : company.match?.company.listed_on_hkex === false ? "Not listed in Hong Kong" : "No code found"} autoComplete="off" maxLength={20} />
+            <input className={found && listed ? "field ok" : "field"} value={company.code} onChange={(event) => company.typeCode(event.target.value)} onBlur={company.leaveCode} placeholder={!found ? "Filled in for you" : company.match?.company.listed_on_hkex === false ? "Not listed in Hong Kong" : "No code found"} autoComplete="off" maxLength={20} />
             {found && listed && <Tick />}
           </span>
         </label>
@@ -88,6 +90,12 @@ function Answer({ company }: { company: CompanySearch }) {
     place.current?.focus();
   };
   const { status, match, matches } = company;
+  const [first, ...others] = matches;
+  const pick = (item: CompanyMatch) => (
+    <button key={`${item.company.legal_name}|${item.company.stock_code}`} className="btn" type="button" title={`${item.company.legal_name}. ${item.proof}`} onClick={then(() => company.choose(item))}>
+      {item.company.stock_code ? `${shortName(item.company.legal_name)}, ${shownCode(item.company.stock_code)}` : item.company.legal_name}
+    </button>
+  );
   return (
     <div className="look" aria-live="polite" ref={place} tabIndex={-1}>
       {status === "looking" && <p className="msg">Looking for the company and its stock code…</p>}
@@ -119,16 +127,14 @@ function Answer({ company }: { company: CompanySearch }) {
           </button>
         </div>
       )}
-      {status === "choose" && (
+      {status === "choose" && first && (
         <div className="msg pick">
-          <p className="grow">
+          <p>
             <b>{matches.length > 1 ? "Several companies match. Which one?" : "Is it this one?"}</b>
           </p>
-          {matches.map((item) => (
-            <button key={`${item.company.legal_name}|${item.company.stock_code}`} className="btn" type="button" title={`${item.company.legal_name}. ${item.proof}`} onClick={then(() => company.choose(item))}>
-              {item.company.stock_code ? `${shortName(item.company.legal_name)}, ${plainCode(item.company.stock_code)}` : item.company.legal_name}
-            </button>
-          ))}
+          {/* The records give the best match first */}
+          <div className="opts">{pick(first)}</div>
+          {others.length > 0 && <div className="opts rest">{others.map(pick)}</div>}
           <button className="more" type="button" onClick={then(() => company.refuse(matches))}>
             None of these
           </button>

@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { messageOf } from "@/api/client";
 import { useCompanyLookup } from "@/api/hooks";
 import type { CompanyMatch } from "@/api/types";
+import { shownCode } from "@/lib/company";
 import { shortName } from "@/lib/words";
 import { clearMatch, plainCode, type Chosen } from "./form";
 
@@ -51,7 +52,7 @@ export function useCompany() {
     setRefused([]);
     setAsTyped(false);
   };
-  const foundCode = plainCode(match?.company.stock_code);
+  const foundCode = shownCode(match?.company.stock_code);
   const value: Chosen | null = asTyped ? { typedName: name, typedCode: by === "code" ? code : "" } : match ? { match } : null;
   return {
     status,
@@ -75,6 +76,10 @@ export function useCompany() {
     typeCode: (text: string) => {
       start("code");
       setCode(text);
+    },
+    /** Leaving the field completes a typed "700" to "0700". While somebody types, it stays as it is. */
+    leaveCode: () => {
+      if (by === "code" && match && foundCode) setCode(foundCode);
     },
     choose: setChosen,
     /** "Not this one?" offers the other matches. "None of these" leaves the typed name. */

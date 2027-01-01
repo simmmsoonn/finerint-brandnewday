@@ -18,9 +18,9 @@ export function exchangesOf(company: Company): string | null {
   return named && named !== "no exchange listed" ? named : null;
 }
 
-/** "9698.HK" is "9698" on the screen. */
-export const plainCode = (code?: string | null): string | null => code?.trim().replace(/\.HK$/i, "").replace(/^0+(?=\d)/, "") || null;
-export const nameAndCode = (company: Company): string => [company.legal_name, plainCode(company.stock_code)].filter(Boolean).join(", ");
+/** "9698.HK" is "9698" on the screen, and "700.HK" is "0700": a Hong Kong code is always shown with at least four digits. */
+export const shownCode = (code?: string | null): string => code?.trim().replace(/\.HK$/i, "").replace(/^0+(?=\d)/, "").replace(/^\d+$/, (digits) => digits.padStart(4, "0")) ?? "";
+export const nameAndCode = (company: Company): string => [company.legal_name, shownCode(company.stock_code)].filter(Boolean).join(", ");
 
 /** "https://www.icbc-ltd.com/en" is "www.icbc-ltd.com". */
 const hostOf = (site: string): string => site.replace(/^https?:\/\//i, "").split("/")[0]!;
