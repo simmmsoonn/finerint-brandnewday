@@ -112,6 +112,24 @@ _REPORTS = (
 _NOT_ONE = re.compile(r"sustainab|environment|\besg\b|governance|可持[续續]|环境|環境|notice|proxy|circular|summary|presentation|webcast|script|form\b|letter|media|press|transcript|highlights|conference|brief", re.I)
 _LEADS = re.compile(r"investor|financial|report|result|announce|filing|投[资資]者|[财財]務|财务|[报報]告|公告|业绩|業績", re.I)
 
+# The page that lists the annual reports, such as "Annual/Interim Reports". It is opened before the others
+_LIST = re.compile(r"annual\b[^.]{0,25}\breports?\b|年[报報]|年度[报報]告", re.I)
+_TAB = re.compile(r"(?:fy\s*)?(20\d\d)(\s*[/-]\s*(?:20)?\d\d)?\s*年?", re.I)
+
+
+def year_tabs(content: bytes, address: str, home: str, as_of: date) -> list[tuple[str, int | None]]:
+    """The three newest year tabs of a page that lists reports, newest first. Lenovo's page opens on 2026/27, and its newest annual report is behind 2025/26.
+
+    The year is given only for a tab such as 2025/26. A tab that says 2026 can mean the day of publication."""
+    if not _LEADS.search(urlsplit(address).path):
+        return []
+    from bs4 import BeautifulSoup
+
+    # The tab's own words. links_of adds those around a short link, and then 2025/26 stands beside the other years
+    links = {urljoin(address, link["href"].strip()).split("#")[0]: " ".join(link.get_text(" ").split()) for link in BeautifulSoup(content, "html.parser").find_all("a", href=True)}
+    tabs = [(int(match[1]), bool(match[2]), target) for target, words in links.items() if (match := _TAB.fullmatch(words)) and on_site(urlsplit(target).hostname or "", [home]) and not re.search(r"\.pdf($|\?)", target, re.I)]
+    return [(target, year if span else None) for year, span, target in sorted(tabs, key=lambda tab: -tab[0]) if year <= as_of.year][:3]
+
 
 def label_of(words: str, address: str, as_of: date) -> tuple[str, int] | None:
     """(kind, year) of a link to a report, from its words and its file name. None if it isn't one."""
@@ -160,16 +178,23 @@ def _forward(content: bytes, address: str) -> str | None:
 
 def own_reports(ctx: "Context") -> list[tuple[str, int, str, str]]:
     """The newest annual, interim and quarterly report on the company's own site: (kind, year, address, words)."""
+    from ..agents.crucial import expected_years
+
     company, as_of = ctx.case.company, ctx.case.as_of_date
-    home = home_of(company.website)
+    home, wanted = home_of(company.website), expected_years(as_of)[0]
     if not home:
         return []
     until, web = time.monotonic() + config()["limits"]["own_report_seconds"] / 3, ctx.services.web
     start = company.website if "//" in company.website else f"https://{company.website}"
-    waiting, seen, reports, refused = [(0, start)], set(), {}, []
+    waiting, seen, reports, refused = [(0, 0, start)], set(), {}, []  # waiting: (what comes first, clicks from the start, address)
+    newest = lambda kind: max((year for found, year in reports if found == kind), default=0)  # noqa: E731
 
-    def take(address: str, words: str) -> None:
+    of_tab: dict[str, int] = {}  # The year of a tab such as 2025/26, by its address
+
+    def take(address: str, words: str, tab: int | None = None) -> None:
         label = label_of(words, address, as_of)
+        if label and tab and label[1] - 1 == tab:  # ar2026.pdf behind 2025/26. As 2026 it would look newer than the interim report of September 2026
+            label = (label[0], tab)
         if label and not _published_by(label, as_of):
             return  # Such as the 2025 annual report for a case fixed at December 2025
         if label and not blocked_site(address) and as_of.year - label[1] <= 2:
@@ -178,8 +203,8 @@ def own_reports(ctx: "Context") -> list[tuple[str, int, str, str]]:
     def crawl(pages: int) -> None:
         while waiting and len(seen) < pages and time.monotonic() < until:
             waiting.sort(key=lambda entry: entry[0])
-            depth, address = waiting.pop(0)
-            if address in seen:
+            turn, depth, address = waiting.pop(0)
+            if address in seen or (turn < 0 and newest("annual") >= wanted):  # No other year is needed once the annual report is found
                 continue
             seen.add(address)
             try:
@@ -193,19 +218,25 @@ def own_reports(ctx: "Context") -> list[tuple[str, int, str, str]]:
                 continue
             found = links_of(page.content, page.url)
             if not found and (forward := _forward(page.content, page.url)) and on_site(urlsplit(forward).hostname or "", [home]):
-                waiting.append((depth, forward))
+                waiting.append((depth, depth, forward))
+            for tab, year in year_tabs(page.content, page.url, home, as_of):
+                waiting.append((-1, depth + 1, tab))
+                if year:
+                    of_tab[tab] = year
             for target, words in found:
                 if re.search(r"\.pdf($|\?)", target, re.I) or "/download/" in target:
-                    take(target, words)
+                    take(target, words, of_tab.get(address))
                     if not on_site(urlsplit(target).hostname or "", [home]):
                         ctx.own_files.add(target)
                 elif depth < 3 and on_site(urlsplit(target).hostname or "", [home]) and _LEADS.search(f"{words} {urlsplit(target).path}") and not _NOT_ONE.search(words):
                     close = 0 if re.search(r"annual|interim|financial|report|年|[财財]", f"{words} {urlsplit(target).path}", re.I) else 1
-                    waiting.append((depth + 1 + close, target))
+                    later = depth + 1 + close
+                    waiting.append((later - 0.5 if _LIST.search(words) else later, later, target))
 
     crawl(12)
     held = {kind for kind, _ in reports}
-    asked = [f"annual report {as_of.year - 1}"] * (not held & {"annual", "results"}) + [f"interim report {as_of.year}"] * ("interim" not in held)
+    # Annual results aren't enough: only the whole report has the notes, such as when the debt is due
+    asked = [f"annual report {wanted}"] * (newest("annual") < wanted) + [f"interim report {as_of.year}"] * ("interim" not in held)
     for words in asked:  # A site that is drawn by scripts shows no links, but a search service has often read its pages and files
         try:
             hits = ctx.services.search.search(f"{company.legal_name} {words}", news=False, as_of=as_of, limit=10, sites=[home])
@@ -216,15 +247,14 @@ def own_reports(ctx: "Context") -> list[tuple[str, int, str, str]]:
                 if re.search(r"\.pdf($|\?)", hit.url, re.I):
                     take(hit.url, f"{hit.title} {'' if re.search(r'20[0-9][0-9]', hit.title) else hit.extract[:200]}")
                 elif _LEADS.search(f"{hit.title} {urlsplit(hit.url).path}"):
-                    waiting.append((1, hit.url))
+                    waiting.append((0.5 if _LIST.search(hit.title) else 1, 1, hit.url))
     if asked and len(refused) < 2:
         crawl(len(seen) + 8)
     chosen = []
-    newest = lambda kind: max((year for found, year in reports if found == kind), default=0)  # noqa: E731
     annual, results = newest("annual"), newest("results")
     first = ("annual", annual) if annual and annual >= results else ("results", results) if results else None
     if first:
-        chosen.append(first)
+        chosen += [("annual", annual)] * (first[0] == "results" and annual >= wanted) + [first]  # The newest whole report, and newer results beside it
     recent = as_of.year if as_of.month >= 9 else as_of.year - 1
     chosen += [(kind, newest(kind)) for kind in ("interim", "quarter") if newest(kind) > (first[1] if first else 0) and newest(kind) >= recent]
     return [(kind, year, *reports[kind, year]) for kind, year in chosen]
