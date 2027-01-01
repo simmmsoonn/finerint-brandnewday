@@ -126,6 +126,8 @@
   .work aside .file b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .fullname{position:absolute;top:calc(100% - 4px);left:36px;right:4px;z-index:5;padding:7px 11px;font-size:13px;font-weight:600;line-height:1.35;overflow-wrap:anywhere;color:var(--ground);background:var(--ink);border-radius:8px;opacity:0;visibility:hidden;pointer-events:none}
   .file:is(:hover,:focus-visible)~.fullname,.frow:is(:hover,:focus-within) .fullname{opacity:1;visibility:visible;transition:opacity .12s .25s,visibility 0s .25s}
+  .yearly{margin:16px 0}.app .yearly h3{margin-bottom:6px}.yearly .t{min-width:620px}
+  .t .when{display:block;font-weight:400;color:var(--soft)}.verdict .lacks{margin:4px 0}.work .verdict .lacks .bul{font-size:15px}
   .sect-note{margin:4px 0 14px;font-size:15px;color:var(--soft)}
   .vrange{position:relative;height:18px;margin:64px 6px 58px;border-radius:9px}
   .vrange i{position:absolute;top:-6px;width:2px;height:30px;background:var(--ink)}.vrange span{position:absolute;top:28px;font-size:13px;line-height:1.35;text-align:center;transform:translateX(-50%);color:var(--soft)}.vrange span b{display:block;font-size:16px;color:var(--ink)}

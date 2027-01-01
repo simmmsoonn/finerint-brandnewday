@@ -42,11 +42,6 @@ export function PlanFiles({ current, open }: { current: Case; open: boolean }) {
         </ul>
       )}
       {files?.length === 0 && <p className="hint">{open ? "No files yet. The agents will still search public sources." : "No files were added. The agents search public sources."}</p>}
-      {open && files?.length === 0 && current.goal !== "startup" && !current.company.cik && (
-        <p className="note">
-          <b>Add the latest annual report.</b> We found no SEC filings for this company. Without its report, most ratios can&apos;t be calculated.
-        </p>
-      )}
       {documents.isPending && <p className="hint">Loading…</p>}
       <ErrorNote error={remove.error ?? (documents.data ? null : documents.error)} />
       {open && (
@@ -76,9 +71,10 @@ export function PlanFiles({ current, open }: { current: Case; open: boolean }) {
 type Row = { file: File; type: string; date: string; problem: string | null; share: number | null; done: boolean };
 
 /** What kind of file it is decides how far the agents trust it, so the person says it for each one. */
-function AddFiles({ current, files, onClose }: { current: Case; files: File[]; onClose: () => void }) {
+/** type: the kind of file that was asked for, if it is known. */
+export function AddFiles({ current, files, type, onClose }: { current: Case; files: File[]; type?: string; onClose: () => void }) {
   const client = useQueryClient();
-  const [rows, setRows] = useState<Row[]>(() => files.map((file) => ({ file, type: guessType(current.goal, file.name), date: "", problem: checkFile(file), share: null, done: false })));
+  const [rows, setRows] = useState<Row[]>(() => files.map((file) => ({ file, type: type ?? guessType(current.goal, file.name), date: "", problem: checkFile(file), share: null, done: false })));
   const [sending, setSending] = useState(false);
   const change = (index: number, part: Partial<Row>) => setRows((now) => now.map((row, at) => (at === index ? { ...row, ...part } : row)));
   const latest = [current.as_of_date, today()].sort()[0]!;
@@ -99,7 +95,7 @@ function AddFiles({ current, files, onClose }: { current: Case; files: File[]; o
         change(index, { share: null, problem: messageOf(error) });
       }
     }
-    await client.invalidateQueries({ queryKey: keys.documents(current.id) });
+    await Promise.all([client.invalidateQueries({ queryKey: keys.documents(current.id) }), client.invalidateQueries({ queryKey: keys.needs(current.id) })]); // A file of the wrong kind is then named on the plan page
     setSending(false);
     if (!failed) onClose();
   };

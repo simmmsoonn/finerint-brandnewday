@@ -11,6 +11,7 @@ from ..tools.own_site import find_website
 from ..tools.companies import same_record
 from ..tools.records import adopt_match, plan_rules
 from .common import as_json, case_facts, prompt
+from .crucial import look_early
 from .models import ModelFailed, run_agent
 from .scope import hkex_code, in_scope, registered_in_hong_kong
 
@@ -22,7 +23,7 @@ ASSUMPTIONS = {
     "lender": {"facility_type": "The facility type isn't known, so a general loan is assumed if an amount is given.", "amount": "The loan amount isn't known, so the decision covers the borrower and not a particular loan.",
                "tenor_months": "The loan period isn't known, so the longest period we offer is assumed.", "purpose": "The loan's purpose isn't known.", "repayment_source": "The repayment source isn't known, so operating cash flow is assumed.",
                "collateral": "No security was named, so the loan is treated as unsecured.", "guarantor": "No guarantor was named.", "ratio_limits": "The bank's own ratio limits weren't given, so the draft levels are used."},
-    "equity": {"share_price": "The share price wasn't given, so it has to be found.", "targets": "No target prices were given, so the default DCF recipe is used if its figures can be found.", "expected_dividends": "Expected dividends weren't given, so none are assumed.",
+    "equity": {"share_price": "The share price wasn't given, so no return or target price can be worked out.", "targets": "No target prices were given, so the default DCF recipe is used if its figures can be found.", "expected_dividends": "Expected dividends weren't given, so none are assumed.",
                "holding_years": "The holding period wasn't given, so one year is assumed for target prices.", "peers": "No peers were named.", "cost_of_equity": "The cost of equity wasn't given, so it has to be found."},
     "startup": {"round_stage": "The stage of the round isn't known.", "proposed_amount": "The proposed amount isn't known.", "pre_money_valuation": "The valuation isn't known.", "pitch_claims": "No pitch claims were listed, so they are taken from the documents.",
                 "must_have_conditions": "No must-have conditions were given."},
@@ -58,7 +59,10 @@ def run_intake(ctx: "Context") -> str:
     if not ctx.case.company.website and (site := find_website(ctx)):
         ctx.store.update_case(ctx.case_id, company=ctx.case.company.model_copy(update={"website": site}))
         ctx.say("intake", f"The company's own website seems to be {site}. Its reports there count as the company's own")
-    return _scope(ctx)
+    stage = _scope(ctx)
+    if stage == "awaiting_approval":
+        look_early(ctx)
+    return stage
 
 
 def _look_once_more(ctx: "Context") -> None:

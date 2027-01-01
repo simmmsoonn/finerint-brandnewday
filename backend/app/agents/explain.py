@@ -93,6 +93,7 @@ def _is(amount: Fig, currency: str | None, figure: Figure) -> bool:
 
 _MONEY = r"(?:HK\$|US\$|\$|RMB|HKD|USD)?\s?[\d.,]*\d(?:\s(?:billion|million|thousand))?"
 _CHANGED = re.compile(rf"\bfrom\s*$|\bfrom\s+{_MONEY}[^.;]{{0,30}}?\bto\s*$", re.I)  # Right before an amount: "rose from 9,120 to 11,654" is about two years
+_COMPARED = re.compile(r"\ba year (earlier|before|ago)\b|\b(same|prior|previous|last) (period|half(-year)?|quarter|year|six months|three months|nine months)\b", re.I)  # It sets two periods side by side, so one date for the whole sentence would be wrong
 _DEBT = (("short_term_debt", "short_term_borrowings"), ("long_term_debt", "long_term_borrowings"))
 
 
@@ -140,7 +141,7 @@ class Amounts:
                 sure = bool(only and fits and all(fact.item in only for fact in fits)) or len(str(figure.value).replace(".", "").strip("0")) >= 3  # "240 million" fits many facts, but only one of this ratio
                 change = bool(_CHANGED.search(part[:match.start()]))
                 current = [held for held in self.now.values() if _is(held.amount, held.currency, figure)]
-                named = any(_names_period(part, fact.period_start, fact.period_end) for fact in fits) or any(_names_period(part, None, held.end) for held in current)
+                named = bool(_COMPARED.search(part)) or any(_names_period(part, fact.period_start, fact.period_end) for fact in fits) or any(_names_period(part, None, held.end) for held in current)
                 newer = {} if change or named or current or not sure else {(held.item, held.end): held for fact in fits if (held := self._newer(fact))}
                 targets = {held.amount.value for held in newer.values()}
                 stop = match.start() + len(match.group(0).rstrip(" ,"))
@@ -196,4 +197,25 @@ def truthful(decision: Decision, findings: list[Finding], ratios: list[Ratio], f
         ratio = by_ratio.get(finding.source_id) if finding and finding.source_type == "ratio" else None
         reason = explained(judgement.reason, ratio, by_fact, amounts) if ratio else amounts.true(judgement.reason)[0] if finding and finding.source_type == "trend" else judgement.reason
         judgements.append(judgement.model_copy(update={"reason": reason}))
-    return decision.model_copy(update={"judgements": judgements, "reasons_for": [amounts.true(text)[0] for text in decision.reasons_for], "reasons_against": [amounts.true(text)[0] for text in decision.reasons_against]})
+    true = lambda texts: [true_ratios(amounts.true(text)[0], ratios) for text in texts]  # noqa: E731
+    return decision.model_copy(update={"judgements": [judgement.model_copy(update={"reason": true_ratios(judgement.reason, ratios)}) for judgement in judgements], "reasons_for": true(decision.reasons_for), "reasons_against": true(decision.reasons_against)})
+
+
+def true_ratios(text: str, ratios: list[Ratio]) -> str:
+    """A ratio has one value everywhere. A live run called interest cover 13.2x in the reasons and 15.97x in the report.
+
+    Only a multiple that no ratio has is changed, and only right after the name of one ratio. Any other figure is left alone.
+    """
+    shown = [ratio for ratio in ratios if ratio.value is not None and ratio.display.endswith("x")]
+    for ratio in sorted((ratio for ratio in shown if ratio.case_name == "base" and ratio.variant == "main"), key=lambda ratio: -len(ratio.name)):
+        # Not inside a longer name: "interest cover" in "EBITDA interest cover"
+        longer = [other.name for other in shown if other.name != ratio.name and other.name.casefold().endswith(ratio.name.casefold())]
+        before = "".join(f"(?<!{re.escape(name[: -len(ratio.name)])})" for name in longer)
+        pattern = re.compile(rf"({before}\b{re.escape(ratio.name)}\b[^.;,\d]{{0,24}}?)(\d+(?:\.\d+)?)(x\b| times\b)", re.I)
+
+        def right(match: re.Match) -> str:
+            said, places = Decimal(match[2]), max(0, -Decimal(match[2]).as_tuple().exponent)
+            same = any(Decimal(other.value).quantize(Decimal(1).scaleb(-places), ROUND_HALF_UP) == said for other in shown if other.code == ratio.code)  # Another ratio's value under this name is wrong too
+            return match[0] if same or re.search(r"\b(above|below|over|under|least|most|limit|minimum|maximum|needs?|than)\b", match[1], re.I) else f"{match[1]}{ratio.display[:-1]}{match[3]}"
+        text = pattern.sub(right, text)
+    return text

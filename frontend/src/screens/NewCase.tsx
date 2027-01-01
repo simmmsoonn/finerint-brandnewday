@@ -6,11 +6,13 @@ import type { Goal } from "@/api/types";
 import { GoalIcon } from "@/components/icons";
 import { ErrorNote } from "@/components/Page";
 import { Shell } from "@/components/Shell";
+import { NO_PRICE, priceProblem, type Price } from "@/lib/price";
 import { plural, today as hongKongToday } from "@/lib/words";
 import { CompanyZone } from "./new-case/CompanyZone";
 import { FilesZone, typeOf } from "./new-case/FilesZone";
 import { dateProblem, EMPTY_LOAN, GOAL_CARDS, monthsProblem, publishedProblem, toNewCase, withCommas, type Borrower, type Loan } from "./new-case/form";
 import { LoanZone } from "./new-case/LoanZone";
+import { PriceZone } from "./new-case/PriceZone";
 import { useCompany } from "./new-case/useCompany";
 import { useMakePlan } from "./new-case/useMakePlan";
 import "@/styles/new-case.css";
@@ -23,6 +25,7 @@ export function NewCase() {
   const [asOf, setAsOf] = useState(today);
   const [worry, setWorry] = useState("");
   const [loan, setLoan] = useState<Loan>(EMPTY_LOAN);
+  const [price, setPrice] = useState<Price>(NO_PRICE);
   const [checked, setChecked] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const company = useCompany();
@@ -30,19 +33,19 @@ export function NewCase() {
   const form = useRef<HTMLElement>(null);
 
   const lending = goal === "lender";
-  const files = goal === "equity" ? [] : plan.files;
+  const { files } = plan;
   const busy = plan.step !== null || leaving;
   const canPlan = company.value !== null && !company.outside;
 
   const makePlan = async () => {
     if (!company.value || company.outside || busy) return;
-    const wrong = dateProblem(asOf, today) || (lending && monthsProblem(loan.months)) || files.some((item) => !typeOf(item, goal) || publishedProblem(item.publishedOn, asOf, today));
+    const wrong = dateProblem(asOf, today) || (lending && monthsProblem(loan.months)) || (goal === "equity" && Object.keys(priceProblem(price, asOf)).length > 0) || files.some((item) => !typeOf(item, goal) || publishedProblem(item.publishedOn, asOf, today));
     setChecked(true);
     if (wrong) {
       requestAnimationFrame(() => form.current?.querySelector<HTMLElement>("[aria-invalid=true]")?.focus());
       return;
     }
-    const body = toNewCase({ goal, company: company.value, borrower: company.foundCode ? "large" : borrower, asOf, worry, loan }, today);
+    const body = toNewCase({ goal, company: company.value, borrower: company.foundCode ? "large" : borrower, asOf, worry, loan, price }, today);
     const id = await plan.make(body, files);
     if (id) {
       setLeaving(true);
@@ -55,8 +58,9 @@ export function NewCase() {
     ["Decision", GOAL_CARDS.find((card) => card.goal === goal)!.title],
     ["Company", !canPlan ? "Not confirmed yet" : typed ? `${company.typedName} (not checked)` : [company.match?.company.legal_name, company.foundCode].filter(Boolean).join(", ")],
   ];
+  if (goal === "equity") summary.push(["Share price", price.amount ? `${price.currency} ${price.amount}` : "Not given yet"]);
   if (lending) summary.push(["Loan", loan.amount ? `${loan.currency} ${withCommas(loan.amount)}` : "No amount yet"]);
-  if (goal !== "equity") summary.push(["Files", files.length ? plural(files.length, "file") : "None"]);
+  summary.push(["Files", files.length ? plural(files.length, "file") : "None"]);
 
   return (
     <Shell page="new-case">
@@ -83,7 +87,8 @@ export function NewCase() {
           <fieldset className="nleft" aria-label="Details" disabled={busy}>
             <CompanyZone company={company} lending={lending} borrower={borrower} setBorrower={setBorrower} asOf={asOf} setAsOf={setAsOf} asOfProblem={dateProblem(asOf, today)} today={today} worry={worry} setWorry={setWorry} />
             {lending && <LoanZone loan={loan} setLoan={setLoan} />}
-            {goal !== "equity" && <FilesZone goal={goal} files={files} setFiles={plan.setFiles} remove={(item) => void plan.remove(item)} asOf={asOf} today={today} busy={busy} checked={checked} />}
+            {goal === "equity" && <PriceZone price={price} setPrice={setPrice} code={company.foundCode} asOf={asOf} today={today} checked={checked} />}
+            <FilesZone goal={goal} files={files} setFiles={plan.setFiles} remove={(item) => void plan.remove(item)} asOf={asOf} today={today} busy={busy} checked={checked} />
           </fieldset>
           <aside className="sum" aria-label="Your case">
             <h2>Your case</h2>

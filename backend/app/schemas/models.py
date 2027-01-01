@@ -132,6 +132,7 @@ class Intake(Strict):
     share_price: DecimalText | None = None
     share_price_currency: str | None = None
     share_price_source: str | None = None
+    share_price_date: date | None = None
     targets: Targets | None = None
     expected_dividends: DecimalText | None = None
     holding_years: DecimalText | None = None
@@ -277,7 +278,7 @@ class Gap(Strict):
     id: str
     question_id: str
     item: str
-    reason: Literal["not_found", "no_access", "limit_reached", "error"]
+    reason: Literal["not_found", "no_access", "limit_reached", "error", "not_disclosed"]  # not_disclosed: the company doesn't publish it, so nobody has to look for it
     tried: list[str] = Field(default_factory=list)
     request: str
 

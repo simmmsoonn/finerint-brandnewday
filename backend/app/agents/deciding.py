@@ -2,18 +2,21 @@
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
+from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
 from ..data.store import OwnerStore, new_id
 from ..rules.engine import Evidence, Results, run_rules
+from ..rules.figures import LEFT_OUT, fact_amount, same_company
 from ..rules.verdict import RANKED, Allowed, VerdictInputs, apply_judgements, best_verdict, check_decision, label, missing_information, more_cautious, step, strictest
 from ..schemas import Decision, Finding
 from ..settings import config
 from ..tools.records import describe_fact, page_sources
 from .checking import outdone
-from .common import as_json, case_facts, prompt, new_first, recent
+from .common import added_since, as_json, case_facts, new_first, prompt, recent
 from .explain import in_words, truthful
 from .models import ModelFailed, run_agent
+from .selecting import changes_of, context_documents, rank_facts
 
 if TYPE_CHECKING:
     from .context import Context
@@ -33,7 +36,7 @@ def run_calculation(ctx: "Context") -> Results:
         ctx.store.update_conflict(ctx.case_id, conflict.id, severity=severities.get(conflict.id))
     ctx.store.save_results(ctx.case_id, results.ratios, results.findings)
     case = ctx.case
-    ctx.store.update_case(ctx.case_id, assumptions=list(dict.fromkeys([*case.assumptions, *results.assumptions])))
+    ctx.store.update_case(ctx.case_id, assumptions=list(dict.fromkeys([*(text for text in case.assumptions if not LEFT_OUT.search(text) and not text.startswith("Debt ratios aren't compared")), *results.assumptions])))
     found = sum(1 for ratio in results.ratios if ratio.case_name == "base" and ratio.result == "ok" and ratio.sets_level)
     ctx.say("calculator", f"{found} ratios calculated, {len(results.findings)} findings to judge", "finished")
     return results
@@ -43,15 +46,32 @@ def _brief(ctx: "Context", inputs: VerdictInputs, allowed: Allowed, findings: li
     ratios, sources = ctx.store.ratios(ctx.case_id), page_sources(ctx)
     facts = ctx.store.facts(ctx.case_id)
     weaker, by_id = outdone(facts, sources), {fact.id: fact for fact in facts}
-    facts = new_first(ctx, [fact for fact in recent(facts, ctx.case.as_of_date) if fact.id not in weaker])
+    documents, usable = context_documents(ctx), new_first(ctx, [fact for fact in recent(facts, ctx.case.as_of_date) if fact.id not in weaker])
+    changes = changes_of(facts, documents, ctx.case.company.legal_name)
+    facts = rank_facts(usable, documents, findings, ratios, changes, added_since(ctx, usable)).facts
     shown = [ratio for ratio in ratios if ratio.result != "not_found"]
     return {**case_facts(ctx), "allowed_verdicts_most_positive_first": RANKED[inputs.goal], "best_verdict_allowed": allowed.verdict, "missing_information": allowed.missing_information, "rule_used": allowed.row, "rule_reasons": allowed.reasons, "conditions": allowed.conditions,
             "confidence": f"{inputs.confidence}: {inputs.confidence_reason}", "findings": [finding.model_dump(include={"id", "code", "family", "severity", "confirmed", "can_lower", "summary"}) for finding in findings],
             "ratios": [{name: value for name, value in {"code": ratio.code, "case": ratio.case_name, "variant": ratio.variant, "value": ratio.display, "level": ratio.level, "as_at": ratio.period, "made_from": (in_words(ratio, by_id) or None) if ratio.case_name == "base" and ratio.variant == "main" and ratio.level in ("warning", "high") else None, "sector_level": ratio.sector_level, "estimate": ratio.estimate or None, "notes": ratio.notes or None}.items() if value is not None} for ratio in shown],
+            **({"changes_since_the_last_annual_accounts": [change.words for change in changes]} if changes else {}), **({"margins": margins} if (margins := _margins(ctx, by_id)) else {}),
             "not_found": sorted({ratio.code for ratio in ratios if ratio.result == "not_found" and ratio.case_name == "base"}),
             "open_conflicts": [conflict.model_dump(include={"id", "question_id", "type", "likely_explanation", "settling_action", "severity"}) for conflict in ctx.store.conflicts(ctx.case_id) if conflict.state == "open"],
             "gaps": [{"question_id": gap.question_id, "item": gap.item, "reason": gap.reason} for gap in ctx.store.gaps(ctx.case_id)][:40],
             "facts": [describe_fact(fact, sources) for fact in facts][:120]}
+
+
+def _margins(ctx: "Context", by_id: dict[str, Any]) -> dict[str, str]:
+    """Each margin under its own name, for the last full year. Two live runs called an EBITDA margin of 36.8% the operating margin, which was 32.1%."""
+    full = {}
+    for fact in by_id.values():
+        if fact.value is not None and fact.scope == "group" and fact.period_start and fact.period_end and 350 <= (fact.period_end - fact.period_start).days <= 380 and fact.item in ("revenue", "operating_profit", "adjusted_ebitda", "net_profit") and same_company(fact.company, ctx.case.company.legal_name):
+            full.setdefault(fact.period_end, {}).setdefault(fact.item, fact)
+    for day in sorted(full, reverse=True):
+        sales = full[day].get("revenue")
+        if sales and fact_amount(sales) > 0 and len(full[day]) > 1:
+            names = {"operating_profit": "operating margin", "adjusted_ebitda": "EBITDA margin", "net_profit": "net margin"}
+            return {f"{words}, year to {day}": f"{(fact_amount(full[day][item]) / fact_amount(sales) * 100).quantize(Decimal('0.1'))}%" for item, words in names.items() if item in full[day] and full[day][item].currency == sales.currency}
+    return {}
 
 
 def decide_once(ctx: "Context", number: int, inputs: VerdictInputs, findings: list[Finding], brief: str) -> Decision | None:

@@ -165,7 +165,7 @@ def test_l18_is_not_available_from_bank_statements_or_for_a_share():
 def test_gds_gets_no_second_l17_and_the_version_is_12():
     results = run_rules(gds_evidence(make_case(), make_questions("lender"), interest_paid="1600"))
     assert (results.ratio("L18").level, results.allowed.verdict) == ("healthy", "lend_with_conditions")
-    assert results.ratio("L17", variant=ON_DEMAND) is None and config()["rule_version"] == 12
+    assert results.ratio("L17", variant=ON_DEMAND) is None and config()["rule_version"] == 13
 
 
 def test_top_win_is_refused_and_its_loss_grows_under_stress():

@@ -123,7 +123,7 @@ class ScriptedModels:
         if key == "actions":
             finding = given["findings"][0]["finding_id"] if given["findings"] else given["questions"][0]["id"]
             return Reply(calls=[call("submit_section", key=key, actions=[dict(what="Request the refinancing plan with dates", why="Debt is due", owner="Relationship manager", when="Before approval", finding_id=finding)])])
-        cash = next(fact for fact in given["facts"] if fact["item"] == "cash_unrestricted")
+        cash = {"fact_id": next(fact.id for fact in ctx.store.facts(ctx.case_id) if fact.item == "cash_unrestricted")}  # A section only gets the facts of its own topic
         text = "Cash was RMB 14,306.0 million at the end of 2025." if given.get("task") else self.sentences.get(key, "Cash was RMB 14,306.0 million at the end of 2025.")
         return Reply(calls=[call("submit_section", key=key, sentences=[{"text": text, "kind": "fact", "fact_ids": [cash["fact_id"]]}, {"text": "This supports short-term repayment.", "kind": "judgement"}])])
 

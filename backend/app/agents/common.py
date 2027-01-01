@@ -33,6 +33,13 @@ def new_first(ctx: "Context", facts: list[Any]) -> list[Any]:
     return facts if known is None else sorted(facts, key=lambda fact, old=set(known): fact.id in old)
 
 
+def added_since(ctx: "Context", facts: list[Any]) -> set[str]:
+    """The facts that a quick update added. Empty for a whole run."""
+    run = ctx.store.latest_run(ctx.case_id)
+    known = (run["state"].get("update") or {}).get("known") if run else None
+    return set() if known is None else {fact.id for fact in facts} - set(known)
+
+
 def as_json(value: Any) -> str:
     return json.dumps(value, ensure_ascii=False, default=str, separators=(",", ":"))
 

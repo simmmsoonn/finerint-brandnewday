@@ -2,17 +2,21 @@ from __future__ import annotations
 
 import time
 from datetime import date
-from typing import Any
+from decimal import Decimal
+from typing import Any, Literal
 
 from fastapi import APIRouter, Request
 from pydantic import BaseModel, ConfigDict, Field
 
+from ..agents.crucial import NOTHING, Need, ShareCount, drop_early, needs, share_count, started_without, tried_before
+from ..agents.intake import ASSUMPTIONS
 from ..agents.scope import hkex_code, in_scope
 from ..data.store import new_id, now
 from ..observe.jsonl import forget_case
 from ..observe.settings import observe_settings
+from ..rules.prices import price_problem
 from ..rules.verdict import label
-from ..schemas import BorrowerType, Case, Company, CompanyType, Goal, Intake, Question
+from ..schemas import BorrowerType, Case, Company, CompanyType, DecimalText, Goal, Intake, Question
 from ..settings import checklist, config
 from .deps import CurrentOwner
 from .errors import ApiError
@@ -56,6 +60,18 @@ def list_cases(owner: CurrentOwner) -> list[CaseView]:
     return [view(owner, case) for case in owner.store.list_cases()]
 
 
+def check_price(price: str | None, day: date | None, as_of: date) -> None:
+    """A price needs a date, and a case with a past date never uses a later price."""
+    if price is None:
+        return
+    if Decimal(price) <= 0:
+        raise ApiError(422, "The share price must be above zero")
+    if day is None:
+        raise ApiError(422, "Add the date of the share price")
+    if day > as_of:
+        raise ApiError(422, "The price is from after the date that this case uses information up to. Enter the closing price on or before that date")
+
+
 @router.post("", status_code=201)
 def create_case(body: NewCase, owner: CurrentOwner) -> CaseView:
     if body.goal != "lender" and body.borrower_type:
@@ -63,6 +79,7 @@ def create_case(body: NewCase, owner: CurrentOwner) -> CaseView:
     as_of = body.as_of_date or date.today()
     if as_of > date.today():
         raise ApiError(422, "The cut-off date can't be in the future")
+    check_price(body.intake.share_price, body.intake.share_price_date, as_of)
     if body.company:  # A stock code that the records don't show is kept, because the user confirmed it with the company
         company = body.company.model_copy(update={"confirmed_by_user": True, "stock_code": body.company.stock_code or hkex_code(body.stock_code)})
     else:
@@ -99,6 +116,8 @@ class Plan(BaseModel):
     company_type: CompanyType
     assumptions: list[str]
     questions: list[Question]
+    share_count: ShareCount | None = None  # For listed shares, from the company's own newest report. Show price x shares beside the price
+    price_warning: str | None = None  # Why the price isn't current
 
 
 class PlanEdit(BaseModel):
@@ -107,10 +126,33 @@ class PlanEdit(BaseModel):
     questions: list[Question] | None = None
     borrower_type: BorrowerType | None = None
     company_type: CompanyType | None = None
+    price: "SharePrice | None" = Field(default=None, description="The share price that the person looked up")
+    loan: "LoanDetails | None" = Field(default=None, description="The amount and purpose of the loan, if they were missing")
+    fx_rate: DecimalText | None = Field(default=None, description="How much of the accounts' currency one unit of the price's currency is worth, if the official service doesn't have it")
+    nothing: Literal["existing_debts", "signed_revenue"] | None = Field(default=None, description="The person says that there is none. It is kept as the company's own claim")
+
+
+class SharePrice(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    price: DecimalText
+    currency: str = Field(min_length=3, max_length=3)
+    day: date
+    source: str | None = Field(default=None, max_length=200)
+
+
+class LoanDetails(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    amount: DecimalText | None = None
+    currency: str | None = Field(default=None, max_length=3)
+    purpose: str | None = Field(default=None, min_length=2, max_length=500)
+
+
+PlanEdit.model_rebuild()
 
 
 def _plan(owner: Any, case: Case) -> Plan:
-    return Plan(company=case.company, company_matches=case.company_matches, borrower_type=case.borrower_type, company_type=case.company_type, assumptions=case.assumptions, questions=owner.store.questions(case.id))
+    return Plan(company=case.company, company_matches=case.company_matches, borrower_type=case.borrower_type, company_type=case.company_type, assumptions=case.assumptions, questions=owner.store.questions(case.id), share_count=share_count(owner.store, case),
+                price_warning=price_problem(case.intake.share_price_date, case.as_of_date) if case.intake.share_price else None)
 
 
 @router.get("/{case_id}/plan")
@@ -123,6 +165,24 @@ def edit_plan(case_id: str, body: PlanEdit, owner: CurrentOwner) -> Plan:
     case = owner.store.get_case(case_id)
     if case.stage != "awaiting_approval":
         raise ApiError(409, "The plan can only be changed while it waits for approval", "wrong_stage")
+    if body.price:
+        check_price(body.price.price, body.price.day, case.as_of_date)
+        intake = case.intake.model_copy(update={"share_price": body.price.price, "share_price_currency": body.price.currency.upper(), "share_price_date": body.price.day, "share_price_source": body.price.source})
+        case = owner.store.update_case(case_id, intake=intake, assumptions=[text for text in case.assumptions if text != ASSUMPTIONS["equity"]["share_price"]])
+    if body.loan and case.goal == "lender":
+        given = {name: value for name, value in body.loan.model_dump().items() if value is not None}
+        if "amount" in given and Decimal(given["amount"]) <= 0:
+            raise ApiError(422, "The loan amount must be above zero")
+        old = {text for name, text in ASSUMPTIONS["lender"].items() if name in given}
+        case = owner.store.update_case(case_id, intake=case.intake.model_copy(update=given), assumptions=[text for text in case.assumptions if text not in old])
+    if body.fx_rate:
+        if Decimal(body.fx_rate) <= 0:
+            raise ApiError(422, "The exchange rate must be above zero")
+        case = owner.store.update_case(case_id, intake=case.intake.model_copy(update={"fx_to_reporting_currency": body.fx_rate}))
+    if body.nothing:
+        case = owner.store.update_case(case_id, assumptions=list(dict.fromkeys([NOTHING[body.nothing], *case.assumptions])))
+    if body.company and (body.company.legal_name, body.company.stock_code) != (case.company.legal_name, case.company.stock_code):
+        drop_early(owner.store, case)  # Reports that were fetched for the other company
     if body.company:
         case = owner.store.update_case(case_id, company=body.company.model_copy(update={"confirmed_by_user": True}))
     if body.borrower_type:
@@ -139,6 +199,13 @@ def edit_plan(case_id: str, body: PlanEdit, owner: CurrentOwner) -> Plan:
     return _plan(owner, case)
 
 
+@router.get("/{case_id}/needs")
+def get_needs(case_id: str, owner: CurrentOwner) -> list[Need]:
+    """What a full result can't do without and the app doesn't have: reports, the share price, or a file that seems to be something else. Empty if nothing is missing. Asked once, before the research."""
+    case = owner.store.get_case(case_id)
+    return needs(owner.store, case, tried_before(owner.store, case))
+
+
 @router.post("/{case_id}/plan/approve")
 def approve_plan(case_id: str, owner: CurrentOwner, request: Request) -> CaseView:
     case = owner.store.get_case(case_id)
@@ -151,6 +218,8 @@ def approve_plan(case_id: str, owner: CurrentOwner, request: Request) -> CaseVie
         return view(owner, owner.store.get_case(case_id))
     if not owner.store.questions(case_id):
         raise ApiError(409, "The plan has no questions", "empty_plan")
+    if without := started_without(owner.store, case):
+        owner.store.update_case(case_id, assumptions=list(dict.fromkeys([*without, *case.assumptions])))
     owner.store.set_stage(case_id, "researching")
     request.app.state.jobs.start(owner, case_id)
     return view(owner, owner.store.get_case(case_id))

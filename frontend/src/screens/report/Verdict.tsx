@@ -41,6 +41,16 @@ export function Verdict() {
   return (
     <section className="verdict">
       <h1>{verdict.label}</h1>
+      {view.started_without && view.started_without.length > 0 && (
+        <div className="note lacks">
+          <b>This result was made without:</b>
+          <ul className="bul">
+            {view.started_without.map((text) => (
+              <li key={text}>{text}</li>
+            ))}
+          </ul>
+        </div>
+      )}
       <p>
         {only && <b>{only} </b>}
         {summary.length ? summary.map((sentence) => <span key={sentence.id}><Said sentence={sentence} /> </span>) : reasons}

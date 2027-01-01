@@ -127,6 +127,7 @@ class History:
     full_year: Figures | None = None  # The last full financial year, also when `current` holds the last 12 months
     part_now: Figures | None = None  # The newest part-year since then, and the same part of the year before
     part_before: Figures | None = None
+    newer: Figures | None = None  # A balance sheet that is newer than the one behind the ratios. L8 and L9 are shown at its date too (A2.1)
     closed_years: set[date] = field(default_factory=set)  # Year ends in which the authorities closed the business, if that has ended (A4.7)
 
     @property
@@ -320,6 +321,7 @@ def build_history(facts: list[Fact], sources: dict[str, SourceInfo], company: st
     history.full_year = Figures(history.current.label, dict(history.current.values), currency, history.current.period_end)
     _part_year_results(history, usable, choose, start)
     _last_twelve_months(history, usable, kinds, choose, start)
+    _newer_balance(history, usable, kinds, choose)
     _debt_schedule(history, yearly_debt, currency, start)
     _latest_quarter(history, usable, choose)
     _quarter_sales(history, usable, choose)
@@ -453,6 +455,10 @@ def _quarter_sales(history: History, usable: list[Fact], choose) -> None:
         values["quarter_revenue_prior_year"] = old
 
 
+# A note of this kind belongs to one calculation. The next one writes its own
+LEFT_OUT = re.compile(r"\(.+\), so the last (full year is|12 months to [\d-]+ are) used$")
+
+
 def _last_twelve_months(history: History, usable: list[Fact], kinds: dict, choose, year_end: date | None) -> None:
     """Latest year + latest part-year - same part of last year (A2.1 #2). Used only if every main figure allows it."""
     if year_end is None:
@@ -461,7 +467,18 @@ def _last_twelve_months(history: History, usable: list[Fact], kinds: dict, choos
              and abs(fact.period_start - year_end) <= timedelta(days=3) and fact.item in _CORE_FLOWS]
     if not parts:
         return
-    end = max(fact.period_end for fact in parts)
+    left_out, used = [], "the last full year is used"
+    for end in sorted({fact.period_end for fact in parts}, reverse=True):  # The newest period that is complete: nine months, or else the half-year (A2.1)
+        problem = _twelve_months_to(end, parts, history, usable, kinds, choose, year_end)
+        if problem is None:
+            used = f"the last 12 months to {end} are used"
+            break
+        left_out.append(problem)
+    history.notes += [f"{problem}, so {used}" for problem in left_out]  # Newer figures that the ratios leave out are always named
+
+
+def _twelve_months_to(end: date, parts: list[Fact], history: History, usable: list[Fact], kinds: dict, choose, year_end: date) -> str | None:
+    """Brings the figures to the 12 months that end on this day. Returns what is incomplete if it can't, and then changes nothing."""
     needed = [item for item in _CORE_FLOWS if item in history.current.values]
     updated: dict[str, Fig] = {}
     for item in needed:
@@ -469,18 +486,16 @@ def _last_twelve_months(history: History, usable: list[Fact], kinds: dict, choos
         old = [fact for fact in usable if fact.item == item and fact.period_start and fact.period_end and not _is_year(fact)
                and 350 <= (end - fact.period_end).days <= 380 and abs((end - year_end) - (fact.period_end - fact.period_start)).days <= 4]
         if not new or not old:
-            history.notes.append(f"Interim figures to {end} are incomplete ({item} is missing), so the last full year is used")
-            return
+            return f"Interim figures to {end} are incomplete ({item} is missing)"
         now_part, old_part = choose(item, new, "part-year"), choose(item, old, "part-year before")
         if now_part is None or old_part is None:
-            return
+            return f"Interim figures to {end} are incomplete ({item} is in another currency)"
         updated[item] = history.current.values[item] + now_part - old_part
     if not needed:
-        return
+        return "No figure of the last full year can be brought up to date"
     at_end = {fact.item for fact in usable if fact.period_end == end and kinds[fact.item]["kind"] == "balance"}
     if missing := [item for item in _ONE_DATE if item in history.current.values and not {item, _SAME_DEBT.get(item, item)} & at_end]:
-        history.notes.append(f"The balance sheet of {end} is incomplete ({', '.join(missing)}), so the last full year is used")
-        return
+        return f"The balance sheet of {end} is incomplete ({', '.join(missing)})"
     # The other flows follow where they can. One that can't keeps its full-year figure, and says so.
     for item, held in list(history.current.values.items()):
         if kinds[item]["kind"] != "flow" or item in updated or item in _ANY_LENGTH:
@@ -511,6 +526,25 @@ def _last_twelve_months(history: History, usable: list[Fact], kinds: dict, choos
             history.current.values["principal_due_12m"] = found
         elif {"short_term_debt", "short_term_borrowings"} & at_end:
             del history.current.values["principal_due_12m"]
+    return None
+
+
+def _newer_balance(history: History, usable: list[Fact], kinds: dict, choose) -> None:
+    """The newest balance sheet after the one that the ratios use, if it has what L8 or L9 needs."""
+    used = history.current.balance_date or history.current.period_end
+    if used is None:
+        return
+    for day in sorted({fact.period_end for fact in usable if kinds[fact.item]["kind"] == "balance" and fact.item not in _LOOKS_AHEAD and fact.item not in _ANY_DATE and fact.period_end and fact.period_end > used}, reverse=True):
+        held = {fact.item for fact in usable if fact.period_end == day and kinds[fact.item]["kind"] == "balance"}
+        debt = {"short_term_debt", "short_term_borrowings"} & held and {"long_term_debt", "long_term_borrowings"} & held
+        if not ({"total_equity", "cash_unrestricted"} <= held and debt) and not {"total_assets", "total_liabilities"} <= held:
+            continue
+        figures = Figures(f"at {day}", {}, history.current.currency, day)
+        for item in held:
+            if found := choose(item, [fact for fact in usable if fact.item == item and fact.period_end == day], figures.label):
+                figures.values[item] = found
+        history.newer = figures
+        return
 
 
 def _debt_schedule(history: History, facts: list[Fact], currency: str | None, start: date | None) -> None:

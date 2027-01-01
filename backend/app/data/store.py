@@ -358,6 +358,12 @@ class OwnerStore:
     def document_content(self, case_id: str, document_id: str) -> bytes:
         return self._one("documents", ["content"], case_id=case_id, id=document_id)["content"]
 
+    def set_document_type(self, case_id: str, document_id: str, document_type: str, tier: str) -> Document:
+        """Another kind of file than the person first said. Code works out the tier again."""
+        self.document(case_id, document_id)
+        self._update("documents", document_id, {"document_type": document_type, "tier": tier})
+        return self.document(case_id, document_id)
+
     def set_document_tier(self, case_id: str, document_id: str, tier: str) -> None:
         self.document(case_id, document_id)
         self._update("documents", document_id, {"tier": tier})
@@ -467,6 +473,9 @@ class OwnerStore:
         """Gaps that the person has filled in."""
         with self._write() as db:
             db.executemany("DELETE FROM gaps WHERE case_id = ? AND id = ?", [(case_id, gap_id) for gap_id in gap_ids])
+
+    def set_gap_reason(self, case_id: str, gap_id: str, reason: str) -> None:
+        self._change_body("gaps", case_id, gap_id, Gap, {"reason": reason})
 
     def gaps(self, case_id: str) -> list[Gap]:
         return [Gap(**row["body"]) for row in self._rows("gaps", ["id", "body"], case_id=case_id)]

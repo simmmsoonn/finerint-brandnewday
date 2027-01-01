@@ -3,13 +3,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { tidy } from "@/lib/report";
 import { api } from "./client";
-import type { Case, ChatMessage, ChatTurn, CompanyLookup, LoggedIn, NewCase, PageView, Plan, PlanEdit, ReportDocument, ReportView, Sheet, SourceDocument, UpdateForm, UpdateRequest, User } from "./types";
+import type { Case, ChatMessage, ChatTurn, CompanyLookup, LoggedIn, Need, NewCase, PageView, Plan, PlanEdit, ReportDocument, ReportView, Sheet, SourceDocument, UpdateForm, UpdateRequest, User } from "./types";
 
 export const keys = {
   me: ["me"] as const,
   cases: ["cases"] as const,
   case: (id: string) => ["case", id] as const,
   plan: (id: string) => ["case", id, "plan"] as const,
+  needs: (id: string) => ["case", id, "needs"] as const,
   documents: (id: string) => ["case", id, "documents"] as const,
   report: (id: string) => ["case", id, "report"] as const,
   document: (id: string) => ["case", id, "report-document"] as const,
@@ -73,6 +74,8 @@ export const useStartRun = (id: string) => useCaseAction(id, () => api<Case>(`/a
 /** Works the report out again with what was missing. There is no new research, so it takes a few minutes. */
 export const useUpdateReport = (id: string) => useCaseAction(id, (body: UpdateRequest) => api<Case>(`/api/cases/${id}/update`, { method: "POST", body }));
 export const useUpdateForm = (id: string) => useQuery({ queryKey: ["update", id], queryFn: () => api<UpdateForm>(`/api/cases/${id}/update`), gcTime: 0, staleTime: Infinity }); // Read once: a later answer must not change what somebody is typing
+/** What a full result can't do without and only the person can bring. Asked on the plan page. */
+export const useNeeds = (id: string) => useQuery({ queryKey: keys.needs(id), queryFn: () => api<Need[]>(`/api/cases/${id}/needs`) });
 export const useStopRun = (id: string) => useCaseAction(id, () => api<Case>(`/api/cases/${id}/stop`, { method: "POST" }));
 export const useEditPlan = (id: string) => useCaseAction(id, (body: PlanEdit) => api<Plan>(`/api/cases/${id}/plan`, { method: "PUT", body }));
 export const useApprovePlan = (id: string) => useCaseAction(id, () => api<Case>(`/api/cases/${id}/plan/approve`, { method: "POST" }));

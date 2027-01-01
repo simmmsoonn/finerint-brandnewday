@@ -1,12 +1,16 @@
 """Stage researching: the Supervisor assigns questions, and up to four researchers work at once."""
 from __future__ import annotations
 
+import json
 import re
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
+from ..data.store import DuplicateDocument
+from ..rules.figures import code as currency_code
 from ..rules.figures import fact_amount, same_company
 from ..schemas import Fact, Question
 from ..settings import checklist, config, event_rules, figure_names, figures_for
@@ -14,10 +18,12 @@ from ..tools import call_tool
 from ..tools.own_site import find_website, import_own_reports
 from ..tools.records import bonds_at_cost, coming_buffer, dated_deposits, dated_ratios, page_sources, read_by_column
 from ..tools.research import reportable_figures
-from ..tools.statements import adjusted_ebitda, statement_figures
-from .checking import loose_ends, missing_key_figures, plain_name, reconciliation_pages, relevant_questions
+from ..tools.statements import adjusted_ebitda, stated_free_cash, statement_figures
+from .checking import loose_ends, missing_interim, missing_key_figures, plain_name, reconciliation_pages, relevant_questions
 from .common import as_json, case_facts, prompt
 from .context import Assignment, Stopped
+from .crucial import company_key, needs, tried_before
+from .gaps import tidy_gaps
 from .models import ModelFailed, run_agent
 
 if TYPE_CHECKING:
@@ -33,29 +39,38 @@ def run_research(ctx: "Context") -> bool:
     ctx.assignments, ctx.finished_reason = [], None
     waiting, missing = _waiting(ctx), missing_key_figures(ctx) if ctx.round == 2 else []
     loose = loose_ends(ctx) if ctx.round == 2 else {}
-    if ctx.round > limits["research_rounds"] or ctx.out_of_time() or not (waiting or missing or any(loose.values())):
+    interim = missing_interim(ctx) if ctx.round == 2 else None
+    peers = missing_peers(ctx) if ctx.round == 2 else 0
+    if ctx.round > limits["research_rounds"] or ctx.out_of_time() or not (waiting or missing or interim or peers or any(loose.values())):
         close_open_questions(ctx)
         return False
     if ctx.round == 1:
-        bring_own_reports(ctx)
+        if tried_before(ctx.store, ctx.case) is None:  # Not looked for while the plan was made, or the person chose another company since
+            bring_own_reports(ctx)
+        note_missing_reports(ctx)
     ctx.say("supervisor", f"Research round {ctx.round} of {limits['research_rounds']}", "started")
     done = lambda: bool(ctx.finished_reason) or len(ctx.assignments) >= limits["researchers_at_once"]  # noqa: E731
     try:
         if waiting:
-            run_agent(ctx, "supervisor", "check", prompt("supervisor"), as_json({**case_facts(ctx), "round": ctx.round}), steps=limits["supervisor_steps"], finished=done,
+            run_agent(ctx, "supervisor", "check", prompt("supervisor"), as_json({**case_facts(ctx), "round": ctx.round, "uploaded_and_stored_reports": [{"title": document.title, "type": document.document_type, "pages": document.page_count} for document in ctx.store.documents(ctx.case_id) if document.tier in ("A", "B")][:20],
+                                                                                       "sites_that_are_never_opened": [*config()["blocked_sites"], *config()["no_automated_reading"]]}), steps=limits["supervisor_steps"], finished=done,
                       unfinished=lambda: None if ctx.assignments else "Assign research to the free researchers. If nothing useful is left, call finish_research.")
     except ModelFailed as error:
         ctx.say("supervisor", f"{error}. Questions go to their usual researchers")
-    if ctx.finished_reason and ctx.round > 1 and not missing and not any(loose.values()):
+    if ctx.finished_reason and ctx.round > 1 and not missing and not interim and not peers and not any(loose.values()):
         ctx.say("supervisor", ctx.finished_reason, "finished")
         close_open_questions(ctx)
         return False
-    if not ctx.finished_reason:
+    if ctx.round == 1 or not ctx.finished_reason:
         _fill(ctx, waiting if ctx.round == 1 else [question for question in waiting if question.critical] if not ctx.assignments else [])
     if missing:
         _look_again(ctx, missing)
+    if interim:
+        _look_for_interim(ctx, *interim)
     if any(loose.values()):
         _tie_up(ctx, loose)
+    if peers:
+        _look_for_peers(ctx, peers)
     if not ctx.assignments:
         ctx.say("supervisor", "Nothing is left to look up", "finished")
         close_open_questions(ctx)
@@ -66,18 +81,14 @@ def run_research(ctx: "Context") -> bool:
         for job in jobs:
             job.result()  # Only a stop reaches here. Other failures are already gaps
     if ctx.round <= 2:  # The second look can bring in a new report
-        try:
-            if ctx.round == 1:
-                fill_reported_figures(ctx)
-            fill_statements(ctx)
-            fill_adjusted_ebitda(ctx)
-            fill_deposits(ctx)
-            fill_bank_notes(ctx)
-            fill_bank_ratios(ctx)
-        except Stopped:
-            raise
-        except Exception as error:  # A safety net must never end a run
-            ctx.say("financial", f"Reported figures couldn't be added by code ({type(error).__name__})")
+        for fill in (*((fill_reported_figures,) if ctx.round == 1 else ()), fill_statements, fill_adjusted_ebitda, fill_deposits, fill_bank_notes, fill_bank_ratios, fill_exchange_rate):
+            try:
+                fill(ctx)
+            except Stopped:
+                raise
+            except Exception as error:  # A safety net must never end a run, and one that fails doesn't stop the others
+                ctx.say("financial", f"Some reported figures couldn't be added by code ({type(error).__name__})")
+    tidy_gaps(ctx)
     return True
 
 
@@ -91,18 +102,28 @@ def bring_own_reports(ctx: "Context") -> None:
         stored, unread = import_own_reports(ctx)
         if stored:
             ctx.say("financial", f"Code found {' and '.join(document.title for document in stored)} on the company's own website")
-        own = [document for document in ctx.store.documents(ctx.case_id) if document.tier in ("A", "B") and document.kind != "figures"]
-        if unread or not (stored or own):
-            wanted = " and ".join(unread) if unread else "the newest annual report and interim report"
-            why = "The site that holds them doesn't allow automatic reading" if unread else "The company's own reports couldn't be found or read automatically"
-            ctx.say("financial", f"{why}. Upload {wanted} for a full result")
-            home = _homes(ctx).get("net_profit") or next((question.id for question in ctx.store.questions(ctx.case_id)), None)
-            if home and ctx.case.company.listed_on_hkex:
-                ctx.store.add_gap(ctx.case_id, question_id=home, item="The company's own annual and interim report", reason="no_access", tried=["The company's own website"], request=f"Upload {wanted}")
+        if unread:
+            ctx.say("financial", f"The site that holds {' and '.join(entry['words'] for entry in unread)} doesn't allow automatic reading")
+        if ctx.run_id:
+            state = ctx.store.latest_run(ctx.case_id)["state"]
+            ctx.store.save_run(ctx.run_id, state={**state, "own_reports": {"company": company_key(ctx.case), "stored": [document.id for document in stored], "unread": unread}})
     except Stopped:
         raise
     except Exception as error:  # Only a head start. The researchers look for themselves too
         ctx.say("financial", f"The company's own reports couldn't be fetched by code ({type(error).__name__})")
+
+
+def note_missing_reports(ctx: "Context") -> None:
+    """Each report that is really missing becomes a gap under its own name, and so does the share price. One that the person uploaded never does."""
+    homes = _homes(ctx)
+    home = homes.get("net_profit") or next((question.id for question in ctx.store.questions(ctx.case_id)), None)
+    known = {gap.item for gap in ctx.store.gaps(ctx.case_id)}
+    for need in needs(ctx.store, ctx.case, tried_before(ctx.store, ctx.case)):
+        if need.key in ("annual_report", "interim_report") and home and need.title not in known:
+            ctx.say("financial", f"Going on without the {need.title}. {need.reason} {need.without}")
+            ctx.store.add_gap(ctx.case_id, question_id=home, item=need.title, reason="no_access", tried=["Your files", "The company's own website"], request=f"Upload the {need.title}{f' ({need.link})' if need.link else ''}")
+        if need.key == "share_price" and need.title not in known and (place := homes.get("share_price")):
+            ctx.store.add_gap(ctx.case_id, question_id=place, item=need.title, reason="no_access", tried=["Price websites don't allow automated collection"], request="Enter the latest share price with its date")
 
 
 def _homes(ctx: "Context") -> dict[str, str]:
@@ -147,6 +168,12 @@ def fill_statements(ctx: "Context") -> int:
             if "fact_id" in answer:
                 added += 1
                 good.add((line.item, line.end, bool(line.start)))
+        if "free_cash_flow" in homes and not any(fact.period_end and (fact.period_end.month, fact.period_end.day) != (12, 31) and fact.period_start and 350 <= (fact.period_end - fact.period_start).days <= 380 for fact in ctx.store.facts(ctx.case_id)):
+            for line in stated_free_cash(pages):
+                if (line.item, line.end, True) not in good and 0 <= (case.as_of_date - line.end).days <= 500:
+                    ctx.store.add_fact(ctx.case_id, question_id=homes[line.item], company=case.company.legal_name, scope="group", item=line.item, value=line.value, unit="currency", currency=line.currency, scale=line.scale, period_start=line.start, period_end=line.end, page_id=line.page_id, quote=line.row, saved_by="code")
+                    added += 1
+                    good.add((line.item, line.end, True))
         bridge = next((line for line in lines if line.item == "adjusted_ebitda"), None)
         if bridge and "ebitda_adjustments_published" in homes and not _said_yes(ctx, "ebitda_adjustments_published"):
             call_tool(ctx, "financial", "save_fact", {"question_id": homes["ebitda_adjustments_published"], "item": "ebitda_adjustments_published", "text_value": "yes, the company's own table goes from its profit to adjusted EBITDA", "page_id": bridge.page_id, "quote": bridge.row})
@@ -307,6 +334,54 @@ def fill_bank_notes(ctx: "Context") -> int:
     return added
 
 
+def fill_exchange_rate(ctx: "Context") -> int:
+    """The official rate between the currency of the share price and that of the accounts, from the open data service of the Hong Kong Monetary Authority.
+
+    A rate from an ordinary website is Tier D, so the calculator never used it, and the shares couldn't be compared with the accounts.
+    """
+    case, rule = ctx.case, config()["exchange_rates"]
+    if case.goal != "equity" or case.intake.fx_to_reporting_currency:
+        return 0
+    sources, facts = page_sources(ctx), ctx.store.facts(ctx.case_id)
+    strong = [fact for fact in facts if sources[fact.page_id][0].tier != "D" and same_company(fact.company, case.company.legal_name)]
+    counted = Counter(currency_code(fact.currency) for fact in strong if fact.value is not None and fact.currency and fact.item in ("revenue", "net_profit", "total_assets", "total_equity", "operating_cash_flow"))
+    priced = currency_code(case.intake.share_price_currency) if case.intake.share_price else next((currency_code(fact.currency) for fact in facts if fact.item == "share_price" and fact.currency), None)
+    theirs = counted.most_common(1)[0][0] if counted else None
+    priced = priced or ("HKD" if case.company.stock_code else None)
+    if not theirs or not priced or theirs == priced or {theirs, priced} == {"HKD", "USD"}:
+        return 0
+    day = case.intake.share_price_date or case.as_of_date
+    if any(fact.item == "fx_rate_closing" and fact.period_end and abs((fact.period_end - day).days) <= 45 for fact in strong):
+        return 0
+    home = _homes(ctx).get("fx_rate_closing")
+    wanted = [name for name in (theirs, priced) if name != "HKD"]
+    if home is None or any(name not in rule["columns"] for name in wanted):
+        return 0
+    address = f"{rule['url']}?pagesize=400&sortby=end_of_day&sortorder=desc&from={day - timedelta(days=75)}&to={day}"
+    try:
+        rows = json.loads(ctx.services.web.fetch(address).content)["result"]["records"]
+        row = next(row for row in rows if row["end_of_day"] <= str(day) and all(row.get(rule["columns"][name]) for name in wanted))
+    except Stopped:
+        raise
+    except Exception as error:  # Only a help. Without it the report says that the rate is missing
+        ctx.say("goal", f"The official exchange rate couldn't be read ({type(error).__name__})")
+        return 0
+    lines = [f"1 {name} = {Decimal(str(row[rule['columns'][name]])).quantize(Decimal('0.000001')).normalize():f} HKD" for name in wanted]
+    text = "\n".join([f"Hong Kong Monetary Authority, exchange rates in HKD, end of day {row['end_of_day']}", *lines])
+    try:
+        document = ctx.store.add_document(ctx.case_id, title=f"HKMA exchange rates, {row['end_of_day']}", kind="web_extract", document_type="official_statistics", tier="B", content=text.encode(), pages=[{"text": text}], published_on=None if case.as_of_date >= date.today() else date.fromisoformat(row["end_of_day"]), publisher="hkma.gov.hk", url=address, origin="hkma.gov.hk")
+    except DuplicateDocument:
+        return 0
+    page = ctx.store.pages(ctx.case_id, document.id)[0]
+    added = 0
+    for name, line in zip(wanted, lines):
+        answer = call_tool(ctx, "goal", "save_fact", {"question_id": home, "item": "fx_rate_closing", "value": line.split(" = ")[1].split(" ")[0], "unit": "ratio", "text_value": f"{name}/HKD", "period_end": row["end_of_day"], "page_id": page.id, "quote": line})
+        added += "fact_id" in answer
+    if added:
+        ctx.say("goal", f"Code read the official exchange rate of {row['end_of_day']} from the Hong Kong Monetary Authority")
+    return added
+
+
 def _tie_up(ctx: "Context", loose: dict[str, list[Fact]]) -> None:
     """Sends researchers after the end of each unfinished event, and after the company's own source for facts that rest on news."""
     planned = {question.id for question in ctx.store.questions(ctx.case_id)}
@@ -370,6 +445,10 @@ def _fill(ctx: "Context", waiting: list[Question]) -> None:
             if assignment is not None and len(assignment.question_ids) < most:
                 assignment.question_ids.append(question.id)
                 break
+        else:
+            if ctx.round == 1:  # Thirteen questions for four researchers with three each. In a live run nobody got the one about directors
+                fewest = min(ctx.assignments, key=lambda item: (len(item.question_ids), item.researcher != question.researcher))
+                fewest.question_ids.append(question.id)
 
 
 def latest_quarter(as_of: date) -> tuple[date, date]:
@@ -404,10 +483,48 @@ def _look_again(ctx: "Context", missing: list[list[str]]) -> None:
     ctx.say("supervisor", f"Looking again for: {', '.join(dict.fromkeys(group[0].replace('_', ' ') for group in missing))}")
 
 
+def _look_for_interim(ctx: "Context", focus: str, names: list[str]) -> None:
+    """Sends the financial researcher to the interim report for the figures that the last 12 months need."""
+    homes = _homes(ctx)
+    mine = next((assignment for assignment in ctx.assignments if assignment.researcher == "financial"), None)
+    if mine is None:
+        if len(ctx.assignments) >= config()["limits"]["researchers_at_once"]:
+            ctx.assignments.pop()
+        mine = Assignment("financial", [])
+        ctx.assignments.append(mine)
+    mine.question_ids = list(dict.fromkeys([*mine.question_ids, *(homes[name] for name in names if name in homes)]))[: config()["limits"]["questions_per_assignment"]]
+    mine.focus, mine.second_look = f"{mine.focus} {focus}.".strip(), True
+    ctx.say("supervisor", "Looking in the interim report for the figures of the last 12 months")
+
+
+def missing_peers(ctx: "Context") -> int:
+    """How many comparable companies still need a P/E, an EV/EBITDA or a price-to-book. Without enough of them there is no second valuation method."""
+    if ctx.case.goal != "equity" or "peer_pe" not in _homes(ctx):
+        return 0
+    have = {fact.company.casefold() for fact in ctx.store.facts(ctx.case_id) if fact.item.startswith("peer_") and fact.item != "peer_beta" and fact.value is not None}
+    return max(0, config()["equity"]["minimum_peers"] - len(have))
+
+
+def _look_for_peers(ctx: "Context", missing: int) -> None:
+    """The goal specialist does only this in round 2. A live run opened pages on two peers, looked up other things again, and saved neither."""
+    home = _homes(ctx)["peer_pe"]
+    mine = next((assignment for assignment in ctx.assignments if assignment.researcher == "goal"), None)
+    if mine is None:
+        if len(ctx.assignments) >= config()["limits"]["researchers_at_once"]:
+            return
+        mine = Assignment("goal", [])
+        ctx.assignments.append(mine)
+    mine.question_ids, mine.second_look = [home], True
+    mine.focus = (f"Do this first, and nothing else before it is done: {missing} more comparable listed companies need a multiple. For each one search its name and stock code with \"P/E EV/EBITDA\", store the best result with fetch_page, and save peer_pe or peer_ev_ebitda at once, with the peer's name in company, "
+                  f"before you search for the next. A search extract is enough for a peer. Choose companies of the same business. Don't look for the beta, the share price or older multiples of the company itself. {mine.focus}").strip()
+    ctx.say("supervisor", f"Looking for {missing} more comparable companies")
+
+
 def _figures_for(ctx: "Context", question_ids: list[str]) -> dict[str, str]:
     kinds = figure_names()
     wanted = [name for rule in checklist(ctx.case.goal) if rule["id"] in question_ids for name in figures_for(rule, ctx.case.company_type)]
-    return {name: f"{kinds[name]['text']} ({kinds[name]['kind']})" for name in dict.fromkeys(wanted)}
+    by_hand = {"share_price", "fx_rate_closing"} if ctx.case.goal == "equity" else set()  # The user gives the price, and code reads the official rate
+    return {name: f"{kinds[name]['text']} ({kinds[name]['kind']})" for name in dict.fromkeys(wanted) if name not in by_hand}
 
 
 def _research(ctx: "Context", assignment: Assignment) -> None:
@@ -425,6 +542,14 @@ def _research(ctx: "Context", assignment: Assignment) -> None:
         raise
     finally:
         ctx.say(role, ending, "finished")
+
+
+def _steps_for(ctx: "Context", assignment: Assignment) -> str:
+    """Which limit of the settings holds for this work."""
+    if ctx.round == 1:
+        return "researcher_steps"
+    priced = ctx.round == 2 and ctx.case.goal == "equity" and "peer_pe" in _figures_for(ctx, assignment.question_ids)
+    return "valuation_steps" if priced else "second_look_steps" if assignment.second_look else "follow_up_steps"
 
 
 def _look_for_answers(ctx: "Context", assignment: Assignment, mine: list[Question]) -> None:
@@ -454,11 +579,13 @@ def _look_for_answers(ctx: "Context", assignment: Assignment, mine: list[Questio
     def halfway() -> str | None:
         """In a live run, a researcher read 40 pages and ran out of time with nothing saved."""
         empty = [question.id for question in mine if question.id not in answered()]
+        if not empty and "peer_pe" in wanted and ctx.round > 1 and (left := missing_peers(ctx)):
+            return f"Half of your time is used, and {left} more peers are needed. Save the multiple of every peer that you have already seen now, with its page and quote. Then look for the next one."
         return f"Half of your time is used, and nothing is saved for {', '.join(empty)}. Save what you have already read about them now, with its page and quote. Then go on." if empty else None
 
     try:
         # The agent says when it is done. Having one fact for each question isn't enough to stop early.
-        run_agent(ctx, role, "research", prompt(f"researcher_{role}"), user, steps=config()["limits"]["researcher_steps" if ctx.round == 1 else "second_look_steps" if assignment.second_look else "follow_up_steps"], finished=lambda: False, name=f"researcher_{role}", minutes=config()["limits"]["round_minutes"],
+        run_agent(ctx, role, "research", prompt(f"researcher_{role}"), user, steps=config()["limits"][_steps_for(ctx, assignment)], finished=lambda: False, name=f"researcher_{role}", minutes=config()["limits"]["round_minutes"],
                   unfinished=unfinished, halfway=halfway)
     except Stopped:
         raise

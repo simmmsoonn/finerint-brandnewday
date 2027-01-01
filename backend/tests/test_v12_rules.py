@@ -629,7 +629,7 @@ def test_with_conditions_always_names_one_that_can_be_checked():  # (47)
 
 
 def test_nothing_waits_for_a_reviewer_any_more():  # (48)
-    assert config()["awaiting_confirmation"] == {} and config()["rule_version"] == 12
+    assert config()["awaiting_confirmation"] == {} and config()["rule_version"] == 13
 
 
 # ------------------------------------------------------------------ 8. Associates, L9

@@ -46,7 +46,7 @@ _VALUES = ("VALUE", "DCF", "REVERSE_DCF", "RETURN", "REQUIRED_RETURN", "SECOND_R
 # Graded by a rule of their own, so their general limits would mislead (A4.9, A5.2).
 _OWN_RULE = {"K1", "K7", "L18", "S7", "S8", "M4"}
 _INTERNAL = re.compile(r"rule version|^In [A-Z]{3}$")  # Notes for the reviewers of the rules, and a currency that the figure shows already
-_BY_CODE = ("Model result: ", "Verdict: ", "Conditions: ", "The numbers behind it: ", "Rule used: ", "Confidence: ")
+_BY_CODE = ("Model result: ", "This result was made without: ", "Verdict: ", "Conditions: ", "The numbers behind it: ", "Rule used: ", "Confidence: ")
 
 
 class Sheet(BaseModel):
@@ -300,7 +300,7 @@ class _Builder:
         """(text, currency, source) of the share price."""
         intake = self.data.case.intake
         if intake.share_price:
-            return f"{intake.share_price_currency or ''} {intake.share_price}".strip(), intake.share_price_currency, _e(f"Given by the user{f', from {intake.share_price_source}' if intake.share_price_source else ''}")
+            return f"{intake.share_price_currency or ''} {intake.share_price}".strip(), intake.share_price_currency, _e(f"Given by the user{f', from {intake.share_price_source}' if intake.share_price_source else ''}{f', at {long_date(intake.share_price_date)}' if intake.share_price_date else ''}. Not checked by our AI agent")
         fact = self._newest(("share_price",))
         if fact is None:
             return "", None, ""
@@ -374,7 +374,8 @@ class _Builder:
         figures = self._figures()
         side = f'<p>Confidence</p><p class="num">{_e(verdict.confidence.capitalize())}</p><p>{_e(verdict.confidence_reason)}</p>' + (f"<p>{_e(verdict.settled_because)}</p>" if verdict.settled_because else "") + (f"<hr>{figures}" if figures else "")
         rule = f'<p class="rule"><b>Rule behind the decision</b><br>{_e(" ".join(_stop(item) for item in [verdict.rule_used, *verdict.rule_reasons]))}</p>'
-        return Sheet(id="view", title="Our view", html=clean(f'<h1>Our view</h1><p class="call">{_e(f"{_stop(name)} {_stop(more)}")}</p><div class="side"><div>{left}</div><aside>{side}</aside></div>{rule}<p>{_e(verdict.disclosure)}</p>'))
+        without = f'<p><b>This result was made without:</b> {_e(" ".join(_stop(text) for text in self.data.started_without))}</p>' if self.data.started_without else ""
+        return Sheet(id="view", title="Our view", html=clean(f'<h1>Our view</h1><p class="call">{_e(f"{_stop(name)} {_stop(more)}")}</p>{without}<div class="side"><div>{left}</div><aside>{side}</aside></div>{rule}<p>{_e(verdict.disclosure)}</p>'))
 
     def summing_up(self) -> Sheet | None:
         """The checked summary of the report, sentence by sentence. Our view already shows it if the decision has no reasons."""
@@ -393,9 +394,19 @@ class _Builder:
         self_made = self._caption("Claims tested") + _table([("Claim", 38), ("Result", 18), ("What we found", 44)], rows, named=False)
         return self._sheet("claims", "Are the claims true?", self_made)
 
+    def _yearly(self) -> str:
+        """What the return means after 1, 2 and 3 years (A4.7). The lines above it say where the share price comes from."""
+        tables = self.data.valuation.yearly if self.data.valuation else []
+        if not tables:
+            return ""
+        names, money_ = {"bear": "Bear", "base": "Middle", "bull": "Bull"}, _e(self.data.valuation.currency or "")
+        made = "".join(f"<h3>{_e(table.method)}</h3>" + _table([("Case", 12), ("Value today", 16), ("Worth more than the price?", 20), ("Yearly return", 13), ("Year 1", 13), ("Year 2", 13), ("Year 3", 13)],
+                                                                    [[names[row.case], f"{money_} {row.value}", _e(row.worth_more), f"{(Decimal(row.yearly_return) * 100).quantize(Decimal('0.1'))}%", *row.years] for row in table.rows]) for table in tables)
+        return f"<h3>What the return could mean each year</h3>{made}<p>An illustration based on our assumptions, not a forecast.</p>"
+
     def analysis(self) -> Sheet | None:
         said = self._sentences("analysis")
-        return self._sheet("analysis", _TITLES[self.goal][1], self._paragraphs(said[:3]) + self._ratio_tables() + (f"<h3>What the figures say</h3>{self._paragraphs(said[3:])}" if said[3:] else "") + self._notes())
+        return self._sheet("analysis", _TITLES[self.goal][1], self._paragraphs(said[:3]) + self._yearly() + self._ratio_tables() + (f"<h3>What the figures say</h3>{self._paragraphs(said[3:])}" if said[3:] else "") + self._notes())
 
     def evidence(self) -> Sheet | None:
         """What two sources say, side by side."""

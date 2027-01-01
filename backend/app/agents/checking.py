@@ -2,9 +2,10 @@
 from __future__ import annotations
 
 import re
+from calendar import monthrange
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date
+from datetime import date, timedelta
 from itertools import combinations
 from typing import TYPE_CHECKING, Any
 
@@ -310,7 +311,7 @@ def worth_another_round(ctx: "Context") -> bool:
     """Search again only while rounds are left and something that decides the case is open."""
     if ctx.round >= config()["limits"]["research_rounds"] or ctx.out_of_time():
         return False
-    if ctx.round == 1 and (missing_key_figures(ctx) or any(loose_ends(ctx).values())):
+    if ctx.round == 1 and (missing_key_figures(ctx) or missing_interim(ctx) or any(loose_ends(ctx).values())):
         return True
     return any(question.critical and question.status not in ("verified", "single_source") for question in relevant_questions(ctx))
 
@@ -340,17 +341,57 @@ def missing_key_figures(ctx: "Context") -> list[list[str]]:
     saved.discard("deposits_prior_quarter")
     if quarterly_deposits(mine, case.as_of_date):
         saved.add("deposits_prior_quarter")
-    missing = [group for group in groups if not saved & set(group)]
-    # A price in another currency than the accounts needs a rate. HKD and USD have the peg.
-    if case.goal == "equity" and "fx_rate_closing" not in saved and not case.intake.fx_to_reporting_currency:
-        priced = {code(fact.currency) for fact in mine if fact.item == "share_price"} | ({code(case.intake.share_price_currency)} if case.intake.share_price else set())
-        counted = {code(fact.currency) for fact in mine if fact.item in ("revenue", "net_profit", "total_equity")}
-        if (priced - {None}) and counted and not any(one == two or {one, two} == {"HKD", "USD"} for one in priced for two in counted):
-            missing.append(["fx_rate_closing"])
+    by_hand = {"share_price"} if case.goal == "equity" else set()  # The user gives the price. No agent looks for it
+    missing = [group for group in groups if not saved & set(group) and not by_hand & set(group)]
     # Operating profit gives an EBITDA too, but not the one that sets the level when the company publishes its own (TECH_SPEC 7.1).
     if case.company_type == "ordinary" and case.goal in ("lender", "equity") and "adjusted_ebitda" not in saved and reconciliation_pages(ctx):
         missing.append(["adjusted_ebitda"])
     return missing
+
+
+_HALF = ("revenue", "operating_profit", "depreciation_amortisation", "interest_expense", "net_profit", "operating_cash_flow", "capital_spending", "income_tax_expense")
+_AT_DATE = (("cash_unrestricted",), ("short_term_debt", "short_term_borrowings"), ("long_term_debt", "long_term_borrowings"), ("total_equity",), ("total_assets",))
+
+
+def missing_interim(ctx: "Context") -> tuple[str, list[str]] | None:
+    """What is missing for the last 12 months (A2.1): the same main figures for the newest part-year and for the same months a year before, and its balance sheet.
+
+    (A brief for the researcher, the figure names), or None if nothing is missing or no interim report is stored. A live run had Tencent's interim
+    report and saved only its tax and dividends, so every ratio fell back on figures that were a year old.
+    """
+    case = ctx.case
+    if case.company_type != "ordinary" or case.goal not in ("lender", "equity"):
+        return None
+    sources = page_sources(ctx)
+    mine = [fact for fact in ctx.store.facts(ctx.case_id) if fact.value is not None and fact.period_end and fact.scope == "group" and same_company(fact.company, case.company.legal_name) and sources[fact.page_id][0].tier in ("A", "B")]
+    length = lambda fact: (fact.period_end - fact.period_start).days if fact.period_start else None  # noqa: E731
+    years = {fact.period_end for fact in mine if fact.item in _HALF and length(fact) and 350 <= length(fact) <= 380}
+    papers = [document for document in ctx.store.documents(ctx.case_id) if document.document_type == "interim_results" and document.tier in ("A", "B")]
+    if not years or not papers:
+        return None
+    closed = max(years)
+    have = {fact.item for fact in mine if fact.period_end == closed}
+    parts = [fact for fact in mine if fact.item in _HALF and length(fact) and length(fact) < 350 and abs((fact.period_start - closed).days) <= 3]
+    if parts:
+        end = max(fact.period_end for fact in parts)
+        # The newest period that a whole set of accounts covers: the half-year, if the nine months only have a headline or two
+        full = [day for day in {fact.period_end for fact in parts} if len({fact.item for fact in parts if fact.period_end == day}) >= 3]
+        end = max(full) if full else end
+    else:
+        end = date(closed.year + (closed.month + 6 > 12), (closed.month + 5) % 12 + 1, 28)
+        end = date(end.year, end.month, monthrange(end.year, end.month)[1])
+        if end > case.as_of_date or not any(document.published_on is None or document.published_on > closed for document in papers):
+            return None
+    before = [fact for fact in mine if length(fact) and length(fact) < 350 and 350 <= (end - fact.period_end).days <= 380]
+    now_missing = [item for item in _HALF if item in have and not any(fact.item == item and fact.period_end == end for fact in parts)]
+    then_missing = [item for item in _HALF if item in have and not any(fact.item == item for fact in before)]
+    at_end = {fact.item for fact in mine if fact.period_end == end}
+    sheet = [names[0] for names in _AT_DATE if set(names) & have and not set(names) & at_end]
+    if not (now_missing or then_missing or sheet):
+        return None
+    wanted = [*(f"{item} for the months from {closed + timedelta(days=1)} to {end}" for item in now_missing), *(f"{item} for the same months a year earlier" for item in then_missing), *(f"{item} at {end}" for item in sheet)]
+    where = "; ".join(f"document_id {document.id} ({document.title[:80]})" for document in papers[:3])
+    return f"The ratios need the last 12 months, and these interim figures aren't saved yet. Read them from {where}. An interim statement prints both years side by side: {'; '.join(wanted)}", list(dict.fromkeys([*now_missing, *then_missing, *sheet]))
 
 
 def reconciliation_pages(ctx: "Context") -> list[tuple[Page, str]]:

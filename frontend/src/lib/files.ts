@@ -12,6 +12,8 @@ export const FILE_TYPES: Record<Goal, FileType[]> = {
     { value: "management_accounts", label: "Unaudited accounts" },
     { value: "bank_statements", label: "Bank statements" },
     { value: "loan_application", label: "Loan application" },
+    { value: "loan_agreement", label: "Existing loan agreement" },
+    { value: "credit_report", label: "Credit report" },
     { value: "other", label: "Other" },
   ],
   equity: [

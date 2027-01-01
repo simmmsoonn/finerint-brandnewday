@@ -77,7 +77,7 @@ def test_a_run_is_fully_written_down(store):
 
     begin = lines[0]
     assert begin["session_id"] == begin["case_id"] == ctx.case_id and begin["goal"] == "lender" and "GDS Holdings" in begin["request"]["text"]
-    assert begin["models"]["research"] and begin["rule_version"] == 12 and begin["uploaded_documents"] == []
+    assert begin["models"]["research"] and begin["rule_version"] == 13 and begin["uploaded_documents"] == []
     steps = [(line["node"], line["next_stage"]) for line in lines if line["event"] == "node_end"]
     assert steps[0] == ("intake", "awaiting_approval") and steps[-1] == ("verifying", "finished") and ("calculating", "deciding") in steps
     assert {"thinking", "agent_start", "agent_end", "agent_step", "node_start"} <= set(events)

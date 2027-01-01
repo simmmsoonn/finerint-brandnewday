@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from starlette.formparsers import MultiPartException, MultiPartParser
 
 from ..agents.context import Context
+from ..agents.crucial import type_problem
 from ..agents.models import ModelFailed
 from ..data.quotes import find_quote
 from ..data.reader import Unreadable, Unsupported, read_file
@@ -42,6 +43,15 @@ class UploadDetails(BaseModel):
     signed_and_complete: bool = False
     from_bank: bool = False
     agrees_with_statements: bool = False
+
+
+class UploadedDocument(Document):
+    looks_like: str | None = Field(default=None, description="Another document type that its first pages show. Ask the person which one is right")
+
+
+class DocumentEdit(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    document_type: str
 
 
 _FORM = {"requestBody": {"required": True, "content": {"multipart/form-data": {"schema": {"type": "object", "required": ["file", "document_type"], "properties": {
@@ -76,7 +86,7 @@ async def _read_form(request: Request) -> tuple[bytes, str, dict[str, Any]]:
 
 
 @router.post("/documents", status_code=201, openapi_extra=_FORM)
-async def upload_document(case_id: str, owner: CurrentOwner, request: Request) -> Document:
+async def upload_document(case_id: str, owner: CurrentOwner, request: Request) -> UploadedDocument:
     await to_thread.run_sync(owner.store.get_case, case_id)
     content, name, fields = await _read_form(request)
     details = UploadDetails(**fields)
@@ -87,7 +97,7 @@ async def upload_document(case_id: str, owner: CurrentOwner, request: Request) -
     return await to_thread.run_sync(_import, request.app.state.jobs, owner, case_id, content, name, details)
 
 
-def _import(jobs: Any, owner: Owner, case_id: str, content: bytes, name: str, details: UploadDetails) -> Document:
+def _import(jobs: Any, owner: Owner, case_id: str, content: bytes, name: str, details: UploadDetails) -> UploadedDocument:
     case = owner.store.get_case(case_id)
     owner.store.check_date(case, details.published_on)
     ctx = Context(owner.store, case_id, services=jobs.services, progress=jobs.progress, owner_id=owner.user_id)
@@ -115,14 +125,28 @@ def _import(jobs: Any, owner: Owner, case_id: str, content: bytes, name: str, de
     finally:
         ctx.trace.run_end("completed")
     tier = tier_for(details.document_type, case.borrower_type, signed_and_complete=details.signed_and_complete, from_bank=details.from_bank, agrees_with_statements=details.agrees_with_statements)
-    return owner.store.add_document(case_id, title=details.title or name, kind="upload", document_type=details.document_type, tier=tier, content=content, pages=pages, published_on=details.published_on, publisher=details.publisher,
+    document = owner.store.add_document(case_id, title=details.title or name, kind="upload", document_type=details.document_type, tier=tier, content=content, pages=pages, published_on=details.published_on, publisher=details.publisher,
                                     file_name=name, problem=problem, origin=origin_of(details.document_type, details.publisher, None))
+    return UploadedDocument(**document.model_dump(), looks_like=type_problem(details.document_type, [page["text"] for page in pages]))
 
 
 @router.get("/documents")
 def list_documents(case_id: str, owner: CurrentOwner) -> list[Document]:
     owner.store.get_case(case_id)
     return owner.store.documents(case_id)
+
+
+@router.patch("/documents/{document_id}")
+def change_document(case_id: str, document_id: str, body: DocumentEdit, owner: CurrentOwner, request: Request) -> Document:
+    """Corrects what kind of file it is, before the research starts. Code then works out again how far it is trusted."""
+    case, document = owner.store.get_case(case_id), owner.store.document(case_id, document_id)
+    if body.document_type not in TIERS:
+        raise ApiError(422, f"Choose one of these document types: {', '.join(sorted(TIERS))}")
+    if request.app.state.jobs.is_running(owner, case_id) or case.stage not in ("intake", "awaiting_approval"):
+        raise ApiError(409, "A file's type can only be changed before the research starts", "wrong_stage")
+    if document.kind != "upload":
+        raise ApiError(409, "Only your own files can be changed", "not_an_upload")
+    return owner.store.set_document_type(case_id, document_id, body.document_type, tier_for(body.document_type, case.borrower_type))
 
 
 @router.delete("/documents/{document_id}", status_code=204)

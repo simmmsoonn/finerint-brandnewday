@@ -103,4 +103,4 @@ def test_the_agent_must_give_the_currency_and_look_for_the_rate(store):
     assert "currency" in call_tool(ctx, "goal", "save_fact", price)["error"]
     assert "fact_id" in call_tool(ctx, "goal", "save_fact", {**price, "currency": "HKD"})
     call_tool(ctx, "financial", "save_fact", dict(question_id="EQ-1", item="revenue", value="1,000", currency="CNY", scale="million", period_start="2025-01-01", period_end="2025-12-31", page_id=page, quote="Revenue 1,000"))
-    assert ["fx_rate_closing"] in missing_key_figures(ctx) and ["share_price"] not in missing_key_figures(ctx)
+    assert not {"fx_rate_closing", "share_price"} & {name for group in missing_key_figures(ctx) for name in group}  # Code reads the official rate, and the user gives the price

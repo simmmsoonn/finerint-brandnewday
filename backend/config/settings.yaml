@@ -1,8 +1,8 @@
 # Every threshold, limit and model name lives here. Nothing financial is written in Python.
-# Source: Finance Reference, Rule Version 12 (sections in brackets). Decimals are read exactly, never as floats.
-# Hans chose version 12 as the final version for the submission on 31 December 2026. RULES_CODE_CHANGES.md lists what changed since version 6.
-# It is approved for a labelled demo, not signed off: no qualified person has signed, and test round 10 gave 25 of 30 against a target of 27.
-rule_version: 12
+# Source: Finance Reference, Rule Version 13 (sections in brackets). Decimals are read exactly, never as floats.
+# Version 13 (1 January 2027) adds changes 141 to 147: no formula, level or decision table changed. Hans and Dixon approved it. RULES_CODE_CHANGES.md lists what changed from version 6 to 12.
+# It is approved for a labelled demo, not signed off: no qualified person has signed, and test round 10, on version 12, gave 25 of 30 against a target of 27.
+rule_version: 13
 
 # ---------------------------------------------------------------- models
 models:
@@ -37,6 +37,7 @@ limits:
   searches_per_researcher: 8
   researcher_steps: 24
   follow_up_steps: 10
+  valuation_steps: 24  # A later round for the value of the shares. Four peers each need a search, a page and a save
   second_look_steps: 18  # For the figures that the decision turns on. A new report has to be found, opened and read
   round_minutes: 5  # A slow researcher stops here, and its open questions become gaps. Keeps a run near the 15-minute target
   questions_per_assignment: 3
@@ -48,6 +49,7 @@ limits:
   decision_runs: 3
   decision_retries: 1
   report_rewrites: 1
+  shortest_section: 3  # A section that loses unsupported sentences is filled up to this many with the next facts
   upload_mb: 50
   own_report_seconds: 150  # For code to find and read the company's newest reports on its own website, before the researchers start
   filing_mb: 80  # The largest SEC filing that is read. HSBC's annual report has 65 MB, and takes about half a minute
@@ -81,8 +83,30 @@ key_figures:
   startup:
     ordinary: [[cash_balance, cash_unrestricted], [monthly_net_burn, net_burn_period, operating_cash_flow]]
 
+# Facts that every report has to show, or to say that they weren't found. The first name of a group that is stored is used.
+report_facts:
+  lender:
+    ordinary: [[revenue], [net_profit, net_profit_attributable], [operating_cash_flow], [total_debt_reported, long_term_debt, long_term_borrowings], [interest_expense], [cash_unrestricted]]
+    bank: [[net_profit, net_profit_attributable], [cet1_ratio], [bad_loan_ratio], [deposits]]
+    insurer: [[net_profit, net_profit_attributable], [solvency_ratio]]
+  equity:
+    ordinary: [[earnings_per_share], [revenue], [net_profit, net_profit_attributable], [operating_cash_flow], [total_debt_reported, long_term_debt, long_term_borrowings], [dividend_per_share]]
+    bank: [[earnings_per_share], [net_profit, net_profit_attributable], [cet1_ratio], [dividend_per_share]]
+    insurer: [[earnings_per_share], [net_profit, net_profit_attributable], [solvency_ratio], [dividend_per_share]]
+  startup:
+    ordinary: [[cash_balance, cash_unrestricted], [monthly_net_burn, operating_cash_flow], [revenue]]
+
 # Tavily: "advanced" costs 2 credits a search and gives longer extracts, "basic" costs 1. A full run makes 20 to 30 searches.
 search_depth: advanced
+
+# Price sites whose terms forbid automated collection (checked on 1 January 2027). The app never opens them. A person can, through the link beside the price box.
+no_automated_reading: [finance.yahoo.com, stockanalysis.com]
+# Hong Kong public holidays, when shares aren't traded. Source: www.1823.gov.hk/common/ical/en.json, read on 1 January 2027. Add 2028 when it is published.
+hk_holidays: [2025-01-01, 2025-01-29, 2025-01-30, 2025-01-31, 2025-04-04, 2025-04-18, 2025-04-19, 2025-04-21, 2025-05-01, 2025-05-05, 2025-05-31, 2025-07-01, 2025-10-01, 2025-10-07, 2025-10-29, 2025-12-25, 2025-12-26, 2026-01-01, 2026-02-17, 2026-02-18, 2026-02-19, 2026-04-03, 2026-04-04, 2026-04-06, 2026-04-07, 2026-05-01, 2026-05-25, 2026-06-19, 2026-07-01, 2026-09-26, 2026-10-01, 2026-10-19, 2026-12-25, 2026-12-26, 2027-01-01, 2027-02-06, 2027-02-08, 2027-02-09, 2027-03-26, 2027-03-27, 2027-03-29, 2027-04-05, 2027-05-01, 2027-05-13, 2027-06-09, 2027-07-01, 2027-09-16, 2027-10-01, 2027-10-08, 2027-12-25, 2027-12-27]
+# Exchange rates of the Hong Kong Monetary Authority, an open data service of the government. Currency code -> its column.
+exchange_rates:
+  url: https://api.hkma.gov.hk/public/market-data-and-statistics/monthly-statistical-bulletin/er-ir/er-eeri-daily
+  columns: {RMB: cny, USD: usd, EUR: eur, GBP: gbp, JPY: jpy, SGD: sgd, AUD: aud, CAD: cad, CHF: chf, TWD: twd, KRW: krw, THB: thb, MYR: myr, PHP: php, INR: inr, IDR: idr, ZAR: zar}
 
 blocked_sites: [hkex.com.hk, hkexnews.hk, hkexgroup.com]
 # Mirrors, caches and proxies that could serve HKEX pages. Any host containing a keyword is refused too.

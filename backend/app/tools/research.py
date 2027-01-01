@@ -142,7 +142,9 @@ def check_query(ctx: "Context", query: str) -> None:
     if _PRIVATE.search(query) or has_id_number(query):
         raise ToolProblem("The search holds personal details. Search for names and public topics only")
     own = (hkex_code(ctx.case.company.stock_code) or "").split(".")[0].lstrip("0")
-    for number in re.findall(r"\d[\d,]*(?:\.\d+)?%?", query):
+    # A peer is often named by its stock code, such as 9988.HK or HKEX: 9988. That is a name, not a figure
+    unnamed = re.sub(r"\b0*\d{1,5}\.HK\b|\b(?:HKEX|SEHK|stock code)\W{1,2}0*\d{1,5}\b", " ", query, flags=re.I)
+    for number in re.findall(r"\d[\d,]*(?:\.\d+)?%?", unnamed):
         digits = number.replace(",", "").rstrip("%")
         year = re.fullmatch(r"(19|20)\d{2}", digits)
         if not year and digits.lstrip("0") != own and (len(digits.replace(".", "")) >= 3 or "." in digits or number.endswith("%")):
@@ -181,10 +183,20 @@ def web_search(ctx: "Context", agent: str, args: WebSearch) -> dict[str, Any]:
     left = ctx.use_search(agent)
     if left < 0:
         raise ToolProblem("This round's web searches are used up. Work with what is stored, or report a gap")
-    hits = ctx.services.search.search(args.query, news=args.news, as_of=ctx.case.as_of_date)
+    hits = [hit for hit in ctx.services.search.search(args.query, news=args.news, as_of=ctx.case.as_of_date) if not _by_hand_only(hit.url)]
     for hit in hits:
         ctx.search_hits[hit.url] = hit
     return {"note": NOTE, "searches_left": left, "results": [{"title": hit.title, "url": hit.url, "published_on": str(hit.published) if hit.published else None, "source": _kind_of(ctx, hit.url, hit.url), "extract": hit.extract[:700]} for hit in hits]}
+
+
+def _by_hand_only(url: str) -> bool:
+    """Price sites whose terms forbid automated collection. A person can open them, the app doesn't."""
+    return on_site((urlsplit(url).hostname or "").lower(), config()["no_automated_reading"])
+
+
+def _closed_to_us(error: Exception) -> bool:
+    """Whether the whole site turns automatic visitors away, and not only this page is missing or slow."""
+    return bool(re.search(r"HTTP (401|402|403|406|429|451|5[67]\d)|robots\.txt", str(error)))
 
 
 class FetchPage(Arguments):
@@ -199,11 +211,18 @@ def fetch_page(ctx: "Context", agent: str, args: FetchPage) -> dict[str, Any]:
     for document in ctx.store.documents(ctx.case_id):
         if document.url == args.url or (document.kind == "filing" and document.url and _file_key(document.url) == _file_key(args.url)):
             return _stored(ctx, document.id, "This page is already stored")
+    if _by_hand_only(args.url):
+        raise ToolProblem("This site doesn't allow automated collection. Use another source. The share price comes from the user")
+    site = (urlsplit(args.url).hostname or "").lower()
     try:
+        if site in ctx.refused_sites:
+            raise Blocked("This site has already refused automatic access in this run")
         page = ctx.services.web.fetch(args.url)
     except (Blocked, ServiceError) as error:
+        if _closed_to_us(error):
+            ctx.refused_sites.add(site)
         if hit and not blocked_site(args.url) and hit.extract:  # The search service's own extract still has a source and a link
-            return _store_web(ctx, args.url, hit.title, hit.extract, hit.published, [hit.extract], note=f"The page itself couldn't be read ({error}), so the search extract was stored")
+            return _store_web(ctx, args.url, f"{hit.title} (search extract)", hit.extract, hit.published, [hit.extract], note=f"The page itself couldn't be read ({error}), so the search extract was stored. It is a weak source: look for a second one before you rely on a figure from it")
         raise
     kind = _kind_of(ctx, args.url, page.url)
     trusted = kind in ("regulator_record", "company_announcement", "marketing")
@@ -233,7 +252,14 @@ def fetch_page(ctx: "Context", agent: str, args: FetchPage) -> dict[str, Any]:
     if kind == "regulator_record" or kind == "company_announcement":
         answer = _store_web(ctx, page.url, title, text[:300], published, [item.text for item in pages[:12]], kind=kind)
     else:
-        answer = _store_web(ctx, page.url, title, _extract(text, args.about, company.legal_name), published, None)
+        part = _extract(text, args.about, company.legal_name)
+        # What the search showed can be drawn by a script, and is then missing in the page's own text. Both are kept, so a number seen in the search can be quoted
+        seen = hit.extract.strip() if hit and hit.extract else ""
+        both = [part, seen] if seen and " ".join(seen.split())[:200] not in " ".join(text.split()) else None
+        answer = _store_web(ctx, page.url, title, part, published, both)
+        if both:
+            answer["search_extract_page_id"] = ctx.store.page_ids(ctx.case_id, answer["document_id"])[-1]
+            answer["search_extract"] = seen[:1500]
     return {**answer, "links_on_this_page": links} if links else answer
 
 

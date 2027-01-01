@@ -21,6 +21,7 @@
   .fullname{position:absolute;top:calc(100% - 4px);left:36px;right:4px;z-index:5;padding:7px 11px;font-size:13px;font-weight:600;line-height:1.35;overflow-wrap:anywhere;color:var(--ground);background:var(--ink);border-radius:8px;opacity:0;visibility:hidden;pointer-events:none}
   .file:is(:hover,:focus-visible)~.fullname,.frow:is(:hover,:focus-within) .fullname{opacity:1;visibility:visible;transition:opacity .12s .25s,visibility 0s .25s}
   /* added for the working app */
+  .needs{border:2px solid var(--warn)}.app .needs>ul{display:grid;gap:18px}.app .needs li{display:flex;flex-direction:column;gap:8px;padding-top:16px;border-top:1px solid var(--line)}.app .needs h3{font-size:17px}
   .app .msg{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:12px 16px;background:var(--raised);border-radius:6px}
   .app .msg.good{color:var(--good);background:var(--good-soft)}
   .app .msg .btn{min-height:40px;padding:6px 14px;color:var(--ink);white-space:normal}

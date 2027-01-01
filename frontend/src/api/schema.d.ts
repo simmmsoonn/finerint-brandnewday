@@ -216,6 +216,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/cases/{case_id}/needs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Needs
+         * @description What a full result can't do without and the app doesn't have: reports, the share price, or a file that seems to be something else. Empty if nothing is missing. Asked once, before the research.
+         */
+        get: operations["get_needs_api_cases__case_id__needs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/cases/{case_id}/plan/approve": {
         parameters: {
             query?: never;
@@ -268,7 +288,11 @@ export interface paths {
         delete: operations["delete_document_api_cases__case_id__documents__document_id__delete"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Change Document
+         * @description Corrects what kind of file it is, before the research starts. Code then works out again how far it is trusted.
+         */
+        patch: operations["change_document_api_cases__case_id__documents__document_id__patch"];
         trace?: never;
     };
     "/api/cases/{case_id}/documents/{document_id}/first-page": {
@@ -609,6 +633,26 @@ export interface components {
              */
             started: boolean;
         };
+        /**
+         * ChangeView
+         * @description One line of "What changed since the last annual accounts".
+         */
+        ChangeView: {
+            /** Name */
+            name: string;
+            /** Period */
+            period: string;
+            /** Now */
+            now: string;
+            /** Before */
+            before: string | null;
+            /** Worse */
+            worse: boolean | null;
+            /** Turned Negative */
+            turned_negative: boolean;
+            /** Fact Ids */
+            fact_ids: string[];
+        };
         /** ChatMessage */
         ChatMessage: {
             /** Id */
@@ -864,6 +908,10 @@ export interface components {
             share_price?: string | null;
             /** Share Price Currency */
             share_price_currency?: string | null;
+            /** Share Price Date */
+            share_price_date?: string | null;
+            /** Share Price Source */
+            share_price_source?: string | null;
             /**
              * No Security
              * @description True if the borrower offers no security and no guarantee
@@ -916,6 +964,11 @@ export interface components {
             page_count: number;
             /** Origin */
             origin?: string | null;
+        };
+        /** DocumentEdit */
+        DocumentEdit: {
+            /** Document Type */
+            document_type: string;
         };
         /** FactView */
         FactView: {
@@ -1038,7 +1091,7 @@ export interface components {
              * Reason
              * @enum {string}
              */
-            reason: "not_found" | "no_access" | "limit_reached" | "error";
+            reason: "not_found" | "no_access" | "limit_reached" | "error" | "not_disclosed";
             /** Tried */
             tried?: string[];
             /** Request */
@@ -1161,6 +1214,8 @@ export interface components {
             share_price_currency?: string | null;
             /** Share Price Source */
             share_price_source?: string | null;
+            /** Share Price Date */
+            share_price_date?: string | null;
             targets?: components["schemas"]["Targets"] | null;
             /** Expected Dividends */
             expected_dividends?: string | null;
@@ -1255,6 +1310,15 @@ export interface components {
             /** Sector High */
             sector_high?: string | null;
         };
+        /** LoanDetails */
+        LoanDetails: {
+            /** Amount */
+            amount?: string | null;
+            /** Currency */
+            currency?: string | null;
+            /** Purpose */
+            purpose?: string | null;
+        };
         /** LoggedIn */
         LoggedIn: {
             /** Name */
@@ -1285,6 +1349,33 @@ export interface components {
         Message: {
             /** Message */
             message: string;
+        };
+        /** Need */
+        Need: {
+            /**
+             * Key
+             * @enum {string}
+             */
+            key: "annual_report" | "interim_report" | "share_price" | "old_price" | "wrong_type" | "wrong_company" | "accounts" | "existing_debts" | "loan_details" | "cash_and_spending" | "signed_revenue" | "round_terms" | "exchange_rate" | "capital_figures";
+            /** Title */
+            title: string;
+            /** Why */
+            why: string;
+            /** Reason */
+            reason: string;
+            /** Without */
+            without: string;
+            /** Link */
+            link?: string | null;
+            /** Document Id */
+            document_id?: string | null;
+            /** Suggested Type */
+            suggested_type?: string | null;
+            /**
+             * None Is An Answer
+             * @default false
+             */
+            none_is_an_answer: boolean;
         };
         /** NewCase */
         NewCase: {
@@ -1405,6 +1496,9 @@ export interface components {
             assumptions: string[];
             /** Questions */
             questions: components["schemas"]["Question"][];
+            share_count?: components["schemas"]["ShareCount"] | null;
+            /** Price Warning */
+            price_warning?: string | null;
         };
         /** PlanEdit */
         PlanEdit: {
@@ -1415,6 +1509,20 @@ export interface components {
             borrower_type?: ("large" | "sme" | "startup" | "new_business") | null;
             /** Company Type */
             company_type?: ("ordinary" | "bank" | "insurer") | null;
+            /** @description The share price that the person looked up */
+            price?: components["schemas"]["SharePrice"] | null;
+            /** @description The amount and purpose of the loan, if they were missing */
+            loan?: components["schemas"]["LoanDetails"] | null;
+            /**
+             * Fx Rate
+             * @description How much of the accounts' currency one unit of the price's currency is worth, if the official service doesn't have it
+             */
+            fx_rate?: string | null;
+            /**
+             * Nothing
+             * @description The person says that there is none. It is kept as the company's own claim
+             */
+            nothing?: ("existing_debts" | "signed_revenue") | null;
         };
         /** Question */
         Question: {
@@ -1629,6 +1737,14 @@ export interface components {
              * @default false
              */
             edited: boolean;
+            /** Changes */
+            changes?: components["schemas"]["ChangeView"][];
+            /** Started Without */
+            started_without?: string[];
+            /** Left Out */
+            left_out?: string[];
+            /** Price Note */
+            price_note?: string[];
             valuation?: components["schemas"]["ValuationView"] | null;
         };
         /** Section */
@@ -1664,6 +1780,30 @@ export interface components {
             citation_result?: ("supported" | "partly_supported" | "unsupported") | null;
             /** Citation Reason */
             citation_reason?: string | null;
+        };
+        /**
+         * ShareCount
+         * @description How many shares the company has, as its own newest report says. Price x shares stands beside the price box, so a typing mistake is easy to see (A1.2).
+         */
+        ShareCount: {
+            /** Count */
+            count: string;
+            /** Source */
+            source: string;
+        };
+        /** SharePrice */
+        SharePrice: {
+            /** Price */
+            price: string;
+            /** Currency */
+            currency: string;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Source */
+            source?: string | null;
         };
         /**
          * Sheet
@@ -1740,6 +1880,7 @@ export interface components {
             possible: boolean;
             /** Unfinished */
             unfinished: boolean;
+            share_count?: components["schemas"]["ShareCount"] | null;
             details: components["schemas"]["Details"];
             /** Items */
             items: components["schemas"]["UpdateItem"][];
@@ -1757,6 +1898,57 @@ export interface components {
              * @description The details that fill it, such as purpose. Empty: it needs words or a file
              */
             fields: string[];
+        };
+        /** UploadedDocument */
+        UploadedDocument: {
+            /** Id */
+            id: string;
+            /** Title */
+            title: string;
+            /** Publisher */
+            publisher?: string | null;
+            /** Url */
+            url?: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "upload" | "filing" | "web_extract" | "figures";
+            /** Document Type */
+            document_type: string;
+            /** Published On */
+            published_on?: string | null;
+            /**
+             * Retrieved At
+             * Format: date-time
+             */
+            retrieved_at: string;
+            /**
+             * Tier
+             * @enum {string}
+             */
+            tier: "A" | "B" | "C" | "D";
+            /** Fingerprint */
+            fingerprint: string;
+            /**
+             * Readable
+             * @default true
+             */
+            readable: boolean;
+            /** Problem */
+            problem?: string | null;
+            /**
+             * Page Count
+             * @default 0
+             */
+            page_count: number;
+            /** Origin */
+            origin?: string | null;
+            /**
+             * Looks Like
+             * @description Another document type that its first pages show. Ask the person which one is right
+             */
+            looks_like?: string | null;
         };
         /** User */
         User: {
@@ -1834,6 +2026,8 @@ export interface components {
             methods_agree: boolean;
             dcf: components["schemas"]["DcfDetails"] | null;
             target?: components["schemas"]["TwelveMonthTarget"] | null;
+            /** Yearly */
+            yearly?: components["schemas"]["YearlyTable"][];
             /** Second Look */
             second_look?: string | null;
             /** Missing */
@@ -1879,6 +2073,35 @@ export interface components {
             notice: string;
             /** Review Status */
             review_status: string;
+        };
+        /**
+         * YearlyRow
+         * @description One case: what a share is worth today, and what one bought at today's price could be worth after 1, 2 and 3 years.
+         */
+        YearlyRow: {
+            /**
+             * Case
+             * @enum {string}
+             */
+            case: "bear" | "base" | "bull";
+            /** Value */
+            value: string;
+            /** Worth More */
+            worth_more: string;
+            /** Yearly Return */
+            yearly_return: string;
+            /** Years */
+            years: string[];
+        };
+        /**
+         * YearlyTable
+         * @description A4.7. Display only: label it "An illustration based on our assumptions, not a forecast."
+         */
+        YearlyTable: {
+            /** Method */
+            method: string;
+            /** Rows */
+            rows: components["schemas"]["YearlyRow"][];
         };
     };
     responses: never;
@@ -2323,6 +2546,37 @@ export interface operations {
             };
         };
     };
+    get_needs_api_cases__case_id__needs_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                case_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Need"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     approve_plan_api_cases__case_id__plan_approve_post: {
         parameters: {
             query?: never;
@@ -2421,7 +2675,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Document"];
+                    "application/json": components["schemas"]["UploadedDocument"];
                 };
             };
             /** @description Validation Error */
@@ -2453,6 +2707,42 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_document_api_cases__case_id__documents__document_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                case_id: string;
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocumentEdit"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Document"];
+                };
             };
             /** @description Validation Error */
             422: {

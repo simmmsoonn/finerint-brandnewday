@@ -473,7 +473,7 @@ def _tier(ctx: "Context", fact: Fact) -> str:
 class ReportGap(Arguments):
     question_id: str
     item: clipped(200) = Field(min_length=2, max_length=200, description="What is missing")
-    reason: Literal["not_found", "no_access"] = "not_found"
+    reason: Literal["not_found", "no_access", "not_disclosed"] = Field(default="not_found", description="not_disclosed: the company's own report says or shows that it doesn't publish this. Then nobody has to look for it")
     tried: list[str] = Field(min_length=1, max_length=12, description="Where you looked")
     request: clipped(500) = Field(min_length=5, max_length=500, description="What to ask the user or the company for")
 

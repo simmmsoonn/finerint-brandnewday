@@ -407,7 +407,7 @@ def test_the_report_returns_limits_and_no_valuation_for_a_lender(tmp_path):
 def test_an_equity_report_returns_its_valuation(tmp_path):
     with make_client(tmp_path, ScriptedModels(verdicts=("hold",) * 3)) as client:
         alice = register(client, "alice")
-        case_id = approved_run(client, alice, goal="equity", intake={"share_price": "30", "share_price_currency": "HKD", "cost_of_equity": "0.10", "fx_to_reporting_currency": "0.9",
+        case_id = approved_run(client, alice, goal="equity", intake={"share_price": "30", "share_price_currency": "HKD", "share_price_date": "2026-01-02", "cost_of_equity": "0.10", "fx_to_reporting_currency": "0.9",
                                                                      "targets": {"bull": {"price": "45", "probability": "0.25"}, "base": {"price": "36", "probability": "0.5"}, "bear": {"price": "24", "probability": "0.25"}}})
         shown = client.get(f"/api/cases/{case_id}/report", headers=alice).json()["valuation"]
         assert (shown["price"], shown["price_given_by_user"], shown["leading_method"], shown["value"]) == ("30", True, "User target prices", "35.25") and shown["methods"][0]["bear"] == "24"

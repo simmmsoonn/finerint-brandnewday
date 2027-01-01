@@ -1,5 +1,6 @@
 /** What the New case form holds, and how it becomes the request that makes a case. */
 import type { CompanyMatch, Goal, NewCase } from "@/api/types";
+import type { Price } from "@/lib/price";
 import { shortName } from "@/lib/words";
 
 export type Borrower = NonNullable<NewCase["borrower_type"]>;
@@ -63,7 +64,7 @@ export function clearMatch(matches: CompanyMatch[], typed: string): CompanyMatch
 }
 
 export type Chosen = { match: CompanyMatch } | { typedName: string; typedCode: string };
-export type Form = { goal: Goal; company: Chosen; borrower: Borrower; asOf: string; worry: string; loan: Loan };
+export type Form = { goal: Goal; company: Chosen; borrower: Borrower; asOf: string; worry: string; loan: Loan; price?: Price };
 
 const words = (text: string) => text.trim() || undefined;
 const NO_SECURITY = /^(none|no|nil|n\/?a|unsecured|no security|not secured|-+)\.?$/i;
@@ -95,6 +96,10 @@ export function toNewCase(form: Form, today: string): NewCase {
       repayment_source: words(loan.repayment),
       ...securityOf(loan.security),
     } satisfies typeof intake);
+  }
+  if (goal === "equity" && form.price?.amount) {
+    const { amount, currency, day, source } = form.price;
+    Object.assign(intake, { share_price: amount, share_price_currency: currency, share_price_date: day, share_price_source: words(source) } satisfies typeof intake);
   }
   return {
     goal,

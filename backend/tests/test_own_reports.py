@@ -5,7 +5,8 @@ from decimal import Decimal
 import httpx
 import pytest
 
-from app.agents.research import bring_own_reports, fill_bank_ratios, fill_statements
+from app.agents.research import bring_own_reports, note_missing_reports, fill_bank_ratios, fill_statements
+from app.agents.graph import begin_run
 from app.data.net import blocked_site
 from app.data.reader import file_date
 from app.rules.figures import D, Figures, SourceInfo, build_history
@@ -234,9 +235,11 @@ def test_a_pdf_carries_its_own_date():
 
 def test_a_report_that_may_not_be_read_is_asked_for(store):
     ctx = own_site_context(store, **{"https://filecache.investorroom.com/robots.txt": httpx.Response(200, text="User-agent: *\nDisallow: /")})
+    ctx.run_id = begin_run(ctx.store, ctx.case)
     bring_own_reports(ctx)
-    [gap] = ctx.store.gaps(ctx.case_id)
-    assert gap.reason == "no_access" and "annual report for 2025 (https://en.mgmchinaholdings.com/image/2025AR.pdf)" in gap.request and ctx.store.documents(ctx.case_id) == []
+    note_missing_reports(ctx)
+    gap = next(gap for gap in ctx.store.gaps(ctx.case_id) if gap.item == "2025 annual report")
+    assert gap.reason == "no_access" and "https://en.mgmchinaholdings.com/image/2025AR.pdf" in gap.request and ctx.store.documents(ctx.case_id) == []
 
 
 def test_the_same_file_server_is_not_trusted_for_others(store):

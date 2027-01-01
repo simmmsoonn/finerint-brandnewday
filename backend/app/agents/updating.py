@@ -17,6 +17,7 @@ from ..settings import checklist, config
 from ..tools.records import page_sources, plan_rules
 from .checking import confirm_events, confirm_passages, possible_differences, settle
 from .common import as_json, case_facts, prompt
+from .crucial import refresh_without
 from .intake import ASSUMPTIONS, NO_LOAN, stated_assumptions
 from .models import ModelFailed, run_agent
 
@@ -38,6 +39,8 @@ class Details(BaseModel):
     guarantor: str | None = Field(default=None, max_length=500)
     share_price: DecimalText | None = None
     share_price_currency: str | None = Field(default=None, max_length=10)
+    share_price_date: date | None = None
+    share_price_source: str | None = Field(default=None, max_length=200)
     no_security: bool = Field(default=False, description="True if the borrower offers no security and no guarantee")
 
 
@@ -132,6 +135,7 @@ def run_update(ctx: "Context", told: dict[str, Any]) -> None:
     ctx.store.remove_gaps(ctx.case_id, sorted(answered))
     _set_statuses(ctx, {gaps[gap_id].question_id for gap_id in answered if gap_id in gaps} | {line["question"] for line in lines}, {line["question"] for line in lines if line["about_the_deal"]}, today)
     _set_assumptions(ctx, told)
+    refresh_without(ctx.store, ctx.case_id)
     files = [document_id for document_id in told.get("files") or [] if any(document.id == document_id for document in ctx.store.documents(ctx.case_id))]
     if files:
         _read_files(ctx, files)

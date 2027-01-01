@@ -293,7 +293,7 @@ export function sourceGroups(view: ReportView): { groups: SourceGroup[]; unused:
 }
 
 // ------------------------------------------------------------------ the verdict
-const BY_CODE = /^(Model result:|Verdict:|Conditions:|12-month target|The numbers behind it:|Rule used:|Confidence:)/;
+const BY_CODE = /^(Model result:|This result was made without:|Verdict:|Conditions:|12-month target|The numbers behind it:|Rule used:|Confidence:)/;
 export const finalDecision = (view: ReportView) => view.decisions.findLast((decision) => decision.final_draft_verdict);
 export const section = (view: ReportView, key: Section["key"]) => view.report?.sections?.find((item) => item.key === key);
 
@@ -326,8 +326,26 @@ export function gapShort(item: string): string {
 }
 /** What is still missing, in a few plain words and without repeats. The coverage list has the whole text. */
 export function missing(view: ReportView): string[] {
-  const names = view.gaps.map((gap) => gapShort(gap.item));
+  return named(view, false);
+}
+/** What the company doesn't publish. Nobody can bring it, so it isn't "missing". */
+export const notPublished = (view: ReportView): string[] => named(view, true);
+function named(view: ReportView, unpublished: boolean): string[] {
+  const names = view.gaps.filter((gap) => (gap.reason === "not_disclosed") === unpublished).map((gap) => gapShort(gap.item));
   return [...new Map(names.map((name) => [name.toLowerCase(), name])).values()];
+}
+
+/** "0.4579520756" is 45.8%. A return is an estimate, so one decimal is enough. */
+export const percentText = (fraction: string) => `${(Number(fraction) * 100).toFixed(1)}%`;
+
+/** Newer figures that the ratios leave out, because a part of them is missing. Code says it among its notes: "Interim figures to 2026-09-30 are incomplete (capital_spending is missing), so the last 12 months to 2026-06-30 are used". */
+export const leftOut = (view: ReportView): string[] =>
+  (view.left_out ?? []).map((text) => text.replaceAll("_", " ").replace(/\d{4}-\d{2}-\d{2}/g, (iso) => day(iso)));
+
+/** "last 12 months to 2026-06-30" is "Last 12 months to 30 June 2026". */
+export function periodWords(period: string): string {
+  const text = period.replace(/\d{4}-\d{2}-\d{2}/g, (iso) => day(iso));
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 // ------------------------------------------------------------------ the tests at the top

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from decimal import Decimal
 from typing import TYPE_CHECKING
 
 from ..schemas import Sentence
@@ -113,6 +114,10 @@ def build(data: "ReportView") -> Content:
             rows = [[ratio.code, f"{ratio.name}{'' if ratio.variant == 'main' else f' ({ratio.variant})'}", ratio.display + (" (estimate)" if ratio.estimate else ""), (ratio.level or "–").capitalize() + (" (capped)" if ratio.capped else ""),
                      (ratio.period or "–") if dated else (ratio.sector_level or "–").capitalize(), ratio.formula] for ratio in shown if ratio.case_name == "base" and ratio.result != "not_found"]
             block.tables.append((f"Ratios. {labels['review_status']}", Table(["ID", "Ratio", "Value", "Level", "As at" if dated else "Sector level", "Formula"], rows, [5, 24, 13, 11, 12, 35] if dated else [5, 20, 14, 12, 11, 38])))
+            for table in data.valuation.yearly if data.valuation else []:  # A4.7. Display only
+                names = {"bear": "Bear", "base": "Middle", "bull": "Bull"}
+                made = [[names[row.case], f"{data.valuation.currency or ''} {row.value}".strip(), row.worth_more, f"{(Decimal(row.yearly_return) * 100).quantize(Decimal('0.1'))}%", *row.years] for row in table.rows]
+                block.tables.append((f"What the return could mean each year: {table.method.lower()}. An illustration based on our assumptions, not a forecast", Table(["Case", "Value today", "Worth more than the price?", "Yearly return", "Year 1", "Year 2", "Year 3"], made, [12, 16, 22, 14, 12, 12, 12])))
             if dated and (notes := [[ratio.code, ". ".join(ratio.notes) + "."] for ratio in shown if ratio.notes and ratio.case_name == "base" and ratio.variant == "main" and ratio.result != "not_found"]):
                 block.tables.append(("Notes on the ratios", Table(["ID", "Note"], notes, [6, 94])))
             stress = [[code, *(next((ratio.display for ratio in data.ratios if (ratio.code, ratio.case_name, ratio.variant) == (code, name, "main")), "–") for name in ("base", "downside", "severe"))] for code in ("L1", "L16", "L17")]

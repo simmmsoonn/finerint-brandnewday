@@ -5,11 +5,13 @@ import { ApiError } from "@/api/client";
 import { useUpdateForm, useUpdateReport } from "@/api/hooks";
 import type { Case, UpdateForm } from "@/api/types";
 import { ErrorNote, Loading } from "@/components/Page";
+import { PriceFields } from "@/components/PriceFields";
 import { Dialog } from "@/screens/Dialog";
 import { FilesZone, typeOf } from "@/screens/new-case/FilesZone";
 import { digitsOf, FACILITIES, monthsProblem, publishedProblem, withCommas } from "@/screens/new-case/form";
 import { useFiles } from "@/screens/new-case/useMakePlan";
 import { answersOf, type Answers, FIELD_NAMES, filled, groupsOf, rateProblem, startOf, toUpdate } from "@/lib/update";
+import { priceProblem } from "@/lib/price";
 import { today as hongKongToday } from "@/lib/words";
 import "@/styles/add-missing.css";
 
@@ -53,7 +55,7 @@ function Fields({ current, form, close }: { current: Case; form: UpdateForm; clo
 
   const send = async () => {
     if (busy) return;
-    const wrong = monthsProblem(answers.fields.tenor_months) || rateProblem(answers.fields.interest_rate) || files.files.some((item) => !typeOf(item, current.goal) || publishedProblem(item.publishedOn, asOf, today));
+    const wrong = monthsProblem(answers.fields.tenor_months) || rateProblem(answers.fields.interest_rate) || Object.keys(priceProblem(answers.price, asOf)).length > 0 || files.files.some((item) => !typeOf(item, current.goal) || publishedProblem(item.publishedOn, asOf, today));
     setChecked(true);
     if (wrong) {
       requestAnimationFrame(() => box.current?.querySelector<HTMLElement>("[aria-invalid=true]")?.focus());
@@ -81,7 +83,7 @@ function Fields({ current, form, close }: { current: Case; form: UpdateForm; clo
       <fieldset disabled={busy}>
         {needed.length > 0 && (
           <section>
-            <h3>{current.goal === "lender" ? "The loan" : "The shares"}</h3>
+            <h3>The loan</h3>
             <div className="fields">{needed.map(field)}</div>
           </section>
         )}
@@ -90,6 +92,12 @@ function Fields({ current, form, close }: { current: Case; form: UpdateForm; clo
             <summary>{needed.length ? "Change other loan details" : current.intake?.amount ? "Change the loan" : "Ask about a loan"}</summary>
             <div className="fields">{others.map(field)}</div>
           </details>
+        )}
+        {current.goal === "equity" && (
+          <section>
+            <h3>The share price</h3>
+            <PriceFields price={answers.price} setPrice={(price) => setAnswers({ ...answers, price })} code={current.company.stock_code} asOf={asOf} checked={checked} past={asOf < today} shares={form.share_count} />
+          </section>
         )}
         {questions.length > 0 && (
           <section>
@@ -125,7 +133,7 @@ function Fields({ current, form, close }: { current: Case; form: UpdateForm; clo
   );
 }
 
-const PLACEHOLDERS: Partial<Record<keyof Answers["fields"], string>> = { amount: "50,000,000", tenor_months: "36", interest_rate: "6.5", purpose: "What the money is for", repayment_source: "Operating cash", security: "Property, or none", share_price: "12.50" };
+const PLACEHOLDERS: Partial<Record<keyof Answers["fields"], string>> = { amount: "50,000,000", tenor_months: "36", interest_rate: "6.5", purpose: "What the money is for", repayment_source: "Operating cash", security: "Property, or none" };
 
 function Field({ name, answers, set }: { name: keyof Answers["fields"]; answers: Answers; set: (value: string, currency?: string) => void }) {
   const id = useId();
@@ -145,8 +153,8 @@ function Field({ name, answers, set }: { name: keyof Answers["fields"]; answers:
         </select>
       </label>
     );
-  const money = name === "amount" || name === "share_price";
-  const currency = name === "amount" ? answers.currency : answers.priceCurrency;
+  const money = name === "amount";
+  const { currency } = answers;
   const input = (
     <input
       className="field"
@@ -155,7 +163,7 @@ function Field({ name, answers, set }: { name: keyof Answers["fields"]; answers:
       placeholder={PLACEHOLDERS[name]}
       maxLength={name === "tenor_months" ? 4 : 500}
       value={name === "amount" ? withCommas(value) : value}
-      onChange={(event) => set(name === "amount" ? digitsOf(event.target.value) : name === "share_price" ? event.target.value.replace(/[^\d.]/g, "") : event.target.value)}
+      onChange={(event) => set(name === "amount" ? digitsOf(event.target.value) : event.target.value)}
       aria-invalid={Boolean(problem)}
       aria-describedby={problem ? `${id}-wrong` : undefined}
     />
