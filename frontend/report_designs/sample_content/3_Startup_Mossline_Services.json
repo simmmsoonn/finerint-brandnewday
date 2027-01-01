@@ -1,0 +1,916 @@
+{
+ "title": "Mossline Services Limited",
+ "type": "Start-up investment research",
+ "date": "10 December 2026",
+ "decision": "Invest with conditions",
+ "headline": "Real revenue and a sound model, but the company doesn’t own its software yet",
+ "metrics": [
+  [
+   "Amount raised",
+   "HK$8.0m",
+   "For 20% of the company"
+  ],
+  [
+   "Company value",
+   "HK$40.0m",
+   "After the money"
+  ],
+  [
+   "Cash left today",
+   "8 months",
+   "Healthy: 12 or more"
+  ],
+  [
+   "Revenue growth",
+   "+54%",
+   "12 months to Sep 2026"
+  ]
+ ],
+ "status": "AI-generated report. Not reviewed by a person. Sample output. Made-up company and figures.",
+ "disclosure": "We prepared this report on Mossline Services Limited with our own AI agent, as an independent student project, using public information and any documents provided. It is not investment advice and is not a recommendation to buy or sell any security. Prices are delayed and the figures may contain errors.",
+ "view": {
+  "verdict": "Invest with conditions. Customers pay, come back, and each booking makes money. No money should go out until the software belongs to the company.",
+  "why": [
+   "**Revenue is real.** HK$3.24m in 12 months matches invoices and bank receipts [2, 3].",
+   "**Each booking makes money.** The company keeps HK$33 from a HK$90 fee after direct costs.",
+   "**Customers return.** 64% of bookings come from repeat customers, up from 57%."
+  ],
+  "risk": "**The company doesn’t own its software.** A founder wrote it before the company existed and hasn’t signed it over [4].",
+  "change": [
+   "To Invest: the signed software transfer, and the pilots correctly described",
+   "To Don’t invest: the founder won’t sign, or a key claim is shown to be false"
+  ],
+  "rule": "One High finding, in Rules and governance: progress only if conditions are met (A2.4, A5.4).",
+  "confidence": [
+   "Medium",
+   "Revenue is proven. Ownership of the software is open"
+  ],
+  "facts": [
+   [
+    "Business",
+    "Office cleaning marketplace"
+   ],
+   [
+    "Stage",
+    "Pre-Series A"
+   ],
+   [
+    "Revenue, 12 months",
+    "HK$3.24m"
+   ],
+   [
+    "Take rate",
+    "15%"
+   ],
+   [
+    "Paying customers",
+    "410"
+   ],
+   [
+    "Largest customer",
+    "33% of revenue"
+   ]
+  ],
+  "fig": {
+   "caption": "The round fixes the cash problem",
+   "note": "Months of cash. The pitch deck plans to double spending.",
+   "figure": {
+    "kind": "bars",
+    "groups": [
+     "Today",
+     "After round,\nsame burn",
+     "After round,\ndouble burn"
+    ],
+    "series": [
+     [
+      8,
+      34,
+      17
+     ]
+    ],
+    "labels": [
+     "8 mo",
+     "34 mo",
+     "17 mo"
+    ],
+    "tones": [
+     "bad",
+     "main",
+     "main"
+    ],
+    "line": {
+     "at": 12,
+     "label": "12 months = healthy",
+     "good": false
+    }
+   }
+  }
+ },
+ "footer": "Draft recommendation. Not advice. A person decides.",
+ "body": [
+  [
+   "h",
+   "The company and offer"
+  ],
+  [
+   "p",
+   "Mossline runs an online marketplace for office cleaning in Hong Kong. Offices book a cleaner, and the company keeps 15% of each booking [1]."
+  ],
+  [
+   "t",
+   [
+    [
+     "Item",
+     "Detail"
+    ],
+    [
+     "Amount raised",
+     "HK$8.0m for 20% of the company"
+    ],
+    [
+     "Company value",
+     "HK$32.0m before the money, HK$40.0m after"
+    ],
+    [
+     "Value against revenue",
+     "12.3 times the last 12 months of revenue. No similar deals were found to compare it with"
+    ],
+    [
+     "Use of the money",
+     "The deck plans to double monthly spending to HK$0.62m. No split by purpose was supplied"
+    ],
+    [
+     "Stage",
+     "Pre-Series A"
+    ]
+   ]
+  ],
+  [
+   "h",
+   "The team"
+  ],
+  [
+   "t",
+   [
+    [
+     "Role",
+     "What we found",
+     "Checked?"
+    ],
+    [
+     "Chief executive, co-founder",
+     "Leads sales. Says they ran a facilities team for eight years [1]",
+     "Unproven"
+    ],
+    [
+     "Technology head, co-founder",
+     "Wrote the booking software before the company was formed [4]",
+     "Proven"
+    ],
+    [
+     "Operations manager",
+     "Recruits and trains the cleaners [1]",
+     "Unproven"
+    ],
+    [
+     "Finance lead",
+     "Not found. Nobody is named for this role",
+     "Gap"
+    ]
+   ]
+  ],
+  [
+   "p",
+   "**The gap that matters.** The company plans to double its spending without a named finance lead. We suggest a part-time one before the money is spent. This is our judgement."
+  ],
+  [
+   "h",
+   "Market and competitors"
+  ],
+  [
+   "tcap",
+   "Market size"
+  ],
+  [
+   "t",
+   [
+    [
+     "Source",
+     "How it was worked out",
+     "Yearly size"
+    ],
+    [
+     "Pitch deck [1]",
+     "No method or source given",
+     "HK$9bn"
+    ],
+    [
+     "Our count",
+     "31,000 offices × HK$2,400 a month × 12. Both inputs are estimates",
+     "About HK$0.9bn"
+    ]
+   ]
+  ],
+  [
+   "p",
+   "Mossline’s HK$21.6m of bookings is about 2.4% of our count, so there is room to grow. But our market size is only a tenth of the deck’s."
+  ],
+  [
+   "tcap",
+   "Who it competes with"
+  ],
+  [
+   "t",
+   [
+    [
+     "Rival",
+     "Strength",
+     "Mossline’s answer"
+    ],
+    [
+     "Cleaning contractors",
+     "Long contracts and low prices",
+     "No fixed contract, and booking online"
+    ],
+    [
+     "Home cleaning apps",
+     "Known names with many cleaners",
+     "Built for offices, with one monthly bill"
+    ],
+    [
+     "Building management staff",
+     "Already on site",
+     "Choice of time and cleaner"
+    ]
+   ]
+  ],
+  [
+   "note",
+   "The rivals come from the pitch deck. Market shares and prices: Not found. Quotes from three contractors would settle the price difference."
+  ],
+  [
+   "h",
+   "Claims tested"
+  ],
+  [
+   "p",
+   "A claim is proven only with a signed document or an independent source. Forecasts and pilots never count as revenue."
+  ],
+  [
+   "t",
+   [
+    [
+     "Claim",
+     "Result",
+     "What we found"
+    ],
+    [
+     "Revenue of HK$3.2m in 12 months",
+     "Proven",
+     "HK$3.24m. Invoices match bank receipts [2, 3]"
+    ],
+    [
+     "410 paying customers",
+     "Proven",
+     "410 accounts paid at least once in the period [2, 3]"
+    ],
+    [
+     "“40 corporate clients signed”",
+     "Unproven",
+     "26 signed contracts. The other 14 are free pilots [5]"
+    ],
+    [
+     "“We own our technology”",
+     "Unproven",
+     "No signed transfer from the founder [4]"
+    ],
+    [
+     "“HK$9bn market”",
+     "Unproven",
+     "Our count gives about HK$0.9bn a year"
+    ]
+   ]
+  ],
+  [
+   "h",
+   "Do the numbers work?"
+  ],
+  [
+   "tcap",
+   "Results over time"
+  ],
+  [
+   "t",
+   [
+    [
+     "Measure",
+     "12 months to Sep 2025",
+     "12 months to Sep 2026",
+     "Change"
+    ],
+    [
+     "Bookings through the platform",
+     "HK$14.0m",
+     "HK$21.6m",
+     "+54%"
+    ],
+    [
+     "Revenue",
+     "HK$2.10m",
+     "HK$3.24m",
+     "+54%"
+    ],
+    [
+     "M1 Take rate",
+     "15%",
+     "15%",
+     "Stable"
+    ],
+    [
+     "M2 Requests matched",
+     "71%",
+     "78%",
+     "+7 points"
+    ],
+    [
+     "M3 Repeat bookings",
+     "57%",
+     "64%",
+     "+7 points"
+    ]
+   ]
+  ],
+  [
+   "note",
+   "Only two years exist, because the company is young. Bookings aren’t revenue. Management accounts, not audited [2]."
+  ],
+  [
+   "tcap",
+   "Cash and profit per customer, 12 months to 30 September 2026"
+  ],
+  [
+   "t",
+   [
+    [
+     "Check",
+     "Result",
+     "Level",
+     "What it means"
+    ],
+    [
+     "S1 Months of cash left",
+     "8.0 months",
+     "Warning",
+     "HK$2.48m of free cash, burning HK$0.31m a month. Customers’ prepaid HK$0.62m is left out"
+    ],
+    [
+     "S3 Customer value / cost to win",
+     "2.6x",
+     "Warning",
+     "HK$11,625 against HK$4,500. 3.0x or more is healthy"
+    ],
+    [
+     "S4 Time to earn back that cost",
+     "9.7 months",
+     "Healthy",
+     "12 months or less is healthy. This rests on the company’s own figure"
+    ],
+    [
+     "S5 Largest customer",
+     "33%",
+     "Warning",
+     "25% or less is healthy"
+    ],
+    [
+     "S6 Fixed commitments",
+     "0.4x",
+     "Healthy",
+     "Leases and other fixed payments, against free cash"
+    ],
+    [
+     "M4 Margin per booking",
+     "HK$33",
+     "Healthy",
+     "HK$90 fee less HK$14 payment, HK$22 discount and HK$21 support"
+    ]
+   ]
+  ],
+  [
+   "p",
+   "**Not used:** S2 Burn multiple, because there is no subscription income. **Not found:** S9 Latest quarter’s sales. The accounts supplied give 12-month totals only."
+  ],
+  [
+   "h",
+   "The round"
+  ],
+  [
+   "tcap",
+   "Who owns what"
+  ],
+  [
+   "t",
+   [
+    [
+     "Holder",
+     "Before",
+     "After"
+    ],
+    [
+     "Founders",
+     "85%",
+     "63.75%"
+    ],
+    [
+     "Existing option pool",
+     "15%",
+     "11.25%"
+    ],
+    [
+     "New option pool",
+     "0%",
+     "5%"
+    ],
+    [
+     "New investors",
+     "0%",
+     "20%"
+    ],
+    [
+     "**Total**",
+     "**100%**",
+     "**100%**"
+    ]
+   ]
+  ],
+  [
+   "p",
+   "**How long the money lasts.** About 34 months at today’s spending, but about 17 months if spending doubles as planned."
+  ],
+  [
+   "p",
+   "**Possible returns aren’t shown.** The finance rules don’t say yet how to work them out."
+  ],
+  [
+   "h",
+   "Conditions"
+  ],
+  [
+   "p",
+   "No money goes out until the first two are met. The last two belong in the agreement and are our judgement."
+  ],
+  [
+   "t",
+   [
+    [
+     "Condition",
+     "Why",
+     "How we would check it"
+    ],
+    [
+     "The founder signs the software over to the company",
+     "The company must own its product",
+     "Signed transfer, read by our lawyer"
+    ],
+    [
+     "The deck and the agreement say 26 clients, not 40",
+     "14 pilots were counted as clients",
+     "Corrected client list, signed by the chief executive"
+    ],
+    [
+     "Monthly spending above HK$0.45m needs board approval",
+     "Keeps at least 23 months of cash",
+     "Monthly management accounts"
+    ],
+    [
+     "A finance lead is named within 3 months of closing",
+     "Spending is set to double",
+     "Signed contract"
+    ]
+   ]
+  ],
+  [
+   "h",
+   "What doesn’t match"
+  ],
+  [
+   "t",
+   [
+    [
+     "Figure A",
+     "Figure B",
+     "Likely reason",
+     "What settles it"
+    ],
+    [
+     "40 corporate clients signed [1]",
+     "26 signed contracts [5]",
+     "Pilots were counted as clients",
+     "A corrected client list, signed by the chief executive"
+    ],
+    [
+     "Market of HK$9bn a year [1]",
+     "About HK$0.9bn a year, our count",
+     "The deck may count all cleaning, not only offices",
+     "The deck’s source and method"
+    ],
+    [
+     "HK$465 profit a month from each customer [2]",
+     "About HK$241, from our margin per booking",
+     "The company may leave out discounts and support costs",
+     "A report of every order, with its costs"
+    ]
+   ]
+  ],
+  [
+   "p",
+   "**Why the last one matters.** At HK$241, S3 would fall from 2.6x to 1.3x and S4 would rise from 9.7 to 18.7 months. S4 would become a Warning. The decision wouldn’t change."
+  ],
+  [
+   "h",
+   "Main risks"
+  ],
+  [
+   "t",
+   [
+    [
+     "Risk",
+     "Likelihood",
+     "Impact",
+     "When"
+    ],
+    [
+     "The founder keeps the software. The company would lose its product",
+     "Medium",
+     "Could end the business",
+     "Before closing"
+    ],
+    [
+     "The largest customer leaves",
+     "Medium",
+     "33% of revenue",
+     "Contract ends Jun 2027"
+    ],
+    [
+     "Spending rises faster than revenue",
+     "Medium",
+     "17 months of cash or less",
+     "From closing"
+    ]
+   ]
+  ],
+  [
+   "note",
+   "Likelihood and impact are the agent’s judgement. They don’t change the decision."
+  ],
+  [
+   "h",
+   "What to do next"
+  ],
+  [
+   "t",
+   [
+    [
+     "What",
+     "Why",
+     "Who",
+     "When"
+    ],
+    [
+     "Get the signed software transfer",
+     "It is the main condition",
+     "Founder, our lawyer",
+     "Before any money"
+    ],
+    [
+     "Correct the client number in the deck and the agreement",
+     "14 pilots were counted as clients",
+     "Chief executive",
+     "Before signing"
+    ],
+    [
+     "Ask for a report of every order, and sales by quarter",
+     "Settles the profit per customer and S9",
+     "Deal team",
+     "Within 2 weeks"
+    ],
+    [
+     "Call five repeat customers and the largest one",
+     "Check why they stay",
+     "Deal team",
+     "Within 2 weeks"
+    ]
+   ]
+  ],
+  [
+   "h",
+   "What we couldn’t confirm"
+  ],
+  [
+   "t",
+   [
+    [
+     "Missing",
+     "Why",
+     "What would settle it"
+    ],
+    [
+     "Who owns the software",
+     "The founder hasn’t signed a transfer",
+     "The signed transfer"
+    ],
+    [
+     "Profit per customer",
+     "HK$465 a month is the company’s own figure",
+     "A report of every order"
+    ],
+    [
+     "Customers leaving each month",
+     "4% is the company’s own count",
+     "The customer list for each month"
+    ],
+    [
+     "Founders’ past roles",
+     "References haven’t been called",
+     "Two references for each founder"
+    ],
+    [
+     "Latest quarter’s sales",
+     "Only 12-month totals were supplied",
+     "Management accounts by quarter"
+    ],
+    [
+     "Prices and shares of rivals",
+     "Not in the papers supplied",
+     "Quotes from three contractors"
+    ]
+   ]
+  ],
+  [
+   "h",
+   "Sources"
+  ],
+  [
+   "t",
+   [
+    [
+     "No.",
+     "Document",
+     "Date",
+     "Used for"
+    ],
+    [
+     "1",
+     "Pitch deck",
+     "Nov 2026",
+     "The offer, team, rivals and claims"
+    ],
+    [
+     "2",
+     "Management accounts and customer list, 12 months to 30 September 2026",
+     "Oct 2026",
+     "Revenue, customers and costs"
+    ],
+    [
+     "3",
+     "Bank statements, 12 months",
+     "Oct 2026",
+     "Checking revenue and cash"
+    ],
+    [
+     "4",
+     "Company register extract and founder’s reply on the software",
+     "Dec 2026",
+     "Ownership of the software"
+    ],
+    [
+     "5",
+     "Customer contracts folder",
+     "Dec 2026",
+     "Signed clients and pilots"
+    ]
+   ]
+  ],
+  [
+   "appendix",
+   "Appendix: full record"
+  ],
+  [
+   "tcap",
+   "Facts by topic"
+  ],
+  [
+   "t",
+   [
+    [
+     "Topic",
+     "Fact",
+     "Date",
+     "Source"
+    ],
+    [
+     "Results",
+     "Revenue HK$3.24m, from HK$21.6m of bookings",
+     "12 months to 30 Sep 2026",
+     "2, 3"
+    ],
+    [
+     "Results",
+     "Revenue HK$2.10m, from HK$14.0m of bookings",
+     "12 months to 30 Sep 2025",
+     "2"
+    ],
+    [
+     "Cash",
+     "Free cash HK$2.48m, after taking off HK$0.62m prepaid by customers",
+     "30 Sep 2026",
+     "3"
+    ],
+    [
+     "Cash",
+     "Net burn HK$0.31m a month",
+     "12 months to 30 Sep 2026",
+     "2, 3"
+    ],
+    [
+     "Customers",
+     "410 paying customers. The largest gives 33% of revenue",
+     "12 months to 30 Sep 2026",
+     "2, 3"
+    ],
+    [
+     "Customers",
+     "4% leave each month",
+     "12 months to 30 Sep 2026",
+     "2"
+    ],
+    [
+     "Customers",
+     "26 signed contracts and 14 free pilots",
+     "Dec 2026",
+     "5"
+    ],
+    [
+     "Costs",
+     "HK$4,500 to win a customer",
+     "12 months to 30 Sep 2026",
+     "2"
+    ],
+    [
+     "Costs",
+     "Fixed payments of about HK$1.0m that can’t be cancelled",
+     "30 Sep 2026",
+     "2"
+    ],
+    [
+     "Ownership",
+     "Founders 85%, option pool 15%",
+     "Dec 2026",
+     "4"
+    ],
+    [
+     "Software",
+     "Written by a founder before the company was formed. No transfer signed",
+     "Dec 2026",
+     "4"
+    ]
+   ]
+  ],
+  [
+   "tcap",
+   "How each figure was worked out"
+  ],
+  [
+   "t",
+   [
+    [
+     "Figure",
+     "Formula",
+     "Inputs",
+     "Result"
+    ],
+    [
+     "S1",
+     "Free cash / monthly burn",
+     "2.48 / 0.31",
+     "8.0 months"
+    ],
+    [
+     "S1 after the round",
+     "(Free cash + new money) / monthly burn",
+     "(2.48 + 8.0) / 0.31, or / 0.62",
+     "34 or 17 months"
+    ],
+    [
+     "Customer value",
+     "Monthly profit per customer / share leaving each month",
+     "HK$465 / 4%",
+     "HK$11,625"
+    ],
+    [
+     "S3",
+     "Customer value / cost to win a customer",
+     "11,625 / 4,500",
+     "2.6x"
+    ],
+    [
+     "S4",
+     "Cost to win a customer / monthly profit per customer",
+     "4,500 / 465",
+     "9.7 months"
+    ],
+    [
+     "S6",
+     "Fixed payments / free cash",
+     "1.0 / 2.48",
+     "0.4x"
+    ],
+    [
+     "M1",
+     "Revenue / bookings",
+     "3.24 / 21.6",
+     "15%"
+    ],
+    [
+     "M4",
+     "Fee − payment − discount − support",
+     "90 − 14 − 22 − 21",
+     "HK$33"
+    ],
+    [
+     "Our profit per customer",
+     "Revenue per customer a month × M4 share of the fee",
+     "(3.24m / 410 / 12) × 33 / 90",
+     "HK$241"
+    ],
+    [
+     "Growth",
+     "Revenue / revenue a year earlier − 1",
+     "3.24 / 2.10 − 1",
+     "+54%"
+    ],
+    [
+     "New investors’ share",
+     "New money / value after the money",
+     "8.0 / 40.0",
+     "20%"
+    ],
+    [
+     "Founders after the round",
+     "Share before × (1 − 20% − 5%)",
+     "85% × 75%",
+     "63.75%"
+    ],
+    [
+     "Cash at the spending limit",
+     "(Free cash + new money) / limit",
+     "10.48 / 0.45",
+     "23 months"
+    ]
+   ]
+  ],
+  [
+   "tcap",
+   "Every question and its status"
+  ],
+  [
+   "t",
+   [
+    [
+     "No.",
+     "Question",
+     "Status"
+    ],
+    [
+     "1",
+     "Is the revenue real?",
+     "Answered: Yes"
+    ],
+    [
+     "2",
+     "Does each booking make money?",
+     "Answered: Yes, HK$33"
+    ],
+    [
+     "3",
+     "Does the company own its software?",
+     "Open: needs the signed transfer"
+    ],
+    [
+     "4",
+     "Is the client number right?",
+     "Answered: No, 26 and not 40"
+    ],
+    [
+     "5",
+     "How big is the market?",
+     "Partly answered: our count uses estimates"
+    ],
+    [
+     "6",
+     "Can the founders run a larger company?",
+     "Open: references not called"
+    ]
+   ]
+  ]
+ ]
+}

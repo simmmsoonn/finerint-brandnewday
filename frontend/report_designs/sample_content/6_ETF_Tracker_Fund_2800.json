@@ -1,0 +1,718 @@
+{
+ "title": "Tracker Fund of Hong Kong (2800.HK)",
+ "type": "Fund and ETF research",
+ "date": "30 November 2026",
+ "decision": "Buy",
+ "headline": "The cheapest way we found to own the Hang Seng Index. The index itself is the risk",
+ "metrics": [
+  [
+   "Yearly charge",
+   "0.06%",
+   "HK$60 a year on HK$100,000"
+  ],
+  [
+   "Behind the index",
+   "0.08 points",
+   "Over 1 year. Healthy: 0.5 or less"
+  ],
+  [
+   "Price against value",
+   "−0.16%",
+   "HK$23.00 against HK$23.04"
+  ],
+  [
+   "Fund size",
+   "HK$130.1bn",
+   "Healthy: HK$800m or more"
+  ]
+ ],
+ "status": "AI-generated report. Not reviewed by a person. Sample output. Real fund, figures from its November 2026 factsheet.",
+ "disclosure": "We prepared this report on the Tracker Fund of Hong Kong with our own AI agent, as an independent student project, using public information and any documents provided. It is not investment advice and is not a recommendation to buy or sell any security. Prices are delayed and the figures may contain errors.",
+ "view": {
+  "verdict": "Buy, as a way to own this index. The fund does its job at very low cost. This isn’t a forecast that Hong Kong shares will rise.",
+  "why": [
+   "**It is the cheapest.** The charge is 0.06% a year. Two other funds on the same index charge 0.09% and 0.10% [2, 3, 4].",
+   "**It is accurate.** It was 0.08 to 0.12 points a year behind the index over 1, 3, 5 and 10 years [1].",
+   "**It is large and easy to trade.** It holds HK$130.1bn, with 29 market makers on the HKD counter [1]."
+  ],
+  "risk": "**The index falls.** The fund lost 14% to 16% in four of the last ten calendar years. Nothing in the fund protects against that [1].",
+  "change": [
+   "To Hold: more than 1 point a year behind the index, or a price more than 1.5% away from asset value",
+   "To Sell: it loses its Hong Kong authorisation"
+  ],
+  "rule": "No High finding, and the fund is authorised for the public: progress (A2.6).",
+  "confidence": [
+   "High",
+   "All main checks come from the funds’ own documents"
+  ],
+  "facts": [
+   [
+    "Index",
+    "Hang Seng Index"
+   ],
+   [
+    "Holdings",
+    "95"
+   ],
+   [
+    "Dividend yield",
+    "3.30%"
+   ],
+   [
+    "Largest holding",
+    "Tencent, 7.19%"
+   ],
+   [
+    "Manager",
+    "Hang Seng Investment"
+   ],
+   [
+    "Custodian",
+    "HSBC Institutional Trust"
+   ]
+  ],
+  "fig": {
+   "caption": "It stays very close to the index",
+   "note": "Points a year behind the Hang Seng Index [1].",
+   "figure": {
+    "kind": "bars",
+    "groups": [
+     "1 yr",
+     "3 yrs",
+     "5 yrs",
+     "10 yrs"
+    ],
+    "series": [
+     [
+      0.08,
+      0.12,
+      0.1,
+      0.11
+     ]
+    ],
+    "labels": [
+     "0.08",
+     "0.12",
+     "0.10",
+     "0.11"
+    ],
+    "tones": [
+     "main",
+     "main",
+     "main",
+     "main"
+    ],
+    "line": {
+     "at": 0.5,
+     "label": "0.5 = healthy limit",
+     "good": false
+    }
+   }
+  }
+ },
+ "footer": "Draft recommendation. Not advice. A person decides.",
+ "body": [
+  [
+   "h",
+   "What you own"
+  ],
+  [
+   "p",
+   "The fund holds the shares in the Hang Seng Index: 95 companies listed in Hong Kong. It pays dividends twice a year, usually in May and November. The latest was HK$0.57 a unit [1]."
+  ],
+  [
+   "tcap",
+   "Top holdings and sectors, 30 November 2026"
+  ],
+  [
+   "t",
+   [
+    [
+     "Holding",
+     "Weight",
+     "Sector",
+     "Weight"
+    ],
+    [
+     "Tencent",
+     "7.19%",
+     "Financials",
+     "34.3%"
+    ],
+    [
+     "HSBC",
+     "7.18%",
+     "Consumer discretionary",
+     "20.4%"
+    ],
+    [
+     "Alibaba",
+     "7.12%",
+     "Information technology",
+     "15.6%"
+    ],
+    [
+     "China Construction Bank",
+     "6.35%",
+     "Healthcare",
+     "6.6%"
+    ],
+    [
+     "AIA",
+     "5.00%",
+     "Energy",
+     "5.0%"
+    ],
+    [
+     "**Top five**",
+     "**32.84%**",
+     "Other sectors and cash",
+     "18.1%"
+    ]
+   ]
+  ],
+  [
+   "note",
+   "Source: factsheet [1]."
+  ],
+  [
+   "p",
+   "**Who looks after it.** Hang Seng Investment Management runs the fund. HSBC Institutional Trust Services (Asia) is the trustee and custodian, so it holds the shares, not the manager [2]."
+  ],
+  [
+   "h",
+   "Fund checks"
+  ],
+  [
+   "t",
+   [
+    [
+     "Check",
+     "Result",
+     "Level",
+     "What it means"
+    ],
+    [
+     "F1 Behind the index, 1 year",
+     "−0.08 points",
+     "Healthy",
+     "About the size of the yearly charge"
+    ],
+    [
+     "F2 Price against asset value",
+     "−0.16%",
+     "Healthy",
+     "Buyers pay a fair price"
+    ],
+    [
+     "F3 Largest holding",
+     "7.19%",
+     "Healthy",
+     "10% or less is healthy"
+    ],
+    [
+     "F4 Extra cost",
+     "None",
+     "Healthy",
+     "It is the cheapest of the three funds on this index"
+    ],
+    [
+     "F5 Fund size",
+     "HK$130.1bn",
+     "Healthy",
+     "Closure is unlikely"
+    ]
+   ]
+  ],
+  [
+   "note",
+   "F6 is only for active funds."
+  ],
+  [
+   "h",
+   "Similar funds"
+  ],
+  [
+   "tcap",
+   "Hang Seng Index funds listed in Hong Kong"
+  ],
+  [
+   "t",
+   [
+    [
+     "Fund",
+     "Code",
+     "Yearly charge",
+     "Size, July 2026"
+    ],
+    [
+     "**Tracker Fund of Hong Kong**",
+     "**2800**",
+     "**0.06%**",
+     "**HK$144.1bn**"
+    ],
+    [
+     "iShares Core Hang Seng Index ETF",
+     "3115",
+     "0.09%",
+     "HK$2.6bn"
+    ],
+    [
+     "CSOP Hang Seng Index ETF",
+     "3037",
+     "0.10%",
+     "HK$0.7bn"
+    ]
+   ]
+  ],
+  [
+   "note",
+   "Sizes are market values from the exchange [5]. Charges come from different years: 2025 for 2800 [2], the management fee stated now for 3115 [3], and 2024 for 3037 [4]. Unlisted index funds weren’t compared."
+  ],
+  [
+   "p",
+   "**The difference is small.** On HK$100,000, the Tracker Fund costs HK$30 a year less than 3115 and HK$40 less than 3037. Its larger size also makes it easier to trade."
+  ],
+  [
+   "h",
+   "Returns and risk"
+  ],
+  [
+   "figure",
+   {
+    "caption": "Good and bad years come in runs",
+    "figure": {
+     "kind": "bars",
+     "groups": [
+      "2016",
+      "2017",
+      "2018",
+      "2019",
+      "2020",
+      "2021",
+      "2022",
+      "2023",
+      "2024",
+      "2025"
+     ],
+     "series": [
+      [
+       0,
+       36,
+       -14,
+       9,
+       -4,
+       -14,
+       -16,
+       -14,
+       18,
+       28
+      ]
+     ],
+     "labels": [
+      "0%",
+      "36%",
+      "-14%",
+      "9%",
+      "-4%",
+      "-14%",
+      "-16%",
+      "-14%",
+      "18%",
+      "28%"
+     ],
+     "tones": [
+      "main",
+      "main",
+      "bad",
+      "main",
+      "bad",
+      "bad",
+      "bad",
+      "bad",
+      "main",
+      "main"
+     ]
+    }
+   }
+  ],
+  [
+   "note",
+   "Fund return by calendar year. Dividends aren’t counted [1]."
+  ],
+  [
+   "tcap",
+   "Yearly returns to 30 November 2026"
+  ],
+  [
+   "t",
+   [
+    [
+     "",
+     "1 year",
+     "3 years",
+     "5 years",
+     "10 years"
+    ],
+    [
+     "Fund, without dividends",
+     "−11.51%",
+     "+10.23%",
+     "−0.59%",
+     "−0.06%"
+    ],
+    [
+     "Index, without dividends",
+     "−11.43%",
+     "+10.35%",
+     "−0.49%",
+     "+0.05%"
+    ],
+    [
+     "Difference, points",
+     "−0.08",
+     "−0.12",
+     "−0.10",
+     "−0.11"
+    ],
+    [
+     "Index, with dividends after tax",
+     "−8.65%",
+     "+14.32%",
+     "+3.02%",
+     "+3.42%"
+    ]
+   ]
+  ],
+  [
+   "note",
+   "Sources: factsheet [1]. The last row is the index as shown by iShares [3]. We didn’t find the Tracker Fund’s own return with dividends."
+  ],
+  [
+   "p",
+   "**Dividends made almost all of the 10-year return.** Without them the index went nowhere. With them it gained about 3.4% a year."
+  ],
+  [
+   "h",
+   "What doesn’t match"
+  ],
+  [
+   "t",
+   [
+    [
+     "Figure A",
+     "Figure B",
+     "Likely reason",
+     "What settles it"
+    ],
+    [
+     "Tracking error of 0.0145% on adjusted asset value [1]",
+     "Tracking error of 2.6203% on plain asset value [1]",
+     "The plain figure drops each time a dividend is paid. This index doesn’t",
+     "Use the adjusted figure. No action needed"
+    ],
+    [
+     "Fund size HK$130.1bn, November [1]",
+     "HK$144.1bn, July [5]",
+     "Different dates, and the index fell in between",
+     "Both can be right. We use the newer one"
+    ]
+   ]
+  ],
+  [
+   "h",
+   "Main risks"
+  ],
+  [
+   "t",
+   [
+    [
+     "Risk",
+     "Likelihood",
+     "Impact",
+     "When"
+    ],
+    [
+     "Hong Kong shares fall",
+     "High",
+     "−14% to −16% in bad years",
+     "Any year"
+    ],
+    [
+     "Financials do badly. They are a third of the fund",
+     "Medium",
+     "Larger than other sectors",
+     "Any year"
+    ],
+    [
+     "Overlap. The buyer may already own Tencent, HSBC or AIA",
+     "Medium",
+     "Less spread than it looks",
+     "Now"
+    ]
+   ]
+  ],
+  [
+   "note",
+   "“High” means a fall is likely at some point. It happened in 5 of the 10 years from 2016 to 2025. Likelihood and impact are the agent’s judgement. They don’t change the decision."
+  ],
+  [
+   "h",
+   "What to do next"
+  ],
+  [
+   "t",
+   [
+    [
+     "What",
+     "Why",
+     "Who",
+     "When"
+    ],
+    [
+     "List the buyer’s other Hong Kong shares",
+     "Checks for overlap with the top ten",
+     "Buyer",
+     "Before buying"
+    ],
+    [
+     "Compare the live price with the estimated asset value",
+     "Avoids paying too much",
+     "Buyer",
+     "On the day"
+    ],
+    [
+     "Decide how long the money can stay invested",
+     "Five years gave only 3% a year, even with dividends",
+     "Buyer",
+     "Before buying"
+    ]
+   ]
+  ],
+  [
+   "h",
+   "What we couldn’t confirm"
+  ],
+  [
+   "t",
+   [
+    [
+     "Missing",
+     "Why",
+     "What would settle it"
+    ],
+    [
+     "The fund’s own return with dividends",
+     "The factsheet leaves dividends out",
+     "The manager, or a fund data service"
+    ],
+    [
+     "Charges of all three funds for the same year",
+     "The newest documents weren’t found for 3115 and 3037",
+     "Their 2026 key facts statements"
+    ]
+   ]
+  ],
+  [
+   "h",
+   "Sources"
+  ],
+  [
+   "t",
+   [
+    [
+     "No.",
+     "Document",
+     "Date",
+     "Link"
+    ],
+    [
+     "1",
+     "Tracker Fund of Hong Kong, factsheet",
+     "30 Nov 2026",
+     "@trahk.com.hk|https://trahk.com.hk/en-hk/trahk-fund/resources"
+    ],
+    [
+     "2",
+     "Tracker Fund, product key facts",
+     "17 Apr 2026",
+     "@hkexnews.hk|https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0417/2026041700316.pdf"
+    ],
+    [
+     "3",
+     "iShares Core Hang Seng Index ETF, fund page",
+     "Read 1 Jan 2027",
+     "@blackrock.com|https://www.blackrock.com/hk/en/products/284479/ishares-core-hang-seng-index-etf-fund"
+    ],
+    [
+     "4",
+     "CSOP Hang Seng Index ETF, product key facts (Chinese)",
+     "24 Apr 2025",
+     "@hkexnews.hk|https://www.hkexnews.hk/listedco/listconews/sehk/2025/0424/2025042402349_c.pdf"
+    ],
+    [
+     "5",
+     "HKEX, ETF market report, July 2026",
+     "Aug 2026",
+     "@hkex.com.hk|https://www.hkex.com.hk/-/media/HKEX-Market/Products/Securities/ETP/ETF-and-L-and-I-Product-Market-Perspective/2026/ETFLIProductMarketPerspective_2026-Jul.pdf"
+    ]
+   ]
+  ],
+  [
+   "appendix",
+   "Appendix: full record"
+  ],
+  [
+   "tcap",
+   "Facts by topic"
+  ],
+  [
+   "t",
+   [
+    [
+     "Topic",
+     "Fact",
+     "Date",
+     "Source"
+    ],
+    [
+     "Price",
+     "Closing price HK$23.00, asset value HK$23.04 a unit",
+     "30 Nov 2026",
+     "1"
+    ],
+    [
+     "Size",
+     "HK$130.1bn, 95 holdings",
+     "30 Nov 2026",
+     "1"
+    ],
+    [
+     "Charge",
+     "0.060% a year, including manager and trustee",
+     "Year 2025",
+     "2"
+    ],
+    [
+     "Charge",
+     "3115: management fee 0.09%",
+     "Read 1 Jan 2027",
+     "3"
+    ],
+    [
+     "Charge",
+     "3037: 0.10%, and the manager caps it there",
+     "Year 2024",
+     "4"
+    ],
+    [
+     "Custody",
+     "HSBC Institutional Trust Services (Asia) Limited",
+     "17 Apr 2026",
+     "2"
+    ],
+    [
+     "Income",
+     "Dividend HK$0.57 a unit, yield 3.30%",
+     "Nov 2026",
+     "1"
+    ],
+    [
+     "Accuracy",
+     "Tracking difference of about 0.14 points in 2025",
+     "Year 2025",
+     "2"
+    ]
+   ]
+  ],
+  [
+   "tcap",
+   "How each figure was worked out"
+  ],
+  [
+   "t",
+   [
+    [
+     "Figure",
+     "Formula",
+     "Inputs",
+     "Result"
+    ],
+    [
+     "F1",
+     "Fund return − index return",
+     "−11.51 − (−11.43)",
+     "−0.08 points"
+    ],
+    [
+     "F2",
+     "(Price − asset value) / asset value",
+     "23.00 and 23.04, with more decimals in the factsheet",
+     "−0.16%"
+    ],
+    [
+     "F4",
+     "Charge − cheapest other fund on the index",
+     "0.06 − 0.09",
+     "−0.03, so no extra cost"
+    ],
+    [
+     "Top five",
+     "Sum of weights",
+     "7.19 + 7.18 + 7.12 + 6.35 + 5.00",
+     "32.84%"
+    ],
+    [
+     "Yearly cost",
+     "Amount × charge",
+     "100,000 × 0.06%",
+     "HK$60"
+    ]
+   ]
+  ],
+  [
+   "tcap",
+   "Every question and its status"
+  ],
+  [
+   "t",
+   [
+    [
+     "No.",
+     "Question",
+     "Status"
+    ],
+    [
+     "1",
+     "What does it track?",
+     "Answered: the Hang Seng Index"
+    ],
+    [
+     "2",
+     "What does it cost?",
+     "Answered: 0.06% a year, plus normal dealing costs"
+    ],
+    [
+     "3",
+     "Who is the custodian?",
+     "Answered: HSBC Institutional Trust Services (Asia)"
+    ],
+    [
+     "4",
+     "Is it authorised for the public?",
+     "Answered: Yes, in Hong Kong"
+    ],
+    [
+     "5",
+     "Is there a cheaper fund on this index?",
+     "Answered: No, among the three listed funds"
+    ],
+    [
+     "6",
+     "Does the buyer already own the same shares?",
+     "Open: needs the buyer’s list"
+    ]
+   ]
+  ]
+ ]
+}
