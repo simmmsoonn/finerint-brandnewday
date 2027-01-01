@@ -8,6 +8,7 @@ figures:
   cost_of_sales: {kind: flow, text: "Cost of sales or cost of revenue"}
   operating_profit: {kind: flow, text: "Profit or loss from operations. A loss is negative"}
   ebit: {kind: flow, text: "Earnings before interest and tax, only if the company states it"}
+  coming_event: {kind: text, rare: true, text: "One event still to come after the as_of_date that can move the share price, such as the next results, a dividend, a ruling or a product: what will happen. period_end = its day, if the source gives one"}
   segment_revenue: {kind: flow, rare: true, text: "Revenue of one business segment for a full year. scope = segment, text_value = the segment's name as the company prints it. One fact for each segment and year"}
   depreciation_amortisation: {kind: flow, text: "Total depreciation and amortisation"}
   adjusted_ebitda: {kind: flow, named: "ebitda|息[税稅]折", text: "The company's own adjusted EBITDA"}

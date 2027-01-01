@@ -598,3 +598,14 @@ def test_operating_profit_is_never_saved_as_ebitda(store):
     save = lambda value, quote: call_tool(ctx, "financial", "save_fact", {"question_id": "EQ-7", "item": "adjusted_ebitda", "value": value, "unit": "currency", "currency": "RMB", "scale": "million", "period_start": "2025-01-01", "period_end": "2025-12-31", "page_id": page.id, "quote": quote})  # noqa: E731
     assert "doesn't name this figure" in save("280,656", "Non-IFRS operating profit 280,656 237,811")["error"]
     assert "fact_id" in save("336,427", "Adjusted EBITDA 336,427 277,012")
+
+
+def test_y10_an_event_still_to_come_can_be_saved_with_its_day(store):
+    """Nobody was told to look for them, so a report only had events from the past."""
+    from app.agents.common import prompt
+    from app.tools import call_tool
+    ctx, case = tencent(store, "NOTICE OF BOARD MEETING\nA meeting of the board will be held on 18 March 2027 to approve the final results for the year ended 31 December 2026 and a final dividend, if any.")
+    ctx.working_on = ["COM-3", "COM-5", "EQ-6"]
+    saved = call_tool(ctx, "business", "save_fact", {"item": "coming_event", "text_value": "The board meets on 18 March 2027 to approve the results of 2026 and a final dividend", "period_end": "2027-03-18", "page_id": store.pages(case.id)[0].id, "quote": "A meeting of the board will be held on 18 March 2027 to approve the final results"})
+    assert "fact_id" in saved and [fact.question_id for fact in store.facts(case.id) if fact.item == "coming_event"] == ["EQ-6"]
+    assert "coming_event" in prompt("researcher_business")
