@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import re
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -256,6 +256,8 @@ def save_fact(ctx: "Context", agent: str, args: SaveFact) -> dict[str, Any]:
         if args.item == "dividend_per_share" and _SPECIAL.search(args.quote) and not _NORMAL.search(args.quote):
             raise ToolProblem("This is a special dividend, which may never come again. Save it as special_dividend_per_share, and look for the ordinary one for dividend_per_share")
         _check_meaning(args)
+        if args.item == "undrawn_committed_lines" and args.period_end and (ends := _line_ends(args.quote, value)) and ends <= args.period_end + timedelta(days=366):
+            raise ToolProblem(f"This bank line ends on {ends}, within 12 months after {args.period_end}, so it can't count as cash for that year. Save it as a fact in words with its end date, and save only lines that run longer as undrawn_committed_lines")
         if args.item == "interest_expense" and not args.parts and re.search(r"\bnet\s+(finance|interest|financial)\s+(costs?|expenses?)", args.quote, re.I) and (place := _interest_rows(ctx, args.page_id)):
             raise ToolProblem(f"Interest income is already taken off this row, so the interest looks too low. Page_id {place} lists the interest itself. Save its rows as parts, or its total")
         if args.item == "adjusted_ebitda" and re.search(r"ebitda", args.quote, re.I) and not _is_adjusted(args.quote):
@@ -363,6 +365,23 @@ def _check_meaning(args: "SaveFact") -> None:
                 raise ToolProblem(advice)
     if args.item in ("shares_outstanding", "shares_diluted") and not args.parts and _ONE_CLASS.search(args.quote) and not re.search(r"total|all classes|only class|single class|[总總]股", f"{args.quote} {args.text_value or ''}", re.I):
         raise ToolProblem("This counts one class of share, such as only the Hong Kong shares. A company with more classes is worth all of them together. Give the total, or one entry in parts for every class. If it has only this class, say \"only class\" in text_value")
+
+
+_MONTHS = "January February March April May June July August September October November December".split()
+_DAY = rf"(?:(?P<d1>\d{{1,2}})\s+(?P<m1>{'|'.join(_MONTHS)})|(?P<m2>{'|'.join(_MONTHS)})\s+(?P<d2>\d{{1,2}})),?\s+(?P<y>20\d\d)"
+
+
+def _line_ends(quote: str, value: str) -> date | None:
+    """When a bank line ends, if its own row says so: its date and its length ("July 4, 2022 2,000 5 years"), or the date after "expires". A live run counted a line of five years that had nine months left."""
+    row = next((row for row in quote.split("\n") if number_in_quote(value, row)), quote)
+    found = list(re.finditer(_DAY, row, re.I))
+    if len(found) != 1:
+        return None
+    day = found[0]
+    signed = date(int(day["y"]), [name.casefold() for name in _MONTHS].index((day["m1"] or day["m2"]).casefold()) + 1, min(int(day["d1"] or day["d2"]), 28))
+    if length := re.search(r"\b(\d{1,2})[\s-]years?\b", row[day.end():], re.I):
+        return signed.replace(year=signed.year + int(length[1]))
+    return signed if re.search(r"\b(?:expir|matur|until|terminat|available\s+(?:to|till)|ends?\b)[^.]{0,40}$", row[:day.start()], re.I) else None
 
 
 def _interest_rows(ctx: "Context", page_id: str) -> str | None:

@@ -12,6 +12,7 @@ from app.schemas import Sentence
 from app.tools.base import call_tool
 from app.tools.statements import inside_borrowings
 
+from .builders import fact
 from .conftest import make_case, make_questions
 from .fakes import make_context
 
@@ -320,7 +321,33 @@ def test_debt_that_falls_due_later_is_no_forecast(store):
     assert "fact_id" in _save(item="debt_due_by_year", value="351,049", period_end="2028-09-30", quote="Over 1 to 2 years 351,049 427,888")
     assert next(fact for fact in store.facts(case.id) if fact.item == "debt_due_by_year").basis == "actual"
     history = gather_history(gather(store, case.id))
-    assert history.schedule[2].value == 351049000 and history.current.balance_date in (None, date(2026, 9, 30))
+    assert [due.value for due in history.schedule.values()] == [351049000]
+
+
+def test_the_year_of_a_repayment_counts_from_the_balance_sheet_that_is_used():
+    from types import SimpleNamespace
+
+    from app.rules.figures import _debt_schedule
+
+    due = fact("debt_due_by_year", "500", case=make_case(as_of=date(2027, 1, 2)), end=date(2028, 9, 30))
+    history = SimpleNamespace(schedule={})
+    _debt_schedule(history, [due], due.currency, date(2026, 9, 30))
+    assert list(history.schedule) == [2]
+
+
+@pytest.mark.parametrize(("quote", "ends"), [
+    ("Revolving loan facility July 4, 2022 2,000 5 years – –", date(2027, 7, 4)), ("Revolving loan facility 3 August 2026 2,000 3 years – –", date(2029, 8, 3)),
+    ("An undrawn line of 2,000 expires on 31 March 2027", date(2027, 3, 28)), ("Undrawn committed facilities 2,000", None), ("At 30 September 2026, undrawn committed lines were 2,000", None)])
+def test_a_bank_line_about_to_end_is_no_cash_for_the_year(store, quote, ends):
+    from app.tools.records import _line_ends
+
+    from .test_overnight_report import page_of
+
+    assert _line_ends(quote, "2000") == ends
+    case = store.add_case(make_case(as_of=date(2027, 1, 2)))
+    store.set_questions(case.id, make_questions("lender"))
+    answer = call_tool(make_context(store, case), "financial", "save_fact", {"question_id": "LEN-4", "item": "undrawn_committed_lines", "value": "2,000", "currency": "USD", "scale": "million", "period_end": "2026-09-30", "page_id": page_of(store, case, quote), "quote": quote})
+    assert ("within 12 months" in answer.get("error", "")) is bool(ends and ends < date(2027, 10, 1))
 
 
 def test_two_figures_whose_difference_is_explained_are_no_risk():

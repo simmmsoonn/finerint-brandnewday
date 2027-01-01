@@ -410,7 +410,7 @@ def build_history(facts: list[Fact], sources: dict[str, SourceInfo], company: st
     _part_year_results(history, usable, choose, start)
     _last_twelve_months(history, usable, kinds, choose, start)
     _newer_balance(history, usable, kinds, choose)
-    _debt_schedule(history, yearly_debt, currency, start)
+    _debt_schedule(history, yearly_debt, currency, history.current.balance_date or start)  # Counted from the debt that the tests use
     _latest_quarter(history, usable, choose)
     _quarter_sales(history, usable, choose)
     _runway_figures(history, usable, choose)

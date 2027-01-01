@@ -88,7 +88,7 @@ figures:
   debt_due_by_year: {kind: balance, text: "Principal due in one later year on ALL debt: loans, bonds and finance leases, on the agreed schedule. Save one fact for each year, with period_end = the end of that year. Leave it out if the table covers only some of the debt"}
   debt_repayable_on_demand: {kind: balance, text: "Loans that the bank can call back at any time (repayable on demand clause): the full amount, which the accounts show as current"}
   on_demand_due_after_12m: {kind: balance, text: "Of the loans repayable on demand, the part that isn't due within 12 months on the agreed repayment schedule. Leave it out if the loan has no schedule, such as an overdraft, or the schedule isn't given"}
-  undrawn_committed_lines: {kind: balance, text: "Undrawn BANK credit lines stated to be committed and not expiring within 12 months. Never a loan promised by an owner or director"}
+  undrawn_committed_lines: {kind: balance, text: "Undrawn BANK credit lines stated to be committed and not expiring within 12 months. If the table gives a date and a length, such as 5 years, work out the end date first. Never a loan promised by an owner or director"}
   undrawn_lines_unconfirmed: {kind: balance, text: "Undrawn BANK credit lines where the report doesn't say whether they are committed. Never a loan promised by an owner or director"}
   committed_lines_years: {kind: count, rare: true, text: "Whole years until the committed undrawn bank lines expire, counted from the balance sheet date"}
   undrawn_owner_loan: {kind: balance, rare: true, text: "Undrawn loan or support promised by an owner or director. It isn't a bank line"}
