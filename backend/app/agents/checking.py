@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 from ..rules.compare import compare
 from ..rules.engine import has_loan_request, is_secured
 from ..rules.figures import code, same_company
+from ..rules.lacking import before, has, lacking, words_for, year_ends
 from ..rules.verdict import applies
 from ..data.quotes import find_quote, number_in_quote
 from ..schemas import Fact, Page, Question
@@ -264,6 +265,7 @@ def settle(ctx: "Context", differences: list[dict[str, Any]]) -> None:
                                settling_action=f"Ask the company to reconcile the two figures for {one.item.replace('_', ' ')}")
     if ctx.round > 1:
         ask_for_key_figures(ctx)
+        note_missing_cash(ctx)
     gaps = {gap.question_id for gap in ctx.store.gaps(ctx.case_id)}
     for question in ctx.store.questions(ctx.case_id):
         may_verify, open_conflict, count = evidence_status(ctx, question.id)
@@ -311,7 +313,7 @@ def worth_another_round(ctx: "Context") -> bool:
     """Search again only while rounds are left and something that decides the case is open."""
     if ctx.round >= config()["limits"]["research_rounds"] or ctx.out_of_time():
         return False
-    if ctx.round == 1 and (missing_key_figures(ctx) or missing_interim(ctx) or any(loose_ends(ctx).values())):
+    if ctx.round == 1 and (missing_key_figures(ctx) or missing_interim(ctx) or missing_history(ctx) or any(loose_ends(ctx).values())):
         return True
     return any(question.critical and question.status not in ("verified", "single_source") for question in relevant_questions(ctx))
 
@@ -382,9 +384,9 @@ def missing_interim(ctx: "Context") -> tuple[str, list[str]] | None:
         end = date(end.year, end.month, monthrange(end.year, end.month)[1])
         if end > case.as_of_date or not any(document.published_on is None or document.published_on > closed for document in papers):
             return None
-    before = [fact for fact in mine if length(fact) and length(fact) < 350 and 350 <= (end - fact.period_end).days <= 380]
+    earlier = [fact for fact in mine if length(fact) and length(fact) < 350 and 350 <= (end - fact.period_end).days <= 380]
     now_missing = [item for item in _HALF if item in have and not any(fact.item == item and fact.period_end == end for fact in parts)]
-    then_missing = [item for item in _HALF if item in have and not any(fact.item == item for fact in before)]
+    then_missing = [item for item in _HALF if item in have and not any(fact.item == item for fact in earlier)]
     at_end = {fact.item for fact in mine if fact.period_end == end}
     sheet = [names[0] for names in _AT_DATE if set(names) & have and not set(names) & at_end]
     if not (now_missing or then_missing or sheet):
@@ -392,6 +394,60 @@ def missing_interim(ctx: "Context") -> tuple[str, list[str]] | None:
     wanted = [*(f"{item} for the months from {closed + timedelta(days=1)} to {end}" for item in now_missing), *(f"{item} for the same months a year earlier" for item in then_missing), *(f"{item} at {end}" for item in sheet)]
     where = "; ".join(f"document_id {document.id} ({document.title[:80]})" for document in papers[:3])
     return f"The ratios need the last 12 months, and these interim figures aren't saved yet. Read them from {where}. An interim statement prints both years side by side: {'; '.join(wanted)}", list(dict.fromkeys([*now_missing, *then_missing, *sheet]))
+
+
+def missing_history(ctx: "Context") -> tuple[str, list[str]] | None:
+    """Figures of the last three full years, of the newest quarter, and of the ratios that every report shows, if they aren't stored (A4.2, E1, A4.7).
+
+    (A brief for the researcher, the figure names), or None. A report prints two years, so the third one comes from a five-year summary or the report before.
+    """
+    case, rule = ctx.case, config()["history_figures"]
+    if case.company_type != "ordinary" or case.goal not in ("lender", "equity"):
+        return None
+    sources = page_sources(ctx)
+    mine = [fact for fact in ctx.store.facts(ctx.case_id) if fact.value is not None and fact.scope == "group" and same_company(fact.company, case.company.legal_name) and sources[fact.page_id][0].tier in ("A", "B")]
+    ends, parts, names = year_ends(mine, case.company.legal_name), [], []
+    if not ends:
+        return None
+    usual = {fact.item for fact in mine if fact.period_end == ends[0]}
+    older = before(ends[0], rule["years"] - 1)
+    if gone := [item for item in rule["items"] if item in usual and not has(mine, item, older)]:
+        parts.append(f"The third year back is missing: {', '.join(words_for(item, older) for item in gone)}. A five-year or financial summary in the annual report has some of them, and the annual report for {older.year + 1} or {older.year} has the rest")
+        names += gone
+    quarter = [fact for fact in mine if fact.item in rule["quarter"] and fact.period_start and 80 <= (fact.period_end - fact.period_start).days <= 100 and fact.period_end > ends[0]]
+    papers = [document for document in ctx.store.documents(ctx.case_id) if document.document_type == "results_announcement" and document.tier in ("A", "B") and document.published_on and (document.published_on - ends[0]).days > 100]
+    if papers and (gone := [item for item in rule["quarter"] if not any(fact.item == item for fact in quarter)]):
+        newest = max(papers, key=lambda document: document.published_on)
+        parts.append(f"From document_id {newest.id} ({newest.title[:80]}), the newest quarter with the same quarter a year earlier, each as its own fact with period_start and period_end: {', '.join(gone)}")
+        names += gone
+    found = {pair for needs in lacking(case.goal, case.company_type, case.company.legal_name, mine).values() for pair in needs if pair[1] is None or pair[1] >= before(ends[0], 1)}
+    if found:
+        parts.append(f"These figures are normally in the annual report, and a ratio needs each one: {'; '.join(sorted(words_for(item, end) for item, end in found))}")
+        names += [item for item, _ in found]
+    return (". ".join(parts), list(dict.fromkeys(names))) if parts else None
+
+
+def note_missing_cash(ctx: "Context") -> None:
+    """A change in working capital that no source prints is a gap with its period, never an estimate (A4.7). Without it, the value of the shares is less certain."""
+    case = ctx.case
+    if case.goal != "equity" or case.company_type != "ordinary":
+        return
+    sources = page_sources(ctx)
+    mine = [fact for fact in ctx.store.facts(ctx.case_id) if fact.value is not None and fact.period_start and fact.period_end and fact.scope == "group" and same_company(fact.company, case.company.legal_name) and sources[fact.page_id][0].tier in ("A", "B")]
+    home = next((rule["id"] for rule in checklist(case.goal) if "working_capital_change" in figures_for(rule, case.company_type)), None)
+    if home is None or home not in {question.id for question in ctx.store.questions(ctx.case_id)}:
+        return
+    have = {fact.period_end for fact in mine if fact.item == "working_capital_change"}
+    known = {gap.item for gap in ctx.store.gaps(ctx.case_id)}
+    cash = [fact for fact in mine if fact.item == "operating_cash_flow"]
+    whole = [fact for fact in cash if 350 <= (fact.period_end - fact.period_start).days <= 380]
+    newest = max((fact.period_end for fact in whole), default=None)
+    wanted = [fact for fact in whole if newest and (newest - fact.period_end).days <= 370] + [fact for fact in cash if newest and fact.period_end > newest and abs((fact.period_start - newest).days) <= 3]
+    for fact in sorted({fact.period_end: fact for fact in wanted}.values(), key=lambda fact: fact.period_end, reverse=True):
+        part = fact not in whole
+        item = f"Change in working capital for {'the months' if part else 'the year'} to {fact.period_end.day} {fact.period_end:%B %Y}"
+        if fact.period_end not in have and item not in known:
+            ctx.store.add_gap(ctx.case_id, question_id=home, item=item, reason="not_disclosed" if part else "not_found", tried=["The notes to the accounts"], request="Provide the note that goes from profit to cash generated from operations for this period")
 
 
 def reconciliation_pages(ctx: "Context") -> list[tuple[Page, str]]:

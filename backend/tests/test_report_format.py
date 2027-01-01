@@ -210,7 +210,7 @@ def test_one_peer_under_two_names_counts_once(store):
     """A live run counted Kuaishou twice, and the median moved."""
     from app.rules.figures import SourceInfo, build_history
     case = listed_case(store)
-    made = [SimpleNamespace(id=f"f{number}", item="peer_pe", company=name, value=value, scale="one", unit="ratio", currency=None, scope="group", text_value=None, period_end=None, period_start=None) for number, (name, value) in enumerate([("Kuaishou", "11.3"), ("Kuaishou Technology", "11.3"), ("Baidu (9888.HK)", "15.9"), ("Baidu (SEHK:9888)", "16"), ("Bank of China", "5"), ("Bank of China (Hong Kong) Insurance", "7")])]
+    made = [SimpleNamespace(id=f"f{number}", item="peer_pe", company=name, value=value, scale="one", unit="ratio", currency=None, scope="group", text_value=None, quote="", period_end=None, period_start=None) for number, (name, value) in enumerate([("Kuaishou", "11.3"), ("Kuaishou Technology", "11.3"), ("Baidu (9888.HK)", "15.9"), ("Baidu (SEHK:9888)", "16"), ("Bank of China", "5"), ("Bank of China (Hong Kong) Insurance", "7")])]
     peers = build_history(made, {fact.id: SourceInfo("C") for fact in made}, case.company.legal_name).peers
     assert list(peers) == ["Kuaishou", "Baidu (9888.HK)", "Bank of China", "Bank of China (Hong Kong) Insurance"]
 

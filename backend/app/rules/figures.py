@@ -219,6 +219,20 @@ def _rank(fact: Fact, sources: dict[str, SourceInfo], prefer: frozenset[str]) ->
     return (fact.id not in prefer, {"group": 0, "company": 1, "segment": 2}[fact.scope], _wrong_row(fact), TIER_ORDER[source.tier], not fact.restated, newest, not _own_label(fact), _caution(fact), fact.id)
 
 
+_FORWARD = re.compile(r"\b(forward|fwd|forecast\w*|estimate[ds]?|projected|prospective|consensus|ntm|next[- ](twelve|12|year)\w*|expected earnings|one-year ahead)\b|\b(20[2-9]\d|fy\s?\d\d)\s?[ef]\b|预测|預測|预期|預期|动态市盈率|動態市盈率", re.I)
+_TRAILING = re.compile(r"\b(ttm|ltm|trailing|historical?|last (twelve|12) months|latest (twelve|12) months|past earnings)\b|静态|靜態|滚动|滾動|历史|歷史", re.I)
+
+
+def is_trailing(*said: str | None) -> bool:
+    return bool(_TRAILING.search(" ".join(text for text in said if text)))
+
+
+def forward_multiple(*said: str | None) -> bool:
+    """Whether a multiple rests on forecast earnings. Such a one is never set against the company's past earnings (A4.4)."""
+    words = " ".join(text for text in said if text)
+    return bool(_FORWARD.search(words)) and not (_TRAILING.search(words) and not re.search(r"\bforward\b|\b20[2-9]\d\s?[ef]\b", words, re.I))
+
+
 def peer_name(known: dict[str, dict[str, Fig]], company: str, item: str, value: Decimal) -> str:
     """One name for each peer. "Baidu (9888.HK)" and "Baidu (SEHK:9888)" are one company, and so are "Kuaishou" and "Kuaishou Technology" with the same ratio. Counted twice, a peer would move the median."""
     bare = lambda name: company_words(re.sub(r"\s*\([^)]*\)", "", name))  # noqa: E731
@@ -242,6 +256,9 @@ def build_history(facts: list[Fact], sources: dict[str, SourceInfo], company: st
             continue
         tier = sources.get(fact.id, SourceInfo("D")).tier
         if fact.item.startswith("peer_"):
+            if fact.item in ("peer_pe", "peer_ev_ebitda", "peer_price_to_book") and forward_multiple(fact.text_value, fact.quote):
+                history.notes.append(f"{fact.company}: a multiple of forecast earnings isn't used")
+                continue
             if (value := fact_amount(fact)) is not None:
                 history.peers.setdefault(peer_name(history.peers, fact.company, fact.item, value), {}).setdefault(fact.item, Fig(value, (fact.id,)))
             continue
@@ -285,6 +302,8 @@ def build_history(facts: list[Fact], sources: dict[str, SourceInfo], company: st
                 notes.append(f"{item} is for the company alone, not the group")
             if sources.get(fact.id, SourceInfo("D")).tier == "D":
                 notes.append(f"{item} is the company's own claim (Tier D)")
+            if item == "depreciation_amortisation" and "covers intangible assets only" in (fact.text_value or ""):
+                notes.append(f"Amortisation for the part-year to {fact.period_end} covers intangible assets only, without land use rights")
             history.chosen[(item, label)] = fact.id
             return Fig(value, (fact.id,), False, tuple(notes))
         return None

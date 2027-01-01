@@ -1,0 +1,309 @@
+"""One test or more for each fix of Hans's list of 2 January 2027 (Y1 to Y15 and Y18). The figures of the two Tencent notes are the real ones."""
+import re
+from datetime import date
+from decimal import Decimal
+from types import SimpleNamespace
+
+import pytest
+
+from app.agents.checking import ask_for_key_figures, missing_history, note_missing_cash
+from app.agents.research import fill_statements
+from app.rules.figures import Fig, Figures, History, SourceInfo, build_history, forward_multiple
+from app.rules.lacking import lacking, words_for
+from app.rules.lender import clean_base, rent_is_taken_off, uses_us_rules
+from app.rules.results import history_lines, latest_lines
+from app.tools import call_tool
+from app.tools.statements import cash_notes, current_totals, expense_notes, quarter_results, share_counts, statement_figures, summary_years
+
+from .builders import fact
+from .conftest import make_case, make_questions
+from .fakes import make_context
+from .test_fix_list import listed_case
+
+D = Decimal
+NOTE = """Notes to the Consolidated Financial Statements
+For the year ended 31 December 2025
+43 NOTE TO CONSOLIDATED STATEMENT OF CASH FLOWS
+(a) Reconciliation of net profit to cash generated from operations:
+2025 2024
+RMB’Million RMB’Million
+Profit for the year 229,801 196,467
+Adjustments for:
+Income tax expense 47,448 45,018
+Net gains on disposals and deemed disposals of investee companies (4,942) (12,810)
+Dividend income (1,797) (715)
+Depreciation of property, plant and equipment, investment properties and
+right-of-use assets 32,799 27,332
+Amortisation of intangible assets and land use rights 33,229 28,881
+Net gains on disposals of intangible assets, land use rights, property,
+plant and equipment, construction in progress and right-of-use assets (211) (194)
+Interest income (16,909) (16,004)
+Interest and related expenses 13,456 12,447
+Equity-settled share-based compensation expenses 25,660 20,702
+Share of (profit)/loss of associates and joint ventures, net (23,740) (25,176)
+Impairment (reversals)/provisions for investments in associates, investments in
+joint ventures and others (4,902) 8,420
+Net fair value gains on FVPL and other financial instruments (2,735) (2,641)
+Net impairment of intangible assets, land use rights, right-of-use assets,
+investment properties and property, plant and equipment 2,436 1,563
+Exchange losses/(gains), net 1,674 (466)
+Changes in working capital:
+Accounts receivable (1,242) (1,048)
+Inventories (89) 20
+Prepayments, deposits and other assets 17,007 2,632
+Accounts payable 13,741 10,872
+Other payables and accruals (18,745) (6,765)
+Other tax liabilities (331) (363)
+Deferred revenue 6,143 16,533
+Cash generated from operations 347,751 304,705
+262 Tencent Holdings Limited"""
+HALF = """Notes to the Interim Financial Information
+7 EXPENSES BY NATURE
+Unaudited Unaudited
+Three months ended 30 June Six months ended 30 June
+2026 2025 2026 2025
+RMB’Million RMB’Million RMB’Million RMB’Million
+Transaction costs (Note (a)) 34,090 33,057 69,743 67,080
+Content costs (excluding amortisation
+of intangible assets) 19,045 16,803 36,067 32,939
+Depreciation of property, plant and equipment,
+investment properties and right-of-use assets 11,161 7,651 21,062 14,441
+Promotion and advertising expenses 9,191 6,693 17,907 11,783
+Amortisation of intangible assets
+(Note (c) and Note 14) 6,826 8,092 14,964 16,120
+Note:"""
+INCOME = """CONSOLIDATED INCOME STATEMENT
+For the year ended 31 December 2025
+2025 2024
+RMB’Million RMB’Million
+Operating profit 241,562 208,099
+Profit before income tax 277,249 241,485
+Income tax expense (47,448) (45,018)
+Profit for the year 229,801 196,467"""
+CASH = """CONSOLIDATED STATEMENT OF CASH FLOWS
+For the year ended 31 December 2025
+2025 2024
+RMB’Million RMB’Million
+Net cash flows generated from operating activities 303,052 258,521
+Income tax paid (41,000) (39,000)
+Dividends paid (37,000) (29,000)"""
+SUMMARY = """Financial Summary
+CONDENSED CONSOLIDATED STATEMENTS OF COMPREHENSIVE INCOME
+Year ended 31 December
+2021 2022 2023 2024 2025
+RMB’Million RMB’Million RMB’Million RMB’Million RMB’Million
+Revenues 560,118 554,552 609,015 660,257 751,766
+Operating profit 124,656 110,827 160,074 208,099 241,562
+Profit before income tax 248,062 210,225 161,324 241,485 277,249
+Profit for the year 227,810 188,709 118,048 196,467 229,801
+CONDENSED CONSOLIDATED STATEMENTS OF FINANCIAL POSITION
+As at 31 December
+2021 2022 2023 2024 2025
+RMB’Million RMB’Million RMB’Million RMB’Million RMB’Million
+Current assets 484,812 565,989 518,446 496,180 595,460
+Current liabilities 403,098 434,204 352,157 396,909 412,751"""
+QUARTER = """CONDENSED CONSOLIDATED INCOME STATEMENT
+RMB in millions, unless specified
+Unaudited
+3Q2026 3Q2025 2Q2026
+Revenues 207,336 192,869 204,785
+Gross margin 56% 56% 58%
+Operating profit 59,147 63,554 67,276
+Profit before income tax 74,191 74,728 69,690
+Income tax expense (9,052) (9,785) (11,713)
+Profit for the period 65,139 64,943 57,977"""
+AS_OF = date(2027, 1, 1)
+
+
+def found(lines):
+    return {(line.item, line.end): line for line in lines}
+
+
+# ------------------------------------------------------------------ Y1
+@pytest.mark.parametrize("said, american", [
+    ("IFRS. The page does not state that they are not prepared under US GAAP.", False), ("The accounts are not prepared under US GAAP", None), ("IFRS, which differs from US GAAP", False), ("Prepared in accordance with HKFRS, and not with US GAAP", False),
+    ("The accounts are prepared under US GAAP", True), ("US GAAP", True), ("accounting principles generally accepted in the United States of America (U.S. GAAP)", True), ("US GAAP, not IFRS", True), ("IFRS", False), ("The company is listed in the United States", False),
+    ("IFRS, with a reconciliation to US GAAP", False)])
+def test_y1_only_accounts_that_follow_us_rules_get_the_us_lease_rule(said, american):
+    assert uses_us_rules(said) is american
+    figures = Figures("2025", {name: Fig(D(value)) for name, value in {"adjusted_ebitda": 100, "short_term_debt": 50, "long_term_debt": 50, "lease_liabilities_due_12m": 10, "lease_liabilities_noncurrent": 20, "cash_unrestricted": 30}.items()})
+    history = History(figures, words={"accounting_rules": (said, "f1")})
+    assert rent_is_taken_off(figures, history) is bool(american)
+    due = clean_base(figures, history).debt_due
+    assert due.value == (50 if american else 60)
+    assert any("isn't clear which accounting rules" in note for note in due.notes) is (american is None)
+
+
+# ------------------------------------------------------------------ Y3 and Y18
+def test_y3_y18_the_note_is_added_up_by_code():
+    lines = found(cash_notes([("p263", NOTE)]))
+    wanted = {("working_capital_change", 2025): 16484, ("working_capital_change", 2024): 21881, ("depreciation_amortisation", 2025): 66028, ("depreciation_amortisation", 2024): 56213}
+    assert {(item, end.year): int(line.amount) for (item, end), line in lines.items()} == wanted
+    change = lines["working_capital_change", date(2025, 12, 31)]
+    assert (change.currency, change.scale, change.start) == ("RMB", "million", date(2025, 1, 1)) and change.row.startswith("Accounts receivable (1,242)") and change.row.endswith("Deferred revenue 6,143 16,533")
+    worn = lines["depreciation_amortisation", date(2025, 12, 31)]
+    assert worn.row.startswith("Depreciation of property") and "32,799" in worn.sum and "33,229" in worn.sum  # The label of two lines is whole
+
+
+@pytest.mark.parametrize("old, new", [("Deferred revenue 6,143 16,533\n", ""), ("right-of-use assets 32,799 27,332\n", ""), ("Inventories (89) 20", "Inventories 89 20"), ("Cash generated from operations 347,751", "Cash generated from operations 340,000")])
+def test_y3_a_row_that_was_missed_stops_the_save(old, new):
+    """Every row has to add up to the printed cash. Half the depreciation would be worse than none."""
+    lines = cash_notes([("p", NOTE.replace(old, new))])
+    assert not any(line.end.year == 2025 for line in lines)
+
+
+def test_y3_a_subtotal_and_a_cash_outflow():
+    page = """CONSOLIDATED STATEMENT OF CASH FLOWS
+For the year ended December 31, 2025
+2025 2024
+HK$’000 HK$’000
+OPERATING ACTIVITIES
+Profit before tax 5,141,237 4,663,532
+Adjustments for:
+Depreciation and amortization 2,135,977 1,854,178
+Interest income (53,636) (75,204)
+Operating cash flows before movements in working capital 7,223,578 6,442,506
+Increase in inventories (23,536) (28,541)
+Increase in trade receivables (774,204) (281,513)
+Cash generated from operations 6,425,838 6,132,452"""
+    lines = found(cash_notes([("p", page)]))
+    assert lines["working_capital_change", date(2025, 12, 31)].amount == -797740 and lines["depreciation_amortisation", date(2025, 12, 31)].amount == 2135977  # The sign stays: it used cash
+
+
+def test_y18_the_half_year_says_what_its_amortisation_covers():
+    lines = found(expense_notes([("p48", HALF)]))
+    assert {(str(end), int(line.amount)) for (_, end), line in lines.items()} == {("2026-06-30", 36026), ("2025-06-30", 30561)}
+    assert "covers intangible assets only, without land use rights" in lines["depreciation_amortisation", date(2026, 6, 30)].sum
+    assert expense_notes([("p", HALF.replace("Amortisation of intangible assets\n(Note (c) and Note 14) 6,826 8,092 14,964 16,120\n", ""))]) == []  # One of the two alone is never the total
+
+
+def tencent(store, *pages, **intake):
+    case = listed_case(store, as_of=AS_OF)
+    store.set_questions(case.id, make_questions("equity", status="open"))
+    store.add_document(case.id, title="2025 annual report", kind="upload", document_type="annual_report", tier="A", content="".join(pages).encode(), pages=[{"text": text} for text in pages], published_on=date(2026, 4, 1))
+    return make_context(store, case), case
+
+
+def test_y3_y18_a_run_saves_the_totals_with_their_rows(store):
+    ctx, case = tencent(store, INCOME, CASH, NOTE)
+    page = next(page for page in store.pages(case.id) if "Amortisation of intangible" in page.text)
+    asked = {"question_id": "EQ-3", "item": "depreciation_amortisation", "currency": "RMB", "scale": "million", "period_start": "2025-01-01", "period_end": "2025-12-31", "page_id": page.id}
+    assert "isn't in the quote" in call_tool(ctx, "financial", "save_fact", {**asked, "value": "66,028", "quote": "Amortisation of intangible assets and land use rights 33,229 28,881"})["error"]  # An agent still can't save a sum
+    call_tool(ctx, "financial", "save_fact", {**asked, "value": "33,229", "quote": "Amortisation of intangible assets and land use rights 33,229 28,881"})  # One row under the name of the total
+    assert fill_statements(ctx) > 6
+    saved = {(fact.item, fact.period_end.year): fact for fact in store.facts(case.id) if fact.period_end}
+    assert saved["working_capital_change", 2025].value == "16484" and saved["working_capital_change", 2024].value == "21881"
+    whole = [fact for fact in store.facts(case.id) if fact.item == "depreciation_amortisation" and fact.period_end.year == 2025]
+    assert [fact.value for fact in whole] == ["66028"] and "32,799" in whole[0].text_value and "Accounts receivable" in saved["working_capital_change", 2025].quote
+    note_missing_cash(ctx)
+    assert not any("working capital" in gap.item for gap in store.gaps(case.id))
+    assert fill_statements(ctx) == 0
+
+
+def test_y3_without_the_note_it_is_a_gap_and_never_an_estimate(store):
+    ctx, case = tencent(store, INCOME, CASH)
+    fill_statements(ctx)
+    note_missing_cash(ctx)
+    assert not any(fact.item == "working_capital_change" for fact in store.facts(case.id))
+    assert [gap.item for gap in store.gaps(case.id) if "working capital" in gap.item] == ["Change in working capital for the year to 31 December 2025", "Change in working capital for the year to 31 December 2024"]
+
+
+def test_y18_the_note_names_the_figure_that_is_really_missing():
+    base = lambda **values: clean_base(Figures("2025", {name: Fig(D(value)) for name, value in values.items()})).ebitda  # noqa: E731
+    assert any("because depreciation and amortisation weren't found" in note for note in base(adjusted_ebitda=300, operating_profit=200).notes)
+    assert any("because operating profit wasn't found" in note for note in base(adjusted_ebitda=300, depreciation_amortisation=60).notes)
+    assert base(adjusted_ebitda=300, operating_profit=200, depreciation_amortisation=60).value == 260  # The unadjusted EBITDA is used (A3.2)
+
+
+# ------------------------------------------------------------------ Y4
+def test_y4_three_years_from_the_companys_own_summary(store):
+    lines = found(summary_years([("p4", SUMMARY)]))
+    assert lines["revenue", date(2023, 12, 31)].value == "609,015" and lines["net_profit", date(2023, 12, 31)].value == "118,048" and lines["current_assets", date(2025, 12, 31)].value == "595,460"
+    ctx, case = tencent(store, SUMMARY, INCOME, CASH, NOTE)
+    fill_statements(ctx)
+    documents = {page.id: store.documents(case.id)[0] for page in store.pages(case.id)}
+    table = history_lines(store.facts(case.id), documents, case)
+    assert [period.end.year for period in table.periods] == [2023, 2024, 2025]
+    brief, names = missing_history(ctx)  # Cash flow of the third year isn't in the summary
+    assert "31 December 2023" in brief and "operating_cash_flow" in names and "revenue" not in names
+
+
+def test_y4_a_summary_that_disagrees_with_the_statements_is_not_used(store):
+    ctx, case = tencent(store, SUMMARY.replace("208,099 241,562", "208,099 999,999"), INCOME)
+    fill_statements(ctx)
+    assert not any(fact.period_end.year == 2023 for fact in store.facts(case.id) if fact.period_end)
+
+
+def test_y4_the_newest_quarter_beside_the_same_one_a_year_earlier(store):
+    lines = quarter_results([("p5", QUARTER)])
+    assert {(line.item, str(line.start), str(line.end), line.value) for line in lines if line.item == "revenue"} == {("revenue", "2026-07-01", "2026-09-30", "207,336"), ("revenue", "2025-07-01", "2025-09-30", "192,869")}
+    ctx, case = tencent(store, INCOME, QUARTER)
+    fill_statements(ctx)
+    documents = {page.id: store.documents(case.id)[0] for page in store.pages(case.id)}
+    table = latest_lines(store.facts(case.id), documents, case)
+    assert [str(period.end) for period in table.periods] == ["2025-09-30", "2026-09-30"] and {line.name for line in table.lines if None not in line.values} >= {"Revenue", "Operating profit", "Net profit"}
+
+
+def test_y4_a_row_of_free_cash_flow_never_mixes_two_definitions():
+    """Tencent's own figure for a quarter also takes off content and leases. Beside a year that code worked out, it looked far weaker than it was."""
+    from app.rules.results import Period, _Facts, _line
+    rule = {"name": "Free cash flow", "items": ["free_cash_flow"], "less_from": ["operating_cash_flow", "capital_spending"]}
+    case = make_case("equity", as_of=AS_OF)
+    year = lambda item, value, last: fact(item, value, case=case, page="p", end=date(last, 12, 31))  # noqa: E731
+    facts = [year("operating_cash_flow", "300", 2024), year("capital_spending", "100", 2024), year("operating_cash_flow", "330", 2025), year("capital_spending", "110", 2025), year("free_cash_flow", "150", 2025)]
+    held = _Facts(facts, {"p": SimpleNamespace(tier="A", published_on=None)}, case)
+    line = _line(rule, [Period(date(2024, 12, 31)), Period(date(2025, 12, 31))], held)
+    assert [int(value) for value in line.values] == [200000000, 220000000] and line.name == "Free cash flow"
+    stated = _line(rule, [Period(date(2025, 12, 31))], _Facts(facts[-1:], {"p": SimpleNamespace(tier="A", published_on=None)}, case))
+    assert [int(value) for value in stated.values] == [150000000] and stated.name == "Free cash flow, as the company states it"
+
+
+# ------------------------------------------------------------------ Y5
+@pytest.mark.parametrize("words, forward", [("UBS 2026E forward P/E of 15.1x for NetEase", True), ("2027F PE(x) 12.0", True), ("consensus P/E 14", True), ("P/E (TTM) 16.4", False), ("trailing P/E of 16.4, forward P/E of 13.0", True), ("P/E of 16.4 on last year's earnings", False), ("预测市盈率 12", True), ("Trailing 12 months P/E 18, analyst estimates aside", False)])
+def test_y5_forward_multiples_are_known(words, forward):
+    assert forward_multiple(words) is forward
+
+
+def test_y5_a_forward_multiple_is_not_saved_as_a_peer(store):
+    ctx, case = tencent(store, "Peers on 1 December 2026\nCompany 2026F PE(x)\nNetEase 15.1\nBaidu P/E (TTM) 11.9")
+    page = store.pages(case.id)[0].id
+    asked = {"question_id": "EQ-3", "item": "peer_pe", "unit": "ratio", "page_id": page, "period_end": "2026-12-01"}
+    assert "forecast earnings" in call_tool(ctx, "goal", "save_fact", {**asked, "company": "NetEase", "value": "15.1", "quote": "NetEase 15.1"})["error"]  # Only the heading says so
+    assert "fact_id" in call_tool(ctx, "goal", "save_fact", {**asked, "company": "Baidu", "value": "11.9", "quote": "Baidu P/E (TTM) 11.9"})
+    assert "period_end" in call_tool(ctx, "goal", "save_fact", {**asked, "company": "Baidu", "value": "11.9", "quote": "Baidu P/E (TTM) 11.9", "period_end": None})["error"]
+    made = [SimpleNamespace(id=f"f{number}", item="peer_pe", company=name, value="15", scale="one", unit="ratio", currency=None, scope="group", text_value=words, quote="15", period_end=None, period_start=None) for number, (name, words) in enumerate([("NetEase", "forecast 2026 P/E"), ("Baidu", "trailing P/E")])]
+    assert list(build_history(made, {fact.id: SourceInfo("C") for fact in made}, case.company.legal_name).peers) == ["Baidu"]  # Also for facts that were saved before
+
+
+# ------------------------------------------------------------------ Y11
+def test_y11_the_exact_figure_is_named():
+    case = make_case("equity", as_of=AS_OF)
+    year = at = lambda item, value, last: fact(item, value, case=case, end=date(last, 12, 31))  # noqa: E731
+    facts = [year("revenue", "100", 2025), year("revenue", "90", 2024), at("receivables", "10", 2025), at("shares_outstanding", "5", 2025), at("current_assets", "50", 2025)]
+    missing = lacking("equity", "ordinary", facts[0].company, facts)
+    assert [words_for(*pair) for pair in missing["E2"]] == ["trade receivables at 31 December 2024"]
+    assert [words_for(*pair) for pair in missing["E6"]] == ["shares outstanding at 31 December 2024"] and [item for item, _ in missing["L6"]] == ["current_liabilities"]
+    assert lacking("equity", "bank", facts[0].company, facts) == {}
+
+
+def test_y11_totals_without_a_label_and_share_counts():
+    page = """CONSOLIDATED STATEMENT OF FINANCIAL POSITION
+As at 31 December 2025
+2025 2024
+RMB’Million RMB’Million
+Current assets
+Inventories 530 440
+Accounts receivable 31 49,930 48,203
+Cash and cash equivalents 141,041 132,519
+191,501 181,162
+Total assets 2,038,986 1,780,995"""
+    lines = found(current_totals([("p", page)]))
+    assert lines["current_assets", date(2025, 12, 31)].value == "191,501"
+    assert current_totals([("p", page.replace("191,501 181,162", "191,901 181,562"))]) == []  # Not the sum of its rows
+    assert found(statement_figures([("p", page)])).get(("receivables", date(2024, 12, 31))) is not None or "receivables" in {line.item for line in statement_figures([("p", page + "\nTotal equity 1,241,065 1,053,896\nTotal liabilities 797,921 727,099")])}
+    shares = """33 SHARE CAPITAL
+As at 31 December 2025 and 2024, the authorised share capital of the Company comprised 50,000,000,000 ordinary
+Number of issued shares
+At 1 January 2025 9,224,914,953 – 43,079
+At 31 December 2025 9,120,235,999 – 63,796"""
+    assert {str(line.end): line.value for line in share_counts([("p", shares)])} == {"2024-12-31": "9,224,914,953", "2025-12-31": "9,120,235,999"}  # Never the 50 billion that are allowed

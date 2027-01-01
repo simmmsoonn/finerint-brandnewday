@@ -8,6 +8,7 @@ from __future__ import annotations
 import re
 import time
 import unicodedata
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from typing import TYPE_CHECKING, Any
 from urllib.parse import unquote, urljoin, urlsplit
@@ -172,7 +173,7 @@ def own_reports(ctx: "Context") -> list[tuple[str, int, str, str]]:
         label = label_of(words, address, as_of)
         if label and not _published_by(label, as_of):
             return  # Such as the 2025 annual report for a case fixed at December 2025
-        if label and not blocked_site(address) and as_of.year - label[1] <= 2:
+        if label and not blocked_site(address) and as_of.year - label[1] <= (3 if label[0] == "annual" else 2):
             reports.setdefault(label, (address, words))
 
     def crawl(pages: int) -> None:
@@ -227,6 +228,8 @@ def own_reports(ctx: "Context") -> list[tuple[str, int, str, str]]:
         chosen.append(first)
     recent = as_of.year if as_of.month >= 9 else as_of.year - 1
     chosen += [(kind, newest(kind)) for kind in ("interim", "quarter") if newest(kind) > (first[1] if first else 0) and newest(kind) >= recent]
+    if first and first[0] == "annual" and ctx.case.goal != "startup" and ("annual", first[1] - 1) in reports:
+        chosen.append(("annual", first[1] - 1))  # A report prints two years. The rules compare and average three (E1, A4.7)
     return [(kind, year, *reports[kind, year]) for kind, year in chosen]
 
 
@@ -237,11 +240,23 @@ def import_own_reports(ctx: "Context") -> tuple[list[Any], list[dict[str, Any]]]
     names = {"annual": "annual report", "results": "annual results", "interim": "interim report", "quarter": "quarterly report"}
     before, until, stored = {document.id for document in ctx.store.documents(ctx.case_id)}, time.monotonic() + config()["limits"]["own_report_seconds"], []
     unread: list[dict[str, Any]] = []
-    for kind, year, address, _ in own_reports(ctx):
+    found = own_reports(ctx)
+
+    def fetch(entry: tuple[str, int, str, str]) -> dict[str, Any] | None:
+        kind, year, address, _ = entry
         if time.monotonic() > until:
-            break
+            return None
         ctx.search_hits.setdefault(address, SearchHit(f"{ctx.case.company.legal_name} {names[kind]} {year}", address, "", None))
-        answer = call_tool(ctx, "financial", "fetch_page", {"url": address, "about": names[kind]})
+        return call_tool(ctx.child(), "financial", "fetch_page", {"url": address, "about": names[kind]})
+
+    with ThreadPoolExecutor(max(len(found), 1), thread_name_prefix="reports") as pool:  # A person waits for the plan, and most of the time is the network
+        answers = list(pool.map(fetch, found))
+    newest = max((year for kind, year, *_ in found if kind == "annual"), default=0)
+    for (kind, year, address, _), answer in zip(found, answers):
+        if answer is None:
+            continue
+        if kind == "annual" and year < newest and "error" in answer:
+            continue  # Only a help. Nobody has to be asked for it
         if answer.get("document_id") and answer["document_id"] not in before:
             stored.append(ctx.store.document(ctx.case_id, answer["document_id"]))
         elif "error" in answer:

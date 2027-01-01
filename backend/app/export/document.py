@@ -117,7 +117,7 @@ class _Drawer:
         side = f'<p>Confidence</p><p class="num">{e(view.confidence)}</p><p>{e(view.confidence_reason)}</p>' + (f"<p><b>How it was settled</b><br>{e(view.settled)}</p>" if view.settled else "") + (f"<hr>{figures}" if figures else "")
         lacks = f'<p><b>This report isn’t complete:</b> {e(". ".join(self.content.problems))}.</p>' if self.content.problems else ""
         without = f'<p><b>This result was made without:</b> {e(" ".join(stop(text) for text in view.without))}</p>' if view.without else ""
-        return Sheet(id="view", title="Our view", html=f'<h1>Our view</h1><p class="call">{e(view.verdict)}</p>{lacks}{without}<div class="side"><div>{left}</div><aside>{side}</aside></div><p class="rule"><b>Rule behind the decision</b><br>{e(view.rule)}</p>')
+        return Sheet(id="view", title="Our view", html=f'<h1>Our view</h1><p class="call">{e(view.verdict)}</p>{lacks}{without}<div class="side"><div>{left}</div><aside>{side}</aside></div><p class="rule"><b>Rule behind the decision</b><br>{e(view.rule)}</p>{about(self.content.disclosure)}')
 
     def sheets(self) -> list[Sheet]:
         made = [self.cover(), self.view()]
@@ -125,6 +125,18 @@ class _Drawer:
             self.sections += 1
             made.append(Sheet(id=part.key, title=f"{self.sections}. {part.title}", html=f"<h2><span>{self.sections}</span> {e(part.title)}</h2>" + "".join(map(self.item, part.items))))
         return made
+
+
+def about(note: str) -> str:
+    """The disclosure note, once in each report and in every design (A2.7)."""
+    return f'<p class="note"><b>About this report.</b> {e(note)}</p>' if note else ""
+
+
+def with_note(sheets: list[dict[str, Any]], note: str) -> list[dict[str, Any]]:
+    """A person's copy carries the note too. Copies from 1 January 2027 were saved without it."""
+    if not note or any("independent student project" in sheet["html"] for sheet in sheets):
+        return sheets
+    return [{**sheet, "html": sheet["html"] + about(note)} if sheet["id"] == "view" else sheet for sheet in sheets]
 
 
 def draw_sheets(content: Content, codes: dict[str, str] | None = None) -> list[Sheet]:
@@ -143,4 +155,4 @@ def build_sheets(data: "ReportView") -> list[Sheet]:
     return draw_sheets(build_content(data), rule_names(data.ratios))
 
 
-__all__ = ["EDITED", "KINDS", "ORIGINAL", "Sheet", "build_sheets", "draw_sheets", "long_date", "rule_names"]
+__all__ = ["EDITED", "KINDS", "ORIGINAL", "Sheet", "build_sheets", "about", "draw_sheets", "long_date", "rule_names", "with_note"]

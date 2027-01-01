@@ -12,15 +12,15 @@ from typing import TYPE_CHECKING
 
 from ..data.store import DuplicateDocument
 from ..rules.figures import code as currency_code
-from ..rules.figures import fact_amount, same_company
+from ..rules.figures import SCALES, fact_amount, same_company
 from ..schemas import Fact, Question
 from ..settings import checklist, config, event_rules, figure_names, figures_for
 from ..tools import call_tool
 from ..tools.own_site import find_website, import_own_reports
 from ..tools.records import bonds_at_cost, coming_buffer, dated_deposits, dated_ratios, page_sources, read_by_column
 from ..tools.research import reportable_figures
-from ..tools.statements import adjusted_ebitda, stated_free_cash, statement_figures
-from .checking import loose_ends, missing_interim, missing_key_figures, plain_name, reconciliation_pages, relevant_questions
+from ..tools.statements import Line, adjusted_ebitda, cash_notes, current_totals, expense_notes, quarter_results, share_counts, stated_free_cash, statement_figures, summary_years
+from .checking import loose_ends, missing_history, missing_interim, missing_key_figures, plain_name, reconciliation_pages, relevant_questions
 from .common import as_json, case_facts, prompt
 from .context import Assignment, Stopped
 from .crucial import company_key, needs, tried_before
@@ -41,13 +41,15 @@ def run_research(ctx: "Context") -> bool:
     waiting, missing = _waiting(ctx), missing_key_figures(ctx) if ctx.round == 2 else []
     loose = loose_ends(ctx) if ctx.round == 2 else {}
     interim = missing_interim(ctx) if ctx.round == 2 else None
+    history = missing_history(ctx) if ctx.round == 2 else None
     peers = missing_peers(ctx) if ctx.round == 2 else 0
-    if ctx.round > limits["research_rounds"] or ctx.out_of_time() or not (waiting or missing or interim or peers or any(loose.values())):
+    if ctx.round > limits["research_rounds"] or ctx.out_of_time() or not (waiting or missing or interim or history or peers or any(loose.values())):
         close_open_questions(ctx)
         return False
     if ctx.round == 1:
         if tried_before(ctx.store, ctx.case) is None:  # Not looked for while the plan was made, or the person chose another company since
             bring_own_reports(ctx)
+        fill_all(ctx, fill_statements)
         note_missing_reports(ctx)
     ctx.say("supervisor", f"Research round {ctx.round} of {limits['research_rounds']}", "started")
     done = lambda: bool(ctx.finished_reason) or len(ctx.assignments) >= limits["researchers_at_once"]  # noqa: E731
@@ -58,7 +60,7 @@ def run_research(ctx: "Context") -> bool:
                       unfinished=lambda: None if ctx.assignments else "Assign research to the free researchers. If nothing useful is left, call finish_research.")
     except ModelFailed as error:
         ctx.say("supervisor", f"{error}. Questions go to their usual researchers")
-    if ctx.finished_reason and ctx.round > 1 and not missing and not interim and not peers and not any(loose.values()):
+    if ctx.finished_reason and ctx.round > 1 and not missing and not interim and not history and not peers and not any(loose.values()):
         ctx.say("supervisor", ctx.finished_reason, "finished")
         close_open_questions(ctx)
         return False
@@ -67,7 +69,9 @@ def run_research(ctx: "Context") -> bool:
     if missing:
         _look_again(ctx, missing)
     if interim:
-        _look_for_interim(ctx, *interim)
+        _look_for_figures(ctx, *interim, "Looking in the interim report for the figures of the last 12 months")
+    if history:
+        _look_for_figures(ctx, *history, "Looking for the third year, the newest quarter and the figures that a ratio still needs")
     if any(loose.values()):
         _tie_up(ctx, loose)
     if peers:
@@ -151,41 +155,77 @@ def _own_documents(ctx: "Context") -> dict[str, list[tuple[str, str]]]:
     return grouped
 
 
+def _months(start: date | None, end: date) -> int:
+    """How many months a figure covers. 0 for a balance at a date. A quarter and nine months can end on the same day."""
+    return round((end - start).days / 30.4) if start else 0
+
+
 def fill_statements(ctx: "Context") -> int:
-    """Code reads the standard lines from the company's own PDF statements, as fill_reported_figures does with SEC data. It only adds what is missing."""
+    """Code reads the standard lines from the company's own PDF reports, as fill_reported_figures does with SEC data. It only adds what is missing.
+
+    It runs before the researchers start, so they use their time for what code can't read, and again after them for reports that they found.
+    """
     case, added = ctx.case, 0
     if case.company_type != "ordinary" or case.company.cik:
         return 0
     homes, ranks = _homes(ctx), {document.id: document.tier for document in ctx.store.documents(ctx.case_id)}
     sources = page_sources(ctx)
-    good = {(fact.item, fact.period_end, bool(fact.period_start)) for fact in ctx.store.facts(ctx.case_id) if fact.value is not None and same_company(fact.company, case.company.legal_name) and fact.scope == "group" and sources[fact.page_id][0].tier in ("A", "B")}
+    mine = [fact for fact in ctx.store.facts(ctx.case_id) if fact.value is not None and fact.period_end and same_company(fact.company, case.company.legal_name) and fact.scope == "group" and sources[fact.page_id][0].tier in ("A", "B")]
+    good = {(fact.item, fact.period_end, _months(fact.period_start, fact.period_end)) for fact in mine}
+    december = not any((fact.period_end.month, fact.period_end.day) != (12, 31) and 350 <= (fact.period_end - fact.period_start).days <= 380 for fact in mine if fact.period_start)
     for document_id, pages in sorted(_own_documents(ctx).items(), key=lambda item: ranks[item[0]]):
-        lines = [*statement_figures(pages), *adjusted_ebitda(pages)]
+        printed = statement_figures(pages)
+        summed = cash_notes(pages)
+        _drop_parts(ctx, mine, summed, good)
+        lines = [*summed, *printed, *adjusted_ebitda(pages), *expense_notes(pages), *current_totals(pages), *share_counts(pages), *_trusted_summary(pages, printed), *(quarter_results(pages) if december else [])]
         for line in lines:
-            if line.item not in homes or (line.item, line.end, bool(line.start)) in good or line.end > case.as_of_date or (case.as_of_date - line.end).days > 1200:
+            key = (line.item, line.end, _months(line.start, line.end))
+            if line.item not in homes or key in good or line.end > case.as_of_date or (case.as_of_date - line.end).days > 1200:
                 continue
             if line.sum:  # The total isn't printed, so the tool would refuse it. The rows and the sum are kept with it
-                ctx.store.add_fact(ctx.case_id, question_id=homes[line.item], company=case.company.legal_name, scope="group", item=line.item, value=line.value, text_value=f"Code added up the rows of the statement: {line.sum}",
+                ctx.store.add_fact(ctx.case_id, question_id=homes[line.item], company=case.company.legal_name, scope="group", item=line.item, value=line.value, text_value=f"Code added up the rows of the statement: {line.sum}"[:700],
                                    unit="currency", currency=line.currency, scale=line.scale, period_start=line.start, period_end=line.end, page_id=line.page_id, quote=line.row, saved_by="code")
                 added += 1
-                good.add((line.item, line.end, True))
+                good.add(key)
                 continue
-            answer = call_tool(ctx, "financial", "save_fact", {"question_id": homes[line.item], "item": line.item, "value": line.value, "currency": line.currency, "scale": line.scale, "period_start": str(line.start) if line.start else None, "period_end": str(line.end), "page_id": line.page_id, "quote": line.row})
+            kind = {"unit": "shares"} if line.item == "shares_outstanding" else {"currency": line.currency, "scale": line.scale}
+            answer = call_tool(ctx, "financial", "save_fact", {"question_id": homes[line.item], "item": line.item, "value": line.value, **kind, "period_start": str(line.start) if line.start else None, "period_end": str(line.end), "page_id": line.page_id, "quote": line.row})
             if "fact_id" in answer:
                 added += 1
-                good.add((line.item, line.end, bool(line.start)))
-        if "free_cash_flow" in homes and not any(fact.period_end and (fact.period_end.month, fact.period_end.day) != (12, 31) and fact.period_start and 350 <= (fact.period_end - fact.period_start).days <= 380 for fact in ctx.store.facts(ctx.case_id)):
+                good.add(key)
+        if "free_cash_flow" in homes and december:
             for line in stated_free_cash(pages):
-                if (line.item, line.end, True) not in good and 0 <= (case.as_of_date - line.end).days <= 500:
+                key = (line.item, line.end, _months(line.start, line.end))
+                if key not in good and 0 <= (case.as_of_date - line.end).days <= 500:
                     ctx.store.add_fact(ctx.case_id, question_id=homes[line.item], company=case.company.legal_name, scope="group", item=line.item, value=line.value, unit="currency", currency=line.currency, scale=line.scale, period_start=line.start, period_end=line.end, page_id=line.page_id, quote=line.row, saved_by="code")
                     added += 1
-                    good.add((line.item, line.end, True))
+                    good.add(key)
         bridge = next((line for line in lines if line.item == "adjusted_ebitda"), None)
         if bridge and "ebitda_adjustments_published" in homes and not _said_yes(ctx, "ebitda_adjustments_published"):
             call_tool(ctx, "financial", "save_fact", {"question_id": homes["ebitda_adjustments_published"], "item": "ebitda_adjustments_published", "text_value": "yes, the company's own table goes from its profit to adjusted EBITDA", "page_id": bridge.page_id, "quote": bridge.row})
     if added:
         ctx.say("financial", f"Code read {added} figures from the company's own financial statements")
     return added
+
+
+def _trusted_summary(pages: list[tuple[str, str]], printed: list[Line]) -> list[Line]:
+    """The older years of the company's own summary, if its newest year says the same as the statements. A summary can be restated or count in another unit."""
+    held = {(line.item, line.end): (line.amount, line.scale) for line in printed}
+    summary = summary_years(pages)
+    shared = [(line.amount, line.scale) == held[line.item, line.end] for line in summary if (line.item, line.end) in held]
+    return summary if len(shared) >= 2 and all(shared) else []
+
+
+def _drop_parts(ctx: "Context", mine: list[Fact], summed: list[Line], good: set[tuple]) -> None:
+    """A researcher can save one row, such as the amortisation alone, under the name of the total. The checked total takes its place."""
+    for line in summed:
+        for fact in [fact for fact in mine if fact.item == line.item and fact.saved_by != "code" and fact.period_end == line.end and _months(fact.period_start, fact.period_end) == _months(line.start, line.end)]:
+            whole, part = abs(line.amount * SCALES[line.scale]), abs(fact_amount(fact))
+            if line.sum and part < whole * Decimal("0.98") and re.sub(r"[(),]", "", fact.value).lstrip("-") in re.sub(r"[(),]", "", line.sum).split():
+                ctx.store.remove_fact(ctx.case_id, fact.id)
+                mine.remove(fact)
+                good.discard((line.item, line.end, _months(line.start, line.end)))
+                ctx.say("financial", f"Replaced one row of {line.item.replace('_', ' ')} with the total of all its rows")
 
 
 def _said_yes(ctx: "Context", item: str) -> bool:
@@ -489,8 +529,8 @@ def _look_again(ctx: "Context", missing: list[list[str]]) -> None:
     ctx.say("supervisor", f"Looking again for: {', '.join(dict.fromkeys(group[0].replace('_', ' ') for group in missing))}")
 
 
-def _look_for_interim(ctx: "Context", focus: str, names: list[str]) -> None:
-    """Sends the financial researcher to the interim report for the figures that the last 12 months need."""
+def _look_for_figures(ctx: "Context", focus: str, names: list[str], words: str) -> None:
+    """Sends the financial researcher after figures that are missing, by name."""
     homes = _homes(ctx)
     mine = next((assignment for assignment in ctx.assignments if assignment.researcher == "financial"), None)
     if mine is None:
@@ -500,7 +540,7 @@ def _look_for_interim(ctx: "Context", focus: str, names: list[str]) -> None:
         ctx.assignments.append(mine)
     mine.question_ids = list(dict.fromkeys([*mine.question_ids, *(homes[name] for name in names if name in homes)]))[: config()["limits"]["questions_per_assignment"]]
     mine.focus, mine.second_look = f"{mine.focus} {focus}.".strip(), True
-    ctx.say("supervisor", "Looking in the interim report for the figures of the last 12 months")
+    ctx.say("supervisor", words)
 
 
 def missing_peers(ctx: "Context") -> int:
@@ -521,7 +561,7 @@ def _look_for_peers(ctx: "Context", missing: int) -> None:
         mine = Assignment("goal", [])
         ctx.assignments.append(mine)
     mine.question_ids, mine.second_look = [home], True
-    mine.focus = (f"Do this first, and nothing else before it is done: {missing} more comparable listed companies need a multiple. For each one search its name and stock code with \"P/E EV/EBITDA\", store the best result with fetch_page, and save peer_pe or peer_ev_ebitda at once, with the peer's name in company, "
+    mine.focus = (f"Do this first, and nothing else before it is done: {missing} more comparable listed companies need a multiple. For each one search its name and stock code with \"P/E TTM EV/EBITDA\", store the best result with fetch_page, and save peer_pe or peer_ev_ebitda at once, only on past earnings and never a forward one, with the peer's name in company, "
                   f"before you search for the next. A search extract is enough for a peer. Choose companies of the same business. Don't look for the beta, the share price or older multiples of the company itself. {mine.focus}").strip()
     ctx.say("supervisor", f"Looking for {missing} more comparable companies")
 
@@ -564,7 +604,7 @@ def _look_for_answers(ctx: "Context", assignment: Assignment, mine: list[Questio
     events = {code: rule["text"] for code, rule in event_rules().items() if ctx.case.goal in rule.get("goals", [ctx.case.goal])} if role in ("legal", "business") else {}
     user = as_json({**case_facts(ctx), "round": ctx.round, "your_questions": [{"id": question.id, "text": question.text} for question in mine], "focus": assignment.focus or None, "figure_names": _figures_for(ctx, assignment.question_ids),
                     "warning_event_codes": events or None, "stored_documents": [{"document_id": document.id, "title": document.title, "type": document.document_type, "tier": document.tier, "published_on": document.published_on} for document in ctx.store.documents(ctx.case_id)],
-                    "already_saved": sorted({f"{fact.item} ({fact.period_end or 'no date'})" for fact in facts if fact.question_id in assignment.question_ids})})
+                    "already_saved": sorted({f"{fact.item} ({fact.period_end or 'no date'})" for fact in facts if fact.question_id in assignment.question_ids or fact.saved_by == "code"})})
 
     def answered() -> set[str]:
         return {fact.question_id for fact in ctx.store.facts(ctx.case_id)} | {gap.question_id for gap in ctx.store.gaps(ctx.case_id)} | {claim.question_id for claim in ctx.store.claims(ctx.case_id)}

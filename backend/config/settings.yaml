@@ -83,6 +83,22 @@ key_figures:
   startup:
     ordinary: [[cash_balance, cash_unrestricted], [monthly_net_burn, net_burn_period, operating_cash_flow]]
 
+# The figures behind a ratio that every report shows, and for how many dates: 2 is the newest year and the one before. What is missing is searched for by name once more,
+# and the report names it if it stays missing. Only ratios for which a missing figure is normally in the annual report.
+ratio_needs:
+  equity:
+    E2: {receivables: 2, revenue: 2}
+    E4: {earnings_per_share: 1, dividend_per_share: 1}
+    E5: {operating_cash_flow: 1, capital_spending: 1, dividends_paid: 1}
+    E6: {shares_outstanding: 2}
+    E7: {goodwill: 1, total_equity: 1}
+    L6: {current_assets: 1, current_liabilities: 1}
+  lender:
+    L6: {current_assets: 1, current_liabilities: 1}
+    L9: {total_assets: 1, total_liabilities: 1}
+# What "Results over time" compares over three full years, and what "Latest results" needs of the newest quarter.
+history_figures: {years: 3, items: [revenue, operating_profit, net_profit, operating_cash_flow, capital_spending], quarter: [revenue, operating_profit, net_profit]}
+
 # Facts that every report has to show, or to say that they weren't found. The first name of a group that is stored is used.
 report_facts:
   lender:
@@ -128,6 +144,11 @@ labels:
   export_note: "AI-generated report. Not reviewed by a person"  # At the top of every exported page
   model_result: "Analysis result"  # Before every decision. Hans chose these words on 1 January 2027. A2.7 of the finance reference still says "Model result"
   borrower_only: "covers the borrower only, not a specific loan"  # Beside a lender's decision if no loan was requested
+  # Once in every report, close to the decision (A2.7). {company} is filled in. The last sentence is left out if there is no target price.
+  disclosure_start: "We prepared this report on {company} with our own AI agent, as an independent student project, using public information and any documents provided."
+  disclosure_loan: "It is not lending or financial advice and is not an offer or approval of a loan. The figures may contain errors. The result rests on the agent's assumptions and should be treated as an illustration."
+  disclosure_security: "It is not investment advice and is not a recommendation to buy or sell any security. Prices are delayed and the figures may contain errors."
+  disclosure_target: "The target range rests on the agent's assumptions and should be treated as an illustration."
 
 # ---------------------------------------------------------------- warning levels (A3.3, A4.3, A4.9, A5.2)
 # better: which direction is healthy. A value exactly on a limit takes the better level (A2.1 #12).

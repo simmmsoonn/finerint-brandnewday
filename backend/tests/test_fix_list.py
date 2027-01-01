@@ -260,7 +260,7 @@ def test_a_number_seen_only_in_the_search_can_be_quoted(store):
     ctx, _ = web_context(store, {url: httpx.Response(200, text="<p>" + "Headlines of the day. " * 30 + "</p>", headers={"content-type": "text/html"})}, [SearchHit("Peers", url, "NetEase trades at a P/E of 16.4", date(2026, 12, 1))])
     call_tool(ctx, "goal", "web_search", {"query": "NetEase 9999.HK valuation"})
     stored = call_tool(ctx, "goal", "fetch_page", {"url": url})
-    saved = call_tool(ctx, "goal", "save_fact", {"question_id": "EQ-3", "item": "peer_pe", "value": "16.4", "unit": "ratio", "company": "NetEase", "page_id": stored["search_extract_page_id"], "quote": "P/E of 16.4"})
+    saved = call_tool(ctx, "goal", "save_fact", {"question_id": "EQ-3", "item": "peer_pe", "value": "16.4", "unit": "ratio", "company": "NetEase", "period_end": "2026-12-01", "page_id": stored["search_extract_page_id"], "quote": "P/E of 16.4"})
     assert "fact_id" in saved
 
 

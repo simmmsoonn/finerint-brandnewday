@@ -251,15 +251,18 @@ def test_an_unknown_design_is_refused(lender):
     assert client.get(f"{base}/document/pdf?design=../secret", headers=alice).status_code == 422
 
 
-def test_the_long_note_is_gone(finished):
-    """One short note at the foot of each page is enough."""
-    client, alice, base, _ = finished
-    for path in ("", "/document"):
-        assert "student project" not in client.get(f"{base}{path}", headers=alice).text
-    made = client.get(f"{base}/document", headers=alice).json()  # A copy that was saved while reports still had it
-    made["sheets"][1]["html"] += "<p>We prepared this report on GDS with our own AI agent, as an independent student project, using public information.</p><p>My own words.</p>"
+def test_the_disclosure_note_stands_once_close_to_the_decision(finished):
+    """Y2, rule A2.7: on the web, in the PDF and in Word, in every copy. The short line at the foot of each page stays."""
+    client, alice, base, goal = finished
+    note = client.get(base, headers=alice).json()["verdict"]["disclosure"]
+    assert "as an independent student project" in note and ("not an offer or approval of a loan" in note) == (goal == "lender")
+    made = client.get(f"{base}/document", headers=alice).json()
+    assert [sheet["id"] for sheet in made["sheets"] if "student project" in sheet["html"]] == ["view"] and made["sheets"][1]["html"].count("student project") == 1
+    words = " ".join(" ".join(pages_of(client.get(f"{base}/document/pdf?design={design}", headers=alice).content)) for design in ("house",))
+    assert " ".join(words.split()).count("independent student project") == 1 and "Draft recommendation. Not advice." in words
+    made["sheets"][1]["html"] = "<h1>Our view</h1><p>My own words.</p>"  # Copies that were saved on 1 January 2027 don't hold it
     saved = client.put(f"{base}/document", json={"report_id": made["report_id"], "sheets": made["sheets"]}, headers=alice)
-    assert saved.status_code == 200 and "student project" not in saved.text and "My own words." in saved.text
+    assert saved.status_code == 200 and saved.text.count("independent student project") == 1 and "My own words." in saved.text
     assert client.delete(f"{base}/document", headers=alice).status_code == 200
 
 

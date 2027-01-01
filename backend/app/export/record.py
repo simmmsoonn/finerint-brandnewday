@@ -135,6 +135,7 @@ class Content(BaseModel):
     headline: str
     metrics: list[Metric]
     view: View
+    disclosure: str = ""  # Rule A2.7 asks for this note close to the decision
     body: list[Part]
     charts: list[Chart] = Field(default_factory=list)
     status: str = ORIGINAL
@@ -872,7 +873,7 @@ class Builder:
         appendix = self.appendix()  # Before the sources, so a source that is only cited there is numbered too
         body += [Part(key="sources", title="Sources", items=self.sources()), Part(key="appendix", title="Appendix: full record", items=appendix)]
         name, label, scope = self._decision()
-        return Content(title=self.case.company.legal_name, type=self.format["kind"], date=long_date(self.case.as_of_date), decision=name, scope=scope, result_label=label.rstrip(": "), headline=headline, metrics=self._metrics(), view=view, body=[part.model_copy(update={"key": part.key.replace("_", "-")}) for part in body],
+        return Content(title=self.case.company.legal_name, type=self.format["kind"], date=long_date(self.case.as_of_date), decision=name, scope=scope, result_label=label.rstrip(": "), headline=headline, metrics=self._metrics(), view=view, disclosure=self.verdict.disclosure, body=[part.model_copy(update={"key": part.key.replace("_", "-")}) for part in body],
                        charts=self.charts, levels_note=self.verdict.review_status)
 
 
@@ -880,7 +881,7 @@ def build_content(data: "ReportView") -> Content:
     return Builder(data).content()
 
 
-FORMAT = 2  # Raise this when the record changes, so that an older one is made again from the same stored facts
+FORMAT = 3  # Raise this when the record changes, so that an older one is made again from the same stored facts
 
 
 def content_of(store: Any, data: "ReportView") -> Content:
@@ -912,7 +913,7 @@ def check_content(content: Content, goal: str, *, loan: bool = True) -> list[str
     for key, title in (("sources", "Sources"), ("appendix", "Appendix: full record")):
         if key not in there:
             problems.append(f"The section “{title}” is missing")
-    for name, words in (("decision", "The decision"), ("date", "The date"), ("headline", "The reason in one line")):
+    for name, words in (("decision", "The decision"), ("date", "The date"), ("headline", "The reason in one line"), ("disclosure", "The disclosure note close to the decision")):
         if not getattr(content, name):
             problems.append(f"{words} is missing")
     if not content.view.reasons:

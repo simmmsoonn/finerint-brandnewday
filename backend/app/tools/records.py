@@ -12,7 +12,7 @@ from ..data.quotes import find_quote, in_percentage_row, is_percentage, number_i
 from ..data.store import NotFound, new_id
 from ..rules.compare import compare, compare_words
 from ..rules.engine import about_a_loan
-from ..rules.figures import NET_INVESTING, company_words, fact_amount
+from ..rules.figures import NET_INVESTING, company_words, fact_amount, forward_multiple, is_trailing
 from ..schemas import Action, BorrowerType, Company, CompanyType, Decision, Fact, Judgement, Question, Scale, Section, SectionKey, Sentence
 from ..settings import checklist, config, event_rules, figure_names
 from .base import Arguments, ToolProblem, clipped, tool
@@ -180,6 +180,14 @@ def save_fact(ctx: "Context", agent: str, args: SaveFact) -> dict[str, Any]:
         raise ToolProblem("This isn't a fact yet. Find the right page first, or report a gap")
     if has_id_number(f"{args.text_value or ''} {args.quote}"):
         raise ToolProblem("Identity card numbers aren't stored. Leave them out")
+    if args.item in ("peer_pe", "peer_ev_ebitda", "peer_price_to_book") and value is not None:
+        text = ctx.store.page(ctx.case_id, args.page_id).text
+        place = find_quote(text, args.quote) or (0, 0)
+        around = f"{text[max(0, place[0] - 260): place[0]]} {text[place[1]: place[1] + 80]}"  # The heading of a column says which earnings it uses
+        if forward_multiple(args.text_value, args.quote) or (not is_trailing(args.quote, args.text_value) and forward_multiple(around)):
+            raise ToolProblem("This multiple rests on forecast earnings. Save only one on past earnings (trailing, TTM or the last full year): the company itself is valued on past earnings, and the two must not be mixed. Look for another source")
+        if args.period_end is None:
+            raise ToolProblem("Give period_end: the day of this multiple, or the day the page was published")
     if known and known["kind"] != "text" and value is None:
         raise ToolProblem(f"{args.item} needs a value. If it can't be found, use report_gap")
     if value is not None:
