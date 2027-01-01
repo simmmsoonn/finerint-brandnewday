@@ -6,6 +6,7 @@ from datetime import date
 import httpx
 import pytest
 
+from app.agents.scope import hkex_code
 from app.data.net import QuotaUsed, ServiceError
 from app.schemas import Company
 from app.tools import companies
@@ -22,8 +23,14 @@ KEY = "secret-figi-key"
 
 
 class FakeFigi:
-    def __init__(self, *listed):
-        self.listed, self.asked = list(listed), []
+    def __init__(self, *listed, everyone=()):
+        self.listed, self.asked, self._everyone = list(listed), [], list(everyone)
+
+    def keep_list_fresh(self):
+        pass
+
+    def everyone(self):
+        return self._everyone
 
     def named(self, name):
         self.asked.append(name)
@@ -99,7 +106,7 @@ def test_it_rests_after_too_many_requests():
     ("POP MART INTERNATIONAL GROUP", "POP MART INTERNATIONAL GROUP LIMITED", True), ("LAOPU GOLD CO", "LAOPU GOLD CO., LTD.", True), ("HAIDILAO INTERNATIONAL HOLDI", "HAIDILAO INTERNATIONAL HOLDING LTD.", True),
     ("BOC HONG KONG HOLDINGS LTD", "BOC Hong Kong (Holdings) Limited", True), ("TENCENT HOLDINGS LTD", "Tencent Holdings Limited", True), ("CHINA CONSTRUCTION BANK", "China Construction Bank Corporation", True),
     ("TENCENT HOLDINGS LTD", "Tencent Limited", False), ("LAOPU GOLD CO", "Laopu Gold (BVI) Ltd.", False), ("XIAOMI CORP", "Xiaomi Technology Netherlands B.V", False), ("XIAOMI CORP", "Xiaomi Limited", False),
-    ("CHINA CONSTRUCTION BANK", "China Construction Bank (Asia) Corporation Limited", False), ("HAIDILAO INTERNATIONAL HOLDI", "HAIDILAO INTERNATIONAL TREASURY PTE LTD", False), ("ANTA SPORTS", "Anta Sportswear Limited", False), ("ANTA", "Antarctica Limited", False), ("", "Anta Limited", False)])
+    ("CHINA CONSTRUCTION BANK", "China Construction Bank (Asia) Corporation Limited", False), ("HAIDILAO INTERNATIONAL HOLDI", "HAIDILAO INTERNATIONAL TREASURY PTE LTD", False), ("ANTA SPORTS", "Anta Sportswear Limited", False), ("ANTA", "Antarctica Limited", False), ("", "Anta Limited", False), ("TENCENT MUSIC ENT", "Tencent Music Entertainment Group", True)])
 def test_a_shortened_name_has_to_be_the_same_company(short, legal, yes):
     assert printed_as(short, legal) is yes
 
@@ -178,6 +185,179 @@ def test_if_gleif_is_slow_the_code_still_comes():
         near_home = suggest
     late = companies.look_up(services(gleif=Slow(), figi=FakeFigi(Listed("9992.HK", "POP MART INTERNATIONAL GROUP"))), "pop mart", None, date.today(), seconds=0.4)
     assert [(each.company.legal_name, each.company.stock_code) for each in late.found] == [("POP MART INTERNATIONAL GROUP", "9992.HK")]
+
+
+# ------------------------------------------------------------------ the kept list, for a name that is only partly typed
+LIPPO = Listed("0156.HK", "LIPPO CHINA RESOURCES LTD")
+
+
+def world(*names):
+    return [Company(legal_name=name, lei=f"LEI{name}", place_of_registration=place, hong_kong_incorporated=False) for name, place in names]
+
+
+def test_a_partly_typed_name_finds_the_listed_company_and_not_the_whole_world(tmp_path):
+    figi = FakeFigi(everyone=[LIPPO, Listed("9992.HK", "POP MART INTERNATIONAL GROUP")])
+    abroad = world(("LIPP", "France"), ("Lipp KG", "Germany"), ("Lipp Vara OÜ", "Estonia"), ("LIPPY, LLC", "Delaware, United States"), ("Lippolt GmbH", "Germany"))
+    with make_client(tmp_path, edgar=FakeEdgar(), gleif=FakeGleif(abroad), figi=figi) as client:
+        found = look(client, register(client, "alice"), name="lipp")
+        assert [(each["company"]["legal_name"], each["company"]["stock_code"]) for each in found["matches"]] == [("LIPPO CHINA RESOURCES LTD", "0156.HK")]
+        assert figi.asked == []  # The kept list had it, so the service wasn't asked
+
+
+def test_a_partly_typed_name_gets_its_official_name():
+    class WholeWords(FakeGleif):
+        def suggest(self, name):
+            return []
+
+        def near_home(self, name):
+            return [(POP, [POP.legal_name])] if "MART" in name.split() else []
+    found = companies.look_up(services(gleif=WholeWords(), figi=FakeFigi(everyone=[Listed("9992.HK", "POP MART INTERNATIONAL GROUP")])), "pop mar", None, date.today()).found
+    assert [(each.company.legal_name, each.company.stock_code, each.company.lei) for each in found] == [(POP.legal_name, "9992.HK", "LEIP")]
+
+
+def test_one_stock_code_is_one_row():
+    """A real case: the SEC writes Tencent Music's whole name, and OpenFIGI cuts it off."""
+    music = companies.Found(Company(legal_name="Tencent Music Entertainment Group", cik="2", stock_code="1698.HK", listed_on_hkex=True), [companies.SEC])
+    assert companies.with_codes([music], [Listed("1698.HK", "TENCENT MUSIC ENT")], "tenc", None) == [music]
+
+
+def test_a_company_that_isnt_in_the_list_yet_is_asked_for():
+    figi = FakeFigi(Listed("9992.HK", "POP MART INTERNATIONAL GROUP"), everyone=[LIPPO])
+    assert companies.look_up(services(figi=figi), "pop mart", None, date.today()).found[0].company.stock_code == "9992.HK" and figi.asked == ["pop mart"]
+
+
+def test_a_known_company_abroad_is_still_shown_beside_a_listed_one():
+    """Apple Inc.'s SEC record shows that it isn't listed here, and the page then says so."""
+    apple = companies.Found(Company(legal_name="Apple Inc.", cik="1", place_of_registration="California, United States"), [companies.SEC], exchanges_known=True)
+    listed = companies.Found(Company(legal_name="APPLE GREEN HOLDINGS", stock_code="1234.HK", listed_on_hkex=True), [companies.FIGI])
+    assert companies.closest_first([apple, listed], "apple", None) == [listed, apple]
+
+
+# ------------------------------------------------------------------ first the name, then its stock code
+MARKET = [LIPPO, Listed("9992.HK", "POP MART INTERNATIONAL GROUP"), Listed("0753.HK", "AIR CHINA LTD"), Listed("0941.HK", "CHINA MOBILE LTD")]
+
+
+class Silent:
+    """Any use of it is a mistake."""
+
+    def __getattr__(self, name):
+        raise AssertionError(f"asked for {name}")
+
+
+def test_suggestions_come_from_this_computer_only(tmp_path):
+    with make_client(tmp_path, edgar=Silent(), gleif=Silent(), figi=FakeFigi(everyone=MARKET)) as client:
+        alice = register(client, "alice")
+        suggest = lambda name: [each["company"]["legal_name"] for each in client.get("/api/companies/suggest", params={"name": name}, headers=alice).json()["matches"]]  # noqa: E731
+        assert suggest("lipp") == ["LIPPO CHINA RESOURCES LTD"] and suggest("tenc") == ["Tencent Holdings Limited"]
+        assert suggest("china") == ["CHINA MOBILE LTD", "AIR CHINA LTD", "LIPPO CHINA RESOURCES LTD"]  # Names that start with it come first
+        assert suggest("zzzz") == [] and suggest("l") == []
+        assert client.get("/api/companies/suggest", params={"name": "lipp"}).status_code == 401
+
+
+def confirm(given, code="9992.HK", seconds=5):
+    return companies.confirm(given, code, date.today(), seconds=seconds)
+
+
+def test_the_chosen_company_gets_its_code_name_and_sec_number(tmp_path):
+    class Files(FakeEdgar):
+        def names(self):
+            return [(77, "POP MART INTERNATIONAL GROUP LTD", "POPM"), (78, "POP MART AMERICAS INC", "POPA")]
+
+        def profile(self, cik):
+            return {"exchanges": ["OTC"], "stateOfIncorporationDescription": "Cayman Islands"}
+    figi = FakeFigi(MARKET[1], everyone=MARKET)
+    result = confirm(services(edgar=Files(), gleif=FakeGleif([POP]), figi=figi))
+    company = result.found[0].company
+    assert (company.legal_name, company.stock_code, company.lei, company.cik, company.place_of_registration, company.listed_on_hkex) == (POP.legal_name, "9992.HK", "LEIP", "77", "Cayman Islands", True)
+    assert len(result.found) == 1 and result.problems == [] and figi.asked == ["9992.HK"]
+    with make_client(tmp_path, edgar=FakeEdgar(), gleif=FakeGleif([POP]), figi=figi) as client:
+        answer = client.get("/api/companies/confirm", params={"stock_code": "9992.HK"}, headers=register(client, "alice")).json()
+        assert [(each["company"]["stock_code"], each["proof"], each["company"]["confirmed_by_user"]) for each in answer["matches"]] == [("9992.HK", "Listed in Hong Kong as 9992. Found in OpenFIGI.", False)]
+
+
+def test_our_own_list_needs_no_service_for_the_code():
+    figi = FakeFigi()
+    assert confirm(services(figi=figi), "0700.HK").found[0].company.lei == "LEIT" and figi.asked == []
+
+
+def test_the_kept_list_helps_if_openfigi_is_down():
+    class Down(FakeFigi):
+        def coded(self, code):
+            raise ServiceError("api.openfigi.com answered with HTTP 503")
+    result = confirm(services(gleif=Down_gleif(), figi=Down(everyone=MARKET)))
+    assert [each.company.stock_code for each in result.found] == ["9992.HK"] and result.problems == ["GLEIF didn't answer"]
+
+
+class Down_gleif(FakeGleif):
+    def near_home(self, name):
+        raise ServiceError("api.gleif.org answered with HTTP 503")
+
+
+def test_a_slow_openfigi_doesnt_hold_up_a_company_from_the_list(monkeypatch):
+    class Slow(FakeFigi):
+        def coded(self, code):
+            time.sleep(3)
+    monkeypatch.setattr(companies, "_A_MOMENT", 0.2)
+    started = time.monotonic()
+    result = confirm(services(gleif=FakeGleif([POP]), figi=Slow(everyone=MARKET)))
+    assert time.monotonic() - started < 2 and result.found[0].company.stock_code == "9992.HK" and result.found[0].company.lei == "LEIP" and result.problems == []
+
+
+def test_a_company_that_left_the_exchange_has_no_code(tmp_path):
+    figi = FakeFigi(everyone=MARKET)  # The kept list still has it, and OpenFIGI answers that it is gone
+    assert confirm(services(figi=figi)).found == []
+    with make_client(tmp_path, edgar=FakeEdgar(), gleif=FakeGleif(), figi=figi) as client:
+        answer = client.get("/api/companies/confirm", params={"stock_code": "9992"}, headers=register(client, "alice")).json()
+        assert answer["matches"] == [] and "no company is listed in Hong Kong as 9992" in answer["problem"]
+
+
+def pages(*replies, asked):
+    left = list(replies)
+
+    def answer(request):
+        asked.append(json.loads(request.content))
+        reply = left.pop(0)
+        return reply if isinstance(reply, httpx.Response) else httpx.Response(200, json=reply)
+    return httpx.Client(transport=httpx.MockTransport(answer))
+
+
+def test_the_list_is_read_page_by_page_and_kept(tmp_path):
+    asked, waits, file = [], [], tmp_path / "list.json"
+    client = pages({"data": [row("156", "LIPPO CHINA RESOURCES LTD"), row("81810", "XIAOMI CORP-CLASS B")], "next": "n2", "total": 3}, httpx.Response(503), {"data": [row("1810", "XIAOMI CORP-CLASS B")], "total": 3},
+                   {"data": [row("823", "LINK REIT", "REIT")], "total": 1}, {"data": [], "total": 0}, asked=asked)
+    OpenFigi(client, KEY, kept_in=file, sleep=waits.append).read_list()
+    assert [each.get("start") for each in asked] == [None, "n2", "n2", None, None] and all(each["exchCode"] == "HK" for each in asked)
+    again = OpenFigi(pages(asked=asked), KEY, kept_in=file)  # After a restart. Nothing is asked again
+    assert again.everyone() == [LIPPO, Listed("1810.HK", "XIAOMI CORP"), Listed("0823.HK", "LINK REIT")] and not again.list_is_old()
+
+
+def test_a_new_computer_starts_with_the_copy_in_the_repository(tmp_path):
+    starter, file = tmp_path / "starter.json", tmp_path / "list.json"
+    write = lambda path, age, *companies_: path.write_text(json.dumps({"read_at": time.time() - age * 86400, "companies": companies_}))  # noqa: E731
+    fresh = lambda: OpenFigi(pages(asked=[]), KEY, kept_in=file, starter=starter)  # noqa: E731
+    write(starter, 1, ["0156.HK", LIPPO.name])
+    assert fresh().everyone() == [LIPPO] and not fresh().list_is_old()
+    write(starter, 8, ["0156.HK", LIPPO.name])
+    assert fresh().everyone() == [LIPPO] and fresh().list_is_old()  # Used at once, and read again in the background
+    write(file, 1, ["9992.HK", "POP MART INTERNATIONAL GROUP"])
+    assert [each.code for each in fresh().everyone()] == ["9992.HK"]  # The newer one wins
+    write(file, 20, ["9992.HK", "POP MART INTERNATIONAL GROUP"])
+    assert fresh().everyone() == [LIPPO]
+
+
+def test_the_copy_in_the_repository_can_be_used():
+    from app.tools.openfigi import STARTER
+    rows = json.loads(STARTER.read_text(encoding="utf-8"))["companies"]
+    assert len(rows) > 2500 and ["0156.HK", LIPPO.name] in rows and all(hkex_code(code) == code and name for code, name in rows) and len({code for code, _ in rows}) == len(rows)
+
+
+def test_half_a_list_is_never_kept(tmp_path):
+    asked, file = [], tmp_path / "list.json"
+    figi = OpenFigi(pages({"data": [row("156", "LIPPO CHINA RESOURCES LTD")], "total": 2888}, {"data": []}, {"data": []}, asked=asked), KEY, kept_in=file, sleep=lambda seconds: None)
+    figi.read_list()
+    assert not file.exists() and figi.everyone() == [] and figi.list_is_old()
+    file.write_text("{broken")
+    assert OpenFigi(pages(asked=asked), KEY, kept_in=file).everyone() == []
 
 
 @pytest.mark.live

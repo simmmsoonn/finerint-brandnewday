@@ -296,7 +296,14 @@ Content and design are separate, as `OUTPUT_FORMAT_FIXES.md` asks.
 
 ## The stock code
 
-The New case screen finds a company by its name or its Hong Kong stock code (`app/tools/companies.py`). GLEIF gives the legal name, and the stock code comes from the first of these that has it:
+The New case screen finds a company in two steps (`app/tools/companies.py`):
+
+1. **While the name is typed**, `GET /api/companies/suggest` offers listed companies, in a few milliseconds. They come from our own checked list and from OpenFIGI's list of every company listed in Hong Kong, about 2,900. No outside service is asked.
+2. **When one is chosen**, `GET /api/companies/confirm` asks OpenFIGI for its stock code, and at the same time GLEIF for its official name and the SEC for its number.
+
+OpenFIGI's list is read in the background once a week, slowly, and kept in `var/hong_kong_companies.json`. A new computer starts with the copy in `config/hk_companies.json`, so suggestions work at once. To renew that copy, replace it with the kept file. Companies that aren't listed are only in the public records. `GET /api/companies/lookup` searches those, which can take 8 seconds: for a typed stock code, for a start-up, if the list has nothing, or if the person asks.
+
+The stock code comes from the first of these that has it:
 
 1. **Our own checked list** of large companies, `config/hk_listed.yaml`.
 2. **The company's SEC filing.**
