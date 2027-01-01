@@ -40,6 +40,7 @@ class MarketData:
         self._kept: dict[tuple[str, date], tuple[float, Quote | NoPrice]] = {}
         self._resting_until = 0.0
         self._lock = threading.Lock()
+        self.quota: tuple[int, int] | None = None  # (requests in a month, left), after the first answer
 
     def ready(self) -> bool:
         return bool(self._key if self._key is not None else secrets().market_data_key)
@@ -65,10 +66,15 @@ class MarketData:
         return answer
 
     def _ask(self, number: str, as_of: date) -> Quote | NoPrice:
+        found = self.days(number, as_of, config()["market_data"]["look_back_days"])
+        return found if isinstance(found, NoPrice) else found[-1]
+
+    def days(self, number: str, as_of: date, back: int) -> list[Quote] | NoPrice:
+        """Every traded day of one share in this stretch, oldest first. It is one request, however many days it has."""
         rule = config()["market_data"]
         if time.monotonic() < self._resting_until:
             return NoPrice("The price service has no requests left this month")
-        asked = {"access_key": self._key if self._key is not None else secrets().market_data_key, "symbols": f"{number}.{rule['suffix']}", "date_from": str(as_of - timedelta(days=rule["look_back_days"])), "date_to": str(as_of), "sort": "DESC", "limit": "10"}
+        asked = {"access_key": self._key if self._key is not None else secrets().market_data_key, "symbols": f"{number}.{rule['suffix']}", "date_from": str(as_of - timedelta(days=back)), "date_to": str(as_of), "sort": "DESC", "limit": "100"}
         try:
             client = self._client or httpx.Client(verify=tls(), timeout=httpx.Timeout(rule["timeout_seconds"]), trust_env=False)
             try:
@@ -76,6 +82,7 @@ class MarketData:
             finally:
                 if client is not self._client:
                     client.close()
+            self._count(reply)
             body = reply.json()
         except (httpx.HTTPError, ValueError):
             return NoPrice("The price service didn't answer")
@@ -87,7 +94,13 @@ class MarketData:
         if reply.status_code != 200 or not isinstance(body, dict):
             return NoPrice("The price service doesn't have this share")
         found = [quote for row in body.get("data") or [] if (quote := _read(row, number, as_of))]
-        return max(found, key=lambda quote: quote.day) if found else NoPrice("The price service doesn't have this share")
+        return sorted({quote.day: quote for quote in found}.values(), key=lambda quote: quote.day) or NoPrice("The price service doesn't have this share")
+
+    def _count(self, reply: httpx.Response) -> None:
+        """What the service says is left of the month's requests."""
+        limit, left = reply.headers.get("x-quota-limit", ""), reply.headers.get("x-quota-remaining", "")
+        if limit.isdigit() and left.isdigit():
+            self.quota = int(limit), int(left)
 
 
 def _read(row: Any, number: str, as_of: date) -> Quote | None:

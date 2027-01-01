@@ -1,34 +1,28 @@
-/**
- * The Hong Kong market bar on "My cases". These are sample figures from the approved design, and the bar says so: showing live prices of many shares needs a paid market data plan.
- * A case never uses them. Its price comes from the price service or from the person.
- */
-export type Sector = "technology" | "finance";
-export type Tile = { name: string; code: string; value: string; change: number; sector?: Sector; line: number[] };
+/** The Hong Kong market bar on "My cases": real closing prices of the ten largest shares, from the backend. */
+import type { MarketShare } from "@/api/types";
+import { day } from "@/lib/report";
 
-export const SAMPLE_DAY = "31 Dec 2026";
-export const SECTORS: { key: Sector | "all"; words: string }[] = [
+export type Sector = MarketShare["sector"] | "all";
+const SECTORS: { key: Sector; words: string }[] = [
   { key: "all", words: "All" },
   { key: "technology", words: "Technology" },
   { key: "finance", words: "Banks and finance" },
+  { key: "other", words: "Other sectors" },
 ];
-export const TILES: Tile[] = [
-  { name: "Hang Seng Index", code: "", value: "22,773.48", change: 1.23, line: [8, 7, 9, 8, 10, 11, 10, 12, 11, 13, 12, 11, 13, 14, 13, 15, 14, 16, 15, 17] },
-  { name: "Tencent", code: "0700", value: "350.60", change: -0.62, sector: "technology", line: [15, 13, 10, 8, 9, 7, 8, 6, 9, 8, 10, 9, 8, 10, 9, 11, 10, 9, 11, 10] },
-  { name: "Alibaba", code: "9988", value: "81.40", change: -0.25, sector: "technology", line: [13, 12, 14, 11, 9, 8, 7, 9, 8, 10, 9, 11, 10, 9, 11, 10, 12, 11, 10, 11] },
-  { name: "HSBC", code: "0005", value: "122.30", change: -0.73, sector: "finance", line: [14, 12, 13, 10, 9, 7, 8, 7, 9, 8, 7, 9, 8, 10, 9, 8, 9, 10, 9, 10] },
-  { name: "AIA", code: "1299", value: "73.70", change: -0.07, sector: "finance", line: [12, 11, 13, 12, 10, 11, 9, 10, 12, 11, 13, 12, 11, 10, 12, 11, 10, 12, 11, 11] },
-  { name: "Meituan", code: "3690", value: "70.05", change: 0.43, sector: "technology", line: [9, 11, 13, 15, 14, 12, 11, 10, 9, 11, 10, 12, 11, 10, 9, 10, 9, 11, 10, 11] },
-  { name: "Xiaomi", code: "1810", value: "24.52", change: 1.66, sector: "technology", line: [7, 9, 11, 10, 12, 11, 13, 12, 11, 12, 14, 13, 12, 14, 13, 15, 14, 13, 15, 16] },
-  { name: "CCB", code: "0939", value: "10.74", change: 0.66, sector: "finance", line: [9, 8, 10, 12, 13, 11, 10, 8, 9, 11, 13, 12, 10, 9, 11, 10, 12, 11, 10, 12] },
-];
+/** Only the groups that have a share. */
+export const sectorsOf = (shares: MarketShare[]) => SECTORS.filter(({ key }) => key === "all" || shares.some((share) => share.sector === key));
 
-/** The index stands first in every group. */
-export const tilesOf = (sector: Sector | "all") => TILES.filter((tile) => !tile.sector || sector === "all" || tile.sector === sector);
-export const signed = (change: number) => `${change < 0 ? "−" : "+"}${Math.abs(change).toFixed(2)}%`;
+export const signed = (change: number) => `${change < 0 ? "−" : change > 0 ? "+" : ""}${Math.abs(change).toFixed(2)}%`;
+/** "Close, 30 Dec 2026". A share that is behind the others says its own day. */
+export const closeWords = (date: string | null | undefined) => (date ? `Close, ${day(date)}` : "");
 
-/** The small line of a tile as a path in a box of 100 by 24, and the same closed at the bottom for its shade. */
-export function linePath(line: number[]): { stroke: string; shade: string } {
+/** The small line of a tile as a path in a box of 100 by 24, and the same closed at the bottom for its shade. Null for a single price. */
+export function linePath(line: number[]): { stroke: string; shade: string } | null {
+  if (line.length < 2) return null;
   const [low, high] = [Math.min(...line), Math.max(...line)];
   const stroke = line.map((value, at) => `${at ? "L" : "M"}${((at / (line.length - 1)) * 100).toFixed(1)} ${(22 - ((value - low) / (high - low || 1)) * 20).toFixed(1)}`).join("");
   return { stroke, shade: `${stroke}L100 24L0 24Z` };
 }
+
+/** TradingView's own small box with the Hang Seng Index. It is free to show, and our price service doesn't have the index. Shares of this exchange may not be shown in it. */
+export const INDEX_BOX = `https://s.tradingview.com/embed-widget/single-quote/?locale=en#${encodeURIComponent(JSON.stringify({ symbol: "HSI:HSI", width: "100%", height: 96, colorTheme: "light", isTransparent: true }))}`;

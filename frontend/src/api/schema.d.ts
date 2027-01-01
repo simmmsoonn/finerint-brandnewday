@@ -24,6 +24,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/market": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Market Board */
+        get: operations["market_board_api_market_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/google": {
         parameters: {
             query?: never;
@@ -1506,6 +1523,46 @@ export interface components {
              */
             password: string;
         };
+        /**
+         * MarketBoard
+         * @description The ten largest shares of the Hang Seng Index, largest first. Closing prices, not prices of this minute.
+         */
+        MarketBoard: {
+            /** Shares */
+            shares: components["schemas"]["MarketShare"][];
+            /** Day */
+            day: string | null;
+            /** Updating */
+            updating: boolean;
+        };
+        /** MarketShare */
+        MarketShare: {
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+            /**
+             * Sector
+             * @enum {string}
+             */
+            sector: "technology" | "finance" | "other";
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Price */
+            price: string;
+            /** Currency */
+            currency: string;
+            /**
+             * Change
+             * @description In percent, against the trading day before. Null if that day isn't known
+             */
+            change: number | null;
+            /** History */
+            history: number[];
+        };
         /** Message */
         Message: {
             /** Message */
@@ -2331,6 +2388,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DesignView"][];
+                };
+            };
+        };
+    };
+    market_board_api_market_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketBoard"];
                 };
             };
         };
