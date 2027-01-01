@@ -8,7 +8,7 @@ import { Loading, Problem } from "@/components/Page";
 import { Shell } from "@/components/Shell";
 import { casePath, caseTitle, shortName } from "@/lib/words";
 import { DeleteCase } from "./cases/DeleteCase";
-import { caseLine, caseStatus, pickCases, readyWords, type Order } from "./cases/status";
+import { caseLine, caseStatus, pickCases, type Order } from "./cases/status";
 import "@/styles/cases.css";
 
 export function Cases() {
@@ -28,10 +28,7 @@ function List({ cases }: { cases: Case[] }) {
   return (
     <main className="home">
       <div className="row">
-        <div className="grow">
-          <h1>My cases</h1>
-          {cases.length > 0 && <p className="hint">{readyWords(cases)}</p>}
-        </div>
+        <h1>My cases</h1>
         {cases.length > 0 && (
           <>
             <input className="field" style={{ width: 220 }} type="search" aria-label="Search cases" placeholder="Search" value={search} onChange={(event) => setSearch(event.target.value)} />
@@ -64,13 +61,6 @@ function List({ cases }: { cases: Case[] }) {
               {shown.map((item) => (
                 <Card key={item.id} item={item} onDelete={() => setLeaving(item)} />
               ))}
-              <li className="another">
-                <Link href="/cases/new">
-                  <b aria-hidden>+</b>
-                  <span>Check another company</span>
-                  <small>Lending, a start-up or listed shares</small>
-                </Link>
-              </li>
             </ul>
           ) : (
             <p className="nomatch">
@@ -91,11 +81,7 @@ function Card({ item, onDelete }: { item: Case; onDelete: () => void }) {
   const status = caseStatus(item);
   return (
     <li className="card">
-      <div className="chead">
-        <span className="gicon">
-          <GoalIcon goal={item.goal} size={24} />
-        </span>
-      </div>
+      <GoalIcon goal={item.goal} />
       <h2>
         <Link href={casePath(item)}>{shortName(item.company.legal_name)}</Link>
       </h2>
