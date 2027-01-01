@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import Field, field_validator
 
-from ..data.quotes import find_quote, in_percentage_row, is_percentage, number_in_quote
+from ..data.quotes import about_something_else, find_quote, in_cents, in_percentage_row, is_percentage, number_in_quote, prints_nil
 from ..data.store import NotFound, new_id
 from ..data.structure import plain_row, row_of
 from ..rules.checks import is_forecast
@@ -203,8 +203,7 @@ def _covenant_named(words: str, item: str) -> str | None:
 @tool("save_fact", "Saves one fact with its page and an exact quote. Refused if the quote isn't on the page, the number isn't in the quote, or the document is newer than the cut-off date.", SaveFact)
 def save_fact(ctx: "Context", agent: str, args: SaveFact) -> dict[str, Any]:
     _question(ctx, args.question_id)
-    if args.parts:
-        args = _added_up(ctx, args)
+    args = _added_up(ctx, args) if args.parts else _as_amount(ctx, args)
     kinds, value, unit, currency = figure_names(), args.value, args.unit, args.currency
     if args.item not in kinds and args.period_end and (stem := _EARLIER.sub("", _BEFORE.sub("", args.item))) in kinds:
         args = args.model_copy(update={"item": stem})  # An earlier period has the same name (TECH_SPEC 6), and its own date
@@ -238,7 +237,7 @@ def save_fact(ctx: "Context", agent: str, args: SaveFact) -> dict[str, Any]:
     if has_id_number(f"{args.text_value or ''} {args.quote}"):
         raise ToolProblem("Identity card numbers aren't stored. Leave them out")
     if known and known["kind"] != "text" and value is None:
-        raise ToolProblem(f"{args.item} needs a value. If it can't be found, use report_gap")
+        raise ToolProblem(f"{args.item} needs a value. " + ("A dash in the row means zero, so send the value 0 for that period" if prints_nil(args.quote, True) or prints_nil(args.quote, False) else "If it can't be found, use report_gap"))
     if value is not None:
         if args.item in ("share_split_factor", "shares_per_receipt"):
             if problem := _ratio_problem(args.item, Decimal(value), args.quote):
@@ -246,7 +245,7 @@ def save_fact(ctx: "Context", agent: str, args: SaveFact) -> dict[str, Any]:
             if args.item == "share_split_factor" and args.period_end is None:
                 raise ToolProblem("Give period_end, the day the split took effect. Without it nobody can tell which share counts are from before it")
             args = args.model_copy(update={"scale": "one"})
-        elif not args.parts and not number_in_quote(value, args.quote):
+        elif not args.parts and not number_in_quote(value, args.quote) and not _shown_otherwise(ctx, args):
             raise ToolProblem(f"The number {value} isn't in the quote. Give the number as printed on the page, and set scale to match the page")
         if args.item == "monthly_churn" and _PER_YEAR.search(args.quote) and not _PER_MONTH.search(args.quote):
             raise ToolProblem("The quote gives the share of customers lost in a year. Save it as yearly_churn, and code works out the monthly share")
@@ -289,6 +288,8 @@ def save_fact(ctx: "Context", agent: str, args: SaveFact) -> dict[str, Any]:
         currency = _CURRENCIES.get(currency.strip().upper(), currency.strip().upper())
     if value is not None or args.text_value:
         _check_place(ctx, args.page_id, args.quote)
+    if value is None and args.text_value and not known and about_something_else(args.text_value, args.quote, ctx.case.company.legal_name):
+        raise ToolProblem("This quote is about something else than your fact. Quote the words that show the fact. If this page doesn't have them, open the page that does, and save the fact with that page_id")
     company = ctx.case.company.legal_name if not args.company or same_company(args.company, ctx.case.company.legal_name) else args.company
     numeric = bool(known and value is not None and known["kind"] in ("flow", "balance"))
     basis = "forecast" if args.basis == "actual" and numeric and args.item not in _LOOKS_AHEAD and is_forecast(args.period_end, ctx.case.as_of_date, args.quote) else args.basis
@@ -333,6 +334,37 @@ def _check_meaning(args: "SaveFact") -> None:
                 raise ToolProblem(advice)
     if args.item in ("shares_outstanding", "shares_diluted") and not args.parts and _ONE_CLASS.search(args.quote) and not re.search(r"total|all classes|only class|single class|[总總]股", f"{args.quote} {args.text_value or ''}", re.I):
         raise ToolProblem("This counts one class of share, such as only the Hong Kong shares. A company with more classes is worth all of them together. Give the total, or one entry in parts for every class. If it has only this class, say \"only class\" in text_value")
+
+
+def _nil_there(ctx: "Context", args: "SaveFact") -> bool:
+    """Whether the row prints a dash in the column of this year. A dash under last year says nothing about this one."""
+    if args.period_end is None:
+        return False
+    years = {int(year) for year in re.findall(r"\b20\d\d\b", ctx.store.page(ctx.case_id, args.page_id).text) if int(year) <= ctx.case.as_of_date.year}
+    return bool(years) and args.period_end.year in (max(years), max(years) - 1) and prints_nil(args.quote, newer=args.period_end.year == max(years))
+
+
+def _as_amount(ctx: "Context", args: "SaveFact") -> "SaveFact":
+    """Two ways of printing that aren't the amount itself: a dash, which means zero, and cents for an amount per share."""
+    kind, value = (figure_names().get(args.item) or {}).get("kind"), (args.value or "").strip()
+    if kind not in ("flow", "balance", "price") or not value:
+        return args
+    if re.fullmatch(r"[–—-]|nil|0(\.0+)?", value, re.I):
+        return args.model_copy(update={"value": "0"}) if _nil_there(ctx, args) else args
+    if kind == "price" and re.fullmatch(r"-?\d+(\.\d+)?", value) and number_in_quote(value, args.quote) and in_cents(value, args.quote):
+        return args.model_copy(update={"value": f"{(Decimal(value) / 100).normalize():f}"})
+    return args
+
+
+def _shown_otherwise(ctx: "Context", args: "SaveFact") -> bool:
+    """A number that the quote shows in another way: zero as a dash, or dollars as cents."""
+    if not re.fullmatch(r"-?\d+(\.\d+)?", args.value or ""):
+        return False
+    if Decimal(args.value) == 0:
+        return _nil_there(ctx, args)
+    kind = (figure_names().get(args.item) or {}).get("kind")
+    cents = f"{(Decimal(args.value) * 100).normalize():f}"
+    return kind == "price" and number_in_quote(cents, args.quote) and in_cents(cents, args.quote)
 
 
 def _added_up(ctx: "Context", args: "SaveFact") -> "SaveFact":

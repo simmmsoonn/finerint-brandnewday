@@ -227,3 +227,40 @@ def test_the_shares_behind_a_us_receipt_are_read():
     for words, each in {"Each ADS represents eight ordinary shares.": "8", "ADSs, each representing 20 Class A ordinary shares": "20", "two ADSs represent one ordinary share": "0.5", "Every American depositary share (ADS) represents one-tenth of an ordinary share": "0.1"}.items():
         assert shares_per_receipt([words]) == each, words
     assert shares_per_receipt(["Each ADS represents eight ordinary shares.", "Each ADS represents four ordinary shares"]) is None and shares_per_receipt(["No receipts"]) is None
+
+
+# ------------------------------------------------------------------ found in the real runs of 2 January 2027
+def test_cents_dashes_and_quotes_about_something_else(store):
+    from datetime import date
+    from decimal import Decimal
+
+    from app.data.quotes import about_something_else, in_cents, prints_nil
+    from app.tools.base import call_tool
+
+    from .conftest import make_case, make_questions
+    from .fakes import make_context
+
+    case = store.add_case(make_case(goal="equity", as_of=date(2027, 1, 2)))
+    store.set_questions(case.id, make_questions("equity"))
+    page = "Income statement for the year ended 31 December 2025\n2025 2024\nDiluted earnings per share RMB48.18 cents RMB47.48 cents\nBasic earnings per share HK$1.25 HK$1.10\nImpairment losses – 22,934\nWritten off 5,120 –"
+    document = store.add_document(case.id, title="Annual report 2025", kind="filing", document_type="annual_report", tier="A", content=b"x", pages=[{"text": page}], published_on=date(2026, 4, 1))
+    place, ctx = store.pages(case.id, document.id)[0].id, make_context(store, case)
+    question = store.questions(case.id)[0].id
+
+    def save(**given):
+        return call_tool(ctx, "financial", "save_fact", {"question_id": question, "page_id": place, "period_end": "2025-12-31", "period_start": "2025-01-01", **given})
+
+    kept = lambda answer: next(fact for fact in store.facts(case.id) if fact.id == answer["fact_id"])  # noqa: E731
+    row = "Diluted earnings per share RMB48.18 cents RMB47.48 cents"
+    assert Decimal(kept(save(item="earnings_per_share", value="48.18", currency="RMB", quote=row)).value) == Decimal("0.4818")
+    assert Decimal(kept(save(item="earnings_per_share", value="0.4818", currency="RMB", quote=row, text_value="in yuan")).value) == Decimal("0.4818")
+    assert Decimal(kept(save(item="dividend_per_share", value="1.25", currency="HKD", quote="Basic earnings per share HK$1.25 HK$1.10")).value) == Decimal("1.25")
+    assert kept(save(item="impairment_losses", value="–", currency="RMB", scale="thousand", quote="Impairment losses – 22,934")).value == "0"
+    assert "error" in save(item="one_off_losses", value="0", currency="RMB", scale="thousand", quote="Written off 5,120 –")  # The dash stands under 2024
+    assert in_cents("15.63", "Basic US15.63 cents US11.30 cents") and not in_cents("1.25", "Basic HK$1.25 (2024: 110 HK cents)")
+    assert prints_nil("Convertible bonds (c) – 597,765", newer=True) and not prints_nil("Year-end 5,120 4,100", newer=True)
+    lawsuit = "A class action lawsuit filed in February 2026 alleges that website tracking tools transferred consumer data abroad"
+    assert about_something_else(lawsuit, "S&P has revised its rating outlook to positive and affirmed its 'BBB' issuer credit rating")
+    assert not about_something_else(lawsuit, "The lawsuit, filed on 5 February 2026, says tracking tools sent data of consumers to the parent")
+    assert not about_something_else("No winding-up petition was found against the company or its subsidiaries in either report", "The Group is in full compliance with its covenants")
+    assert "something else" in save(item="lawsuit", text_value=lawsuit, quote="Impairment losses – 22,934")["error"]

@@ -64,3 +64,51 @@ def is_percentage(value: str, quote: str) -> bool:
     text = re.sub(r"(?<=\d),(?=\d{3}(?!\d))", "", unicodedata.normalize("NFKC", quote))
     signs = [bool(re.match(r"\s*\|?\s*\)?\s*(%|per ?cent|個百分點|％)", text[match.end():], re.I)) for match in re.finditer(rf"(?<![\d.]){re.escape(wanted)}(?![\d]|\.\d)", text)]
     return bool(signs) and all(signs)
+
+
+_COMMON = frozenset("which their there these those about after before under other could would should being since while where company companies group limited holdings report reported annual interim million billion thousand hundred during "
+                    "including between through within still also years months that this with from have were been into only than them they what when will".split())
+_NOTHING_THERE = re.compile(r"^\W*(no|none|not|neither|never|nothing|nobody|there (is|are|was|were) no)\b|\b(not|no|none|nothing)\b[^.]{0,60}\b(found|disclosed|reported|mentioned|published|stated)\b", re.I)
+
+
+def _marks(text: str, skip: frozenset[str] = frozenset()) -> set[str]:
+    """What a passage is about: the starts of its longer words, and its figures without their rounding."""
+    plain = unicodedata.normalize("NFKC", text).casefold()
+    words = {word[:5] for word in re.findall(r"[a-z]{4,}", plain) if word not in _COMMON and word not in skip}
+    figures = {re.sub(r"\D", "", figure)[:3] for figure in re.findall(r"\d[\d,]*\.?\d*", plain) if not re.fullmatch(r"(19|20)\d\d|\d\d?", figure)}
+    return words | {figure for figure in figures if len(figure) >= 2}
+
+
+def about_something_else(words: str, quote: str, company: str = "") -> bool:
+    """True if a quote has next to nothing in common with the fact that it should show.
+
+    Two live runs saved a lawsuit with a quote about a credit rating. The check of the sources then removed the fact, and a true lead was lost.
+    A fact that says that something is missing, and a quote in another language, can't be compared like this.
+    """
+    if _NOTHING_THERE.search(words) or re.search(r"[\u3400-\u9fff]", quote) or re.search(r"[\u3400-\u9fff]", words):
+        return False
+    said = _marks(words, frozenset(re.findall(r"[a-z]{4,}", company.casefold())))
+    shared = len(said & _marks(quote))
+    return (shared == 0 and len(said) >= 6) or (shared <= 2 and len(said) >= 18)
+
+
+_DASH = re.compile(r"(?<![\w.,])(?:[–—-]|nil)(?![\w.,])", re.I)
+_CELL = re.compile(r"\(?\d[\d,]*(?:\.\d+)?\)?%?|(?<![\w.,])(?:[–—-]|nil)(?![\w.,])", re.I)
+
+
+def prints_nil(quote: str, newer: bool) -> bool:
+    """Whether a row prints a dash, which means zero, in the newer or the older one of its last two columns."""
+    for row in quote.split("\n"):
+        cells = _CELL.findall(row)[-2:]
+        if len(cells) == 2 and _DASH.fullmatch(cells[0] if newer else cells[1]):
+            return True
+    return False
+
+
+def in_cents(value: str, quote: str) -> bool:
+    """Whether a row prints this amount per share in cents, such as "RMB48.18 cents", "US15.63 cents" or "(HK cents) 48.18"."""
+    digits = re.escape(value.strip("()-"))
+    after = re.search(rf"(?<![\d.,]){digits}\s*(?:HK|US|RMB)?\s*(?:cents?\b|[仙分])", quote, re.I)
+    label = re.search(r"\b(?:in\s+)?(?:HK|US|RMB|Hong Kong|Renminbi)?\s*cents?\b|港仙|[仙分]\s*[)）]", quote, re.I)
+    whole = re.search(rf"(?:HK\$|US\$|RMB|HKD|USD|[$¥€£])\s*{digits}(?![\d.])(?!\s*(?:cents?\b|[仙分]))", quote, re.I)
+    return bool(after or (label and not whole))

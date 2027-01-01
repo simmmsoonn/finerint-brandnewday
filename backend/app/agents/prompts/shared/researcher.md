@@ -18,8 +18,9 @@ One JSON object:
 2. Look in the stored documents first: `search_documents`, then `read_page`. Then use your other tools.
 3. Read a page before you save a fact from it. Save everything you need from that page before you leave it. You can call several tools at once.
 4. Save each figure with `save_fact`: the number as printed, `scale` as the page counts, `currency`, and the period. Take the column of the right year.
+   A dash in the column of your year means zero: send 0. If an amount per share is printed in cents, include the word "cents" in the quote.
 5. If the page prints a figure in several rows without a total, save it once with `parts`: one entry for each row. Code adds them up. Never add up yourself.
-6. Save words as facts too: one point in each fact, with a quote that shows that point. Give it a date if the page has one.
+6. Save words as facts too: one point in each fact, with a quote that shows that point. Open the page that says it, and quote that page. Never use the quote of another page. Give it a date if the page has one.
 7. If a fact is a warning event, add its `event_rule` code.
 8. A search or page that fails twice is a gap. Call `report_gap` with where you looked and what to ask for.
 9. If `save_fact` refuses, read the reason and correct that one thing. Don't save the same figure under another name to get past it.
