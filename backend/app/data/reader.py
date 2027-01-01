@@ -20,6 +20,7 @@ Transcriber = Callable[[bytes], str]  # Takes a PNG, returns the words on it
 MIME = {"pdf": "application/pdf", "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         "pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation"}
 _PARTS = {"docx": "word/document.xml", "xlsx": "xl/workbook.xml", "pptx": "ppt/presentation.xml"}
+UNREAD_SCAN = "[This page is a picture, and its words couldn't be read]"
 _UNZIPPED_LIMIT = 600 * 1024 * 1024
 
 
@@ -89,6 +90,9 @@ def read_file(content: bytes, transcribe: Transcriber | None = None, *, limit_mb
     if not any(page.text.strip() for page in pages):
         scanned = any(page.scanned for page in pages)
         return ReadResult(kind, pages, "The pages are scanned and their words couldn't be read" if scanned else "No text was found in this file")
+    for page in pages:
+        if page.scanned and not page.text.strip():
+            page.text = UNREAD_SCAN  # Never an empty page: what it says isn't known
     return ReadResult(kind, pages)
 
 

@@ -13,7 +13,7 @@ from pydantic import Field
 
 from ..agents.common import looks_like_orders
 from ..data.net import Blocked, ServiceError, blocked_site
-from ..data.reader import Unreadable, file_date, html_blocks, html_pages, published_date, read_file
+from ..data.reader import UNREAD_SCAN, Unreadable, file_date, html_blocks, html_pages, published_date, read_file
 from ..data.store import DuplicateDocument, NotFound
 from ..data.structure import structured
 from ..rules.figures import company_words, similar_company
@@ -22,6 +22,8 @@ from ..schemas import Company, Page
 from ..settings import CONFIG, config, figure_names, load_yaml
 from .base import Arguments, ToolProblem, clipped, tool
 from .companies import can_hold, fill_in, from_edgar, hong_kong_listing, listing_in, merge, owner_of, same_record, twice
+from .own_site import read_site
+from .report_files import another_company, is_error_page
 from .services import ANNUAL_FORMS, Filing, has_id_number
 
 if TYPE_CHECKING:
@@ -147,7 +149,7 @@ def read_page(ctx: "Context", agent: str, args: ReadPage) -> dict[str, Any]:
     if looks_like_orders(page.text):
         result["warning"] = ORDERS
     if page.scanned:
-        result["scanned"] = "This page was scanned, so its text was read by a model. Check figures against the picture"
+        result["scanned"] = "This page is a picture, and its words couldn't be read. It isn't empty. Report a gap that asks for this page as text" if page.text.startswith(UNREAD_SCAN) else "This page was scanned, so its text was read by a model. Check figures against the picture"
         if args.as_image and (image := ctx.store.page_image(ctx.case_id, page.id)):
             result["image"] = "data:image/png;base64," + base64.b64encode(image).decode()
     return result
@@ -207,20 +209,30 @@ def web_search(ctx: "Context", agent: str, args: WebSearch) -> dict[str, Any]:
     left = ctx.use_search(agent)
     if left < 0:
         raise ToolProblem("This round's web searches are used up. Work with what is stored, or report a gap")
-    hits = [hit for hit in ctx.services.search.search(args.query, news=args.news, as_of=ctx.case.as_of_date) if not _by_hand_only(hit.url)]
+    hits = [hit for hit in ctx.services.search.search(args.query, news=args.news, as_of=ctx.case.as_of_date) if not by_hand_only(hit.url)]
     for hit in hits:
         ctx.search_hits[hit.url] = hit
     return {"note": NOTE, "searches_left": left, "results": [{"title": hit.title, "url": hit.url, "published_on": str(hit.published) if hit.published else None, "source": _kind_of(ctx, hit.url, hit.url), "extract": hit.extract[:700]} for hit in hits]}
 
 
-def _by_hand_only(url: str) -> bool:
+def by_hand_only(url: str) -> bool:
     """Price sites whose terms forbid automated collection. A person can open them, the app doesn't."""
     return on_site((urlsplit(url).hostname or "").lower(), config()["no_automated_reading"])
 
 
-def _closed_to_us(error: Exception) -> bool:
+def closed_to_us(error: Exception) -> bool:
     """Whether the whole site turns automatic visitors away, and not only this page is missing or slow."""
     return bool(re.search(r"HTTP (401|402|403|406|429|451|5[67]\d)", str(error)))  # robots.txt closes only some of a site's pages
+
+
+def words_of(ctx: "Context") -> Any:
+    """Copies the words of a scanned page with the same model as for an upload. A page that it can't copy stays marked as unread."""
+    def copy(image: bytes) -> str:
+        try:
+            return ctx.services.models.transcribe(ctx, image)
+        except Exception:  # Without its words the page is shown as a picture, and says so
+            return ""
+    return copy
 
 
 class FetchPage(Arguments):
@@ -240,15 +252,16 @@ def _fetch(ctx: "Context", args: FetchPage) -> dict[str, Any]:
     for document in ctx.store.documents(ctx.case_id):
         if document.url == args.url or (document.kind == "filing" and document.url and _file_key(document.url) == _file_key(args.url)):
             return _stored(ctx, document.id, "This page is already stored")
-    if _by_hand_only(args.url):
+    if by_hand_only(args.url):
         raise ToolProblem("This site doesn't allow automated collection. Use another source. The share price comes from the user")
     site = (urlsplit(args.url).hostname or "").lower()
     try:
         if site in ctx.refused_sites:
             raise Blocked("This site has already refused automatic access in this run")
-        page = ctx.services.web.fetch(args.url)
+        page, result = ctx.ready_files.pop(args.url, (None, None))  # Code has just downloaded it
+        page = page or read_site(ctx.services.web, args.url)
     except (Blocked, ServiceError) as error:
-        if _closed_to_us(error):
+        if closed_to_us(error):
             ctx.refused_sites.add(site)
         if hit and not blocked_site(args.url) and hit.extract:  # The search service's own extract still has a source and a link
             return _store_web(ctx, args.url, f"{hit.title} (search extract)", hit.extract, hit.published, [hit.extract], note=f"The page itself couldn't be read ({error}), so the search extract was stored. It is a weak source: look for a second one before you rely on a figure from it")
@@ -258,9 +271,11 @@ def _fetch(ctx: "Context", args: FetchPage) -> dict[str, Any]:
     title = hit.title if hit else urlsplit(page.url).path.rsplit("/", 1)[-1] or page.url
     if page.content[:5] == b"%PDF-" or "pdf" in page.content_type:
         try:
-            result = read_file(page.content, limit_mb=config()["limits"]["filing_mb"])
+            result = result or read_file(page.content, words_of(ctx) if trusted else None, limit_mb=config()["limits"]["filing_mb"])
         except Unreadable as error:
             raise ToolProblem(str(error)) from error
+        if result.problem:
+            raise ToolProblem(f"{result.problem}. Report a gap that asks the user for a file with text")
         published = hit.published if hit else None
         if trusted and published is None:
             made = file_date(page.content)
@@ -278,6 +293,8 @@ def _fetch(ctx: "Context", args: FetchPage) -> dict[str, Any]:
     links = page_links(page.content, page.url) if trusted else []
     if not text.strip():
         raise ToolProblem("This page has no readable text")
+    if is_error_page(" ".join(re.findall(r"<title[^>]*>([^<]{1,200})", page.content[:20000].decode("utf-8", "replace"), re.I)), text):
+        raise ToolProblem("This is an error page and not a source: the page that you asked for isn't there. Use another address")
     if kind == "regulator_record" or kind == "company_announcement":
         answer = _store_web(ctx, page.url, title, text[:300], published, [item.text for item in pages[:12]], kind=kind)
     else:
@@ -407,6 +424,10 @@ def _stored(ctx: "Context", document_id: str, note: str | None) -> dict[str, Any
         result["next"] = f"Use search_documents with document_id {document.id} to find the right page"
     if note:
         result["how"] = note
+    if any(looks_like_orders(page.text) for page in pages[:400]):
+        result["warning"] = ORDERS  # Said at once, and not only when that page is opened later
+    if other := another_company([page.text for page in pages], ctx.case.company.legal_name):
+        result["whose"] = f"These are the accounts of {other}, and not of {ctx.case.company.legal_name}. Give {other} as the company of every figure from here"
     return result
 
 

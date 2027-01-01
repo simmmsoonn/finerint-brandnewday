@@ -132,13 +132,18 @@ class WebReader:
         self._lock = threading.Lock()
 
     def _follow(self, url: str, headers: dict[str, str], polite: bool = False) -> Fetched:
+        cookies: dict[str, dict[str, str]] = {}  # By host, for this one request. Some sites forward to the same page again until their cookie comes back
         for _ in range(MAX_REDIRECTS + 1):
             host, address = check_url(url)
             try:
-                reply = self._send(url, host, address, headers)
+                kept = "; ".join(f"{name}={value}" for name, value in cookies.get(host, {}).items())
+                reply = self._send(url, host, address, {**headers, "Cookie": kept} if kept else headers)
             except httpx.HTTPError as error:
                 raise ServiceError(f"{host} didn't answer ({type(error).__name__})") from error
             if reply.status_code in (301, 302, 303, 307, 308) and reply.headers.get("location"):
+                for line in reply.headers.get_list("set-cookie"):
+                    name, _, value = line.split(";")[0].partition("=")
+                    cookies.setdefault(host, {})[name.strip()] = value.strip()
                 url = urljoin(url, reply.headers["location"])
                 if polite and not blocked_site(url) and not self._allowed(url):  # The next site has rules of its own
                     raise Blocked("This site's robots.txt doesn't allow automatic access")

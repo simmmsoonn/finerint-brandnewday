@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any
 
 from ..data.store import DuplicateDocument
 from ..rules.checks import judge
+from ..rules.engine import tested_company
 from ..rules.figures import SourceInfo
 from ..rules.figures import code as currency_code
 from ..rules.figures import fact_amount, same_company, similar_company
@@ -20,6 +21,7 @@ from ..settings import checklist, config, figure_names, figures_for
 from ..tools import call_tool
 from ..tools.own_site import find_website, import_own_reports
 from ..tools.records import bonds_at_cost, coming_buffer, dated_deposits, dated_ratios, page_sources, read_by_column
+from ..tools.report_files import another_company
 from ..tools.research import reportable_figures
 from ..tools.statements import adjusted_ebitda, stated_free_cash, statement_figures
 from .checking import loose_ends, missing_interim, missing_key_figures, plain_name, reconciliation_pages, relevant_questions
@@ -151,14 +153,26 @@ def bring_own_reports(ctx: "Context") -> None:
         if stored:
             ctx.say("financial", f"Code found {' and '.join(document.title for document in stored)} on the company's own website")
         if unread:
-            ctx.say("financial", f"The site that holds {' and '.join(entry['words'] for entry in unread)} doesn't allow automatic reading")
+            for entry in unread:
+                ctx.say("financial", f"{entry['words'][0].upper()}{entry['words'][1:]}: {entry['reason']}")
         if ctx.run_id:
             state = ctx.store.latest_run(ctx.case_id)["state"]
-            ctx.store.save_run(ctx.run_id, state={**state, "own_reports": {"company": company_key(ctx.case), "stored": [document.id for document in stored], "unread": unread}})
+            ctx.store.save_run(ctx.run_id, state={**state, "own_reports": {"company": company_key(ctx.case), "stored": [document.id for document in stored], "unread": unread, **_problems(ctx, stored)}})
     except Stopped:
         raise
     except Exception as error:  # Only a head start. The researchers look for themselves too
         ctx.say("financial", f"The company's own reports couldn't be fetched by code ({type(error).__name__})")
+
+
+def _problems(ctx: "Context", stored: list[Any]) -> dict[str, str]:
+    """Why nothing was found, in words for the person: no search credits is another thing than a site that refuses us."""
+    found = {}
+    if ctx.search_problem:
+        found["search_problem"] = ctx.search_problem.rstrip(".")
+    if ctx.site_problem and not stored:
+        refused = re.search(r"robots|automat|HTTP (401|402|403|406|429|451|5[67]\d)", ctx.site_problem)
+        found["site_problem"] = "The company's own website doesn't allow automatic reading." if refused else "The company's own website didn't answer, also not at the second try." if re.search(r"answer|HTTP|redirects", ctx.site_problem) else ""
+    return {name: words for name, words in found.items() if words}
 
 
 def note_missing_reports(ctx: "Context") -> None:
@@ -203,6 +217,8 @@ def fill_statements(ctx: "Context") -> int:
     mine = [fact for fact in ctx.store.facts(ctx.case_id) if fact.value is not None and same_company(fact.company, case.company.legal_name) and fact.scope == "group" and fact.page_id in sources]
     good = {(fact.item, fact.period_end, bool(fact.period_start)) for fact in mine if fact.saved_by == "code"}  # An agent's figure never keeps the one in the statements out. The checks compare the two
     for document_id, pages in sorted(_own_documents(ctx).items(), key=lambda item: ranks[item[0]]):
+        if another_company([text for _, text in pages], case.company.legal_name, tested_company(case)):
+            continue  # A subsidiary's or a sister company's accounts are never the company's own figures
         lines = [*statement_figures(pages), *adjusted_ebitda(pages)]
         for line in lines:
             if line.item not in homes or (line.item, line.end, bool(line.start)) in good or line.end > case.as_of_date or (case.as_of_date - line.end).days > 1200:

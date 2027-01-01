@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -21,6 +21,7 @@ from ..rules.shares import priced_count
 from ..schemas import Case
 from ..settings import config
 from ..tools.market import NoPrice
+from ..tools.report_files import period_end
 from ..tools.research import is_annual_report
 
 if TYPE_CHECKING:
@@ -83,6 +84,23 @@ def expected_years(as_of: date) -> tuple[int, int | None]:
     """(the year of the newest annual report, the year of a newer interim report or None). Hong Kong companies publish them within four and three months."""
     annual = as_of.year - 1 if as_of.month >= 5 else as_of.year - 2
     return annual, as_of.year if as_of.month >= 10 else as_of.year - 1 if as_of.month < 5 else None
+
+
+def _months_on(day: date, months: int) -> date:
+    year, month = divmod(day.month - 1 + months, 12)
+    return (date(day.year + year + (month + 1) // 12, (month + 1) % 12 + 1, 1) - timedelta(days=1))
+
+
+def reports_due(year_end: date, as_of: date) -> tuple[date | None, date | None]:
+    """(a later year-end whose annual report should be out, a half-year after the newest report that should be out). From the company's own year-end: many close their books in March or June.
+
+    Hong Kong companies publish the annual report within four months, and the interim report within three.
+    """
+    newest = year_end
+    while _months_on(newest, 16) <= as_of:
+        newest = _months_on(newest, 12)
+    half = _months_on(newest, 6)
+    return newest if newest > year_end else None, half if _months_on(half, 3) <= as_of else None
 
 
 def needs(store: OwnerStore, case: Case, tried: dict[str, Any] | None = None, *, looked: bool = True) -> list[Need]:
@@ -269,6 +287,13 @@ def _reports(store: OwnerStore, case: Case, pages: dict[str, list[str]], tried: 
         if kind:
             held[kind] = max(held.get(kind, 0), year or case.as_of_date.year - 1)  # Without any year it gets the benefit of the doubt
     annual, interim = expected_years(case.as_of_date)
+    ends = {whole: max(filter(None, (period_end(pages[document.id], whole_year=whole) for document in store.documents(case.id) if document.id in pages and document.tier in ("A", "B") and document.readable and document.document_type in (types if not whole else _ANNUAL))), default=None)
+            for whole, types in ((True, _ANNUAL), (False, _INTERIM))}
+    if ends[True] and ends[True] <= case.as_of_date:  # Its own year-end is known, so December isn't assumed
+        later, half = reports_due(ends[True], case.as_of_date)
+        annual, interim = later.year if later else held.get("annual", 0), half.year if half and not (ends[False] and ends[False] >= half) else None
+        if half and held.get("interim") == half.year and ends[False] and ends[False] < half:
+            held["interim"] = half.year - 1  # An older half-year that ended in the same calendar year
     unread = {entry["kind"]: entry for entry in tried.get("unread", [])}
     site = case.company.website
     home = (site if "//" in site else f"https://{site}") if site else None
@@ -279,9 +304,13 @@ def _reports(store: OwnerStore, case: Case, pages: dict[str, list[str]], tried: 
 
     def why_not(kind: str) -> tuple[str, str | None]:
         if entry := unread.get(kind) or (unread.get("results") if kind == "annual" else None):
-            return "We found it, but the site that holds it doesn't allow automatic reading.", entry["url"]
+            return entry.get("reason") or "We found it, but the site that holds it doesn't allow automatic reading.", entry["url"]
         if kind == "annual" and only_results:
             return f"We have the annual results for {annual}, with the main figures. We couldn't find the full report, which also has the notes.", home
+        if home and tried.get("site_problem"):
+            return tried["site_problem"], home
+        if tried.get("search_problem"):
+            return f"{tried['search_problem']}. So we couldn't look for {'it there' if home else 'the company' + chr(39) + 's own website'}.", home
         if home:
             return "We couldn't find it on the company's own website.", home
         return "We don't know the company's own website, so there is no link we can trust.", None
@@ -290,7 +319,7 @@ def _reports(store: OwnerStore, case: Case, pages: dict[str, list[str]], tried: 
     if held.get("annual", 0) < annual:
         reason, link = why_not("annual")
         made.append(Need(key="annual_report", title=f"{annual} annual report", why="It has the audited revenue, profit, debt and cash that almost every ratio is made from, and the dates when its debt is due.", reason=reason if not held.get("annual") else f"The newest one we have is for {held['annual']}. {reason}", without="Details in the notes can be missed, such as when its debt is due." if only_results else "Most ratios can't be worked out, or they use older figures.", link=link))
-    if interim and held.get("interim", 0) < interim and held.get("annual", 0) < interim:
+    if interim and held.get("interim", 0) < interim and (ends[True] or held.get("annual", 0) < interim):
         reason, link = why_not("interim")
         made.append(Need(key="interim_report", title=f"{interim} interim report", why="It has the newest debt, cash and profit.", reason=reason if not held.get("interim") else f"The newest one we have is for {held['interim']}. {reason}", without="The ratios use figures that are up to a year older.", link=link))
     return made
