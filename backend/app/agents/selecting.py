@@ -134,6 +134,8 @@ def in_words(fact: Fact) -> str:
     """A stored fact as one sentence: its own checked words, or its name, amount and period."""
     if fact.value is None:
         return whole(fact.text_value or fact.quote[:300])
+    if fact.item == "debt_due_by_year" and fact.period_end:  # "Debt due by year was 351 million at 30 September 2027" told nobody when it is due
+        return f"{_amount(fact)} of debt falls due in the 12 months to {fact.period_end.day} {fact.period_end:%B %Y}."
     return f"{_name(fact.item)} was {_amount(fact)}{_period(fact)}."
 
 

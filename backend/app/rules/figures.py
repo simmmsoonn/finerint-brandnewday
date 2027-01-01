@@ -144,6 +144,24 @@ class History:
         for figures in filter(None, (self.current, *self.earlier, self.full_year, self.part_now, self.part_before, self.newer)):
             figures.inside = held
 
+    def leases_apart(self) -> None:
+        """Takes lease liabilities out of a stated debt total if the lines of the balance sheet prove that they are inside it. They are counted on their own (A2.1).
+
+        A live report on a company whose total was "bank borrowings and lease liabilities" showed a gross leverage of 3.08x instead of 2.81x.
+        """
+        for figures in {id(each): each for each in filter(None, (self.current, *self.earlier, self.full_year, self.part_now, self.part_before, self.newer))}.values():
+            held = {"short": (figures.get("short_term_borrowings"), figures.get("lease_liabilities_due_12m")), "long": (figures.get("long_term_borrowings"), figures.get("lease_liabilities_noncurrent"))}
+            whole = [amount for pair in held.values() for amount in pair]
+            sides = (("short_term_debt", held["short"]), ("principal_due_12m", held["short"]), ("long_term_debt", held["long"]),
+                     ("total_debt_reported", (whole[0] + whole[2], whole[1] + whole[3]) if all(whole) else (None, None)))
+            for name, (loans, leases) in sides:
+                stated = figures.get(name)
+                if not (stated and loans and leases and leases.value > 0):
+                    continue
+                room = stated.value * config()["compare"]["debt_parts_tolerance"]
+                if leases.value > room and abs(stated.value - loans.value - leases.value) <= room:
+                    figures.values[name] = (stated - leases).noted("The company's own total holds lease liabilities. They are counted apart, so they are taken out here")
+
     @property
     def full_years(self) -> list[Figures]:
         """Full financial years, newest first."""

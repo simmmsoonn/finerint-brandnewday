@@ -197,3 +197,61 @@ def test_interest_income_is_never_taken_off_twice():
     assert clean_base(figures).ebitda.value == 1140
     figures.values["operating_profit"] = replace(figures.values["operating_profit"], notes=("Operating profit isn't printed, so code worked it out from the profit before tax",))
     assert clean_base(figures).ebitda.value == 1200
+
+
+def _with_leases(**changes):
+    from app.rules.figures import History
+
+    figures = Figures.of({"short_term_borrowings": "961036", "long_term_borrowings": "595000", "lease_liabilities_due_12m": "100595", "lease_liabilities_noncurrent": "68110",
+                          "short_term_debt": "1061631", "principal_due_12m": "1061631", "total_debt_reported": "1724741", **changes})
+    History(figures).leases_apart()
+    return {name: figures.get(name).value for name in ("short_term_debt", "principal_due_12m", "total_debt_reported")}
+
+
+def test_leases_inside_the_companys_debt_total_are_counted_once():
+    assert _with_leases() == {"short_term_debt": 961036, "principal_due_12m": 961036, "total_debt_reported": 1556036}
+    # A total that the parts don't prove stays as it is
+    assert _with_leases(short_term_debt="961036", principal_due_12m="961036", total_debt_reported="1900000") == {"short_term_debt": 961036, "principal_due_12m": 961036, "total_debt_reported": 1900000}
+
+
+def test_a_repayment_row_with_a_wrong_later_date_gets_the_right_one():
+    from types import SimpleNamespace
+
+    from app.tools.records import _due_year
+
+    row = "Between one and two years 351,049 427,888"
+    give = lambda end, value="351,049", quote=row: _due_year(SimpleNamespace(quote=quote, period_end=end), value, date(2027, 1, 2))  # noqa: E731
+    assert give(date(2027, 9, 30)) == give(date(2028, 9, 30)) == give(date(2026, 9, 30)) == date(2028, 9, 30)
+    assert give(date(2028, 3, 31), "427,888") == date(2028, 3, 31)  # Last year's column counts from an older balance sheet
+    assert give(date(2029, 12, 31), "1,200", "2029 1,200") == date(2029, 12, 31)
+
+
+def test_what_the_user_typed_in_is_never_missing(store):
+    case = store.add_case(make_case(intake={"amount": "20000000", "currency": "HKD", "tenor_months": 24}))
+    store.set_questions(case.id, make_questions("lender"))
+    gap = lambda item: call_tool(make_context(store, case), "goal", "report_gap", {"question_id": "LEN-1", "item": item, "tried": ["The form"], "request": "Send the form"})  # noqa: E731
+    assert "isn't missing" in gap("new_loan_amount")["error"]
+    assert "gap_id" in gap("new_loan_rate")
+
+
+def test_one_ratio_has_one_row_in_the_main_risks():
+    from app.agents.completing import _names_it
+    from app.schemas import Ratio
+
+    ratio = Ratio(id="r1", code="L1", name="Debt service cover", display="0.23x", formula="-", level="high", result="ok")
+    assert _names_it(ratio, [_row("Debt service cover was an estimated 0.23x in the last 12 months.")])
+    assert not _names_it(ratio, [_row("Debt service cover was 10.23x."), _row("It was 0.23x.")])
+
+
+def test_an_unchecked_beta_is_named_and_never_used():
+    from types import SimpleNamespace
+
+    from app.rules.engine import _unchecked_rate
+
+    from .builders import document, fact
+
+    case = make_case(goal="equity")
+    found = [fact(item, value, case=case, page="page_W", unit="ratio", currency=None, scale="one") for item, value in (("beta", "1.701"), ("risk_free_rate", "0.0521"), ("equity_risk_premium", "0.0419"))]
+    told = lambda facts, tier="D": _unchecked_rate(SimpleNamespace(facts=facts, documents={"page_W": document(tier, "web_page", date(2027, 1, 1))}))  # noqa: E731
+    assert "beta (1.701)" in told(found) and "about 12.3% a year" in told(found)
+    assert "about" not in told(found[:1]) and told(found[1:]) is None and told(found, "B") is None

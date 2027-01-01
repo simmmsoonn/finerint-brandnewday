@@ -286,13 +286,8 @@ def save_fact(ctx: "Context", agent: str, args: SaveFact) -> dict[str, Any]:
             value = value.lstrip("-")
         if args.item == "income_tax_expense":
             value = tax_sign(value, args.quote)
-    if args.item == "debt_due_by_year" and value is not None and args.period_end and args.period_end <= ctx.case.as_of_date:
-        # "Over 1 to 2 years" was saved with the balance sheet date, like every other row, and the rows then looked like a conflict
-        band = years_ahead(next((row for row in args.quote.split("\n") if number_in_quote(value, row)), args.quote))
-        if band is None or band[1] is None or band[1] - band[0] != 1:
-            raise ToolProblem("debt_due_by_year is for one later year, and period_end is the end of that year. This row covers several years, or doesn't say which. Save it as a fact in words with the amount and the years")
-        end = args.period_end
-        args = args.model_copy(update={"period_end": date(end.year + band[1], end.month, min(end.day, 28) if end.month == 2 else end.day)})
+    if args.item == "debt_due_by_year" and value is not None and args.period_end:
+        args = args.model_copy(update={"period_end": _due_year(args, value, ctx.case.as_of_date)})
     if currency:
         currency = _CURRENCIES.get(currency.strip().upper(), currency.strip().upper())
     if value is not None or args.text_value:
@@ -317,6 +312,23 @@ def save_fact(ctx: "Context", agent: str, args: SaveFact) -> dict[str, Any]:
     if basis != args.basis:
         saved["note"] = f"{args.period_end} is after the cut-off date, so this is a forecast. It never replaces a real figure"
     return saved
+
+
+def _due_year(args: "SaveFact", value: str, as_of: date) -> date:
+    """The end of the year in which this debt falls due, from the words of its row. "Over 1 to 2 years" was saved with the balance sheet date, and "Between one and two years" with a date one year too early."""
+    row = next((row for row in args.quote.split("\n") if number_in_quote(value, row)), args.quote)
+    band, end = years_ahead(row), args.period_end
+    if band is None and end > as_of:
+        return end  # A row that names its own year, such as "2028 1,200"
+    if band is None or band[1] is None or band[1] - band[0] != 1:
+        raise ToolProblem("debt_due_by_year is for one later year, and period_end is the end of that year. This row covers several years, or doesn't say which. Save it as a fact in words with the amount and the years")
+    day = lambda year: date(year, end.month, min(end.day, 28) if end.month == 2 else end.day)  # noqa: E731
+    if end > as_of:
+        amounts = re.findall(r"\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+\.\d+", row)
+        if amounts and amounts[0].replace(",", "") != value.replace(",", "").lstrip("-"):
+            return end  # Last year's column counts from an earlier balance sheet
+        end = day(as_of.year) if day(as_of.year) <= as_of else day(as_of.year - 1)
+    return day(end.year + band[1])
 
 
 # What a number on a page is not, whatever name it was given: (figures, words that show it, words that settle it, what to do)
@@ -738,9 +750,14 @@ class ReportGap(Arguments):
     request: clipped(500) = Field(min_length=5, max_length=500, description="What to ask the user or the company for")
 
 
+_TYPED_IN = {"new_loan_amount": "amount", "new_loan_rate": "interest_rate", "new_loan_years": "tenor_months", "loan_amount": "amount", "loan_purpose": "purpose", "share_price": "share_price", "collateral_value": "collateral", "collateral": "collateral"}
+
+
 @tool("report_gap", "Records what couldn't be found, and where you looked. Never guess instead.", ReportGap)
 def report_gap(ctx: "Context", agent: str, args: ReportGap) -> dict[str, Any]:
     _question(ctx, args.question_id)
+    if (given := _TYPED_IN.get(args.item.strip().casefold().replace(" ", "_"))) and getattr(ctx.case.intake, given, None) is not None:
+        raise ToolProblem("The user gave this in the application, so it isn't missing. Don't report it")
     for gap in ctx.store.gaps(ctx.case_id):
         if (gap.question_id, gap.item.casefold()) == (args.question_id, args.item.casefold()):
             return {"gap_id": gap.id, "already_saved": True}

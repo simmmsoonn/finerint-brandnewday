@@ -13,7 +13,7 @@ from ..schemas import Case, Claim, Conflict, Document, Fact, Finding, Question, 
 from ..settings import config
 from .changes import latest_changes
 from .equity import Valuation, equity_ratios, pre_tax_profit, value_shares
-from .figures import D, Fig, History, SourceInfo, build_history, is_in_sector, plus, similar_company
+from .figures import D, Fig, History, SourceInfo, build_history, fact_amount, is_in_sector, plus, similar_company
 from .shares import in_priced_shares
 from .financials import ONLY_A_LOSS, bank_ratios, insurer_ratios
 from .findings import EventContext, from_claims, from_conflicts, from_events, from_ratios, listed_risks, make_finding, on_demand_risk, trend_findings
@@ -108,11 +108,29 @@ def is_secured(case: Case) -> bool:
 _NO_SECURITY = re.compile(r"(no|none|nil|without|non)\b[\s-]*(any\s+)?(security|collateral|guarantee|secured|offered|provided|applicable|at all|unsecured|[,;.]|\s)*|unsecured( loan| facility)?|clean( loan)?|n/?a|not (secured|applicable|offered|provided|available)|無|无|沒有|没有|無抵押|无抵押", re.I)
 
 
+def _unchecked_rate(evidence: Evidence) -> str | None:
+    """What the cost of equity would be with figures that stand only on web pages. They never count in the result, but "wasn't found" would be wrong."""
+    found: dict[str, Fact] = {}
+    for fact in evidence.facts:
+        document = evidence.documents.get(fact.page_id)
+        if fact.item in ("beta", "risk_free_rate", "equity_risk_premium") and fact.value is not None and document and document.tier == "D":
+            found[fact.item] = fact
+    if "beta" not in found:
+        return None
+    share = lambda name: fact_amount(found[name])  # noqa: E731
+    words = f"The beta ({share('beta').normalize():f}) stands only on a web page that nobody has checked, so the cost of equity isn't used and the return can't be shown to be high enough"
+    if len(found) == 3:
+        rate = share("risk_free_rate") + share("beta") * share("equity_risk_premium")
+        words += f". With the unchecked figures it would be about {(rate * 100).quantize(Decimal('0.1'))}% a year"
+    return words
+
+
 def gather_history(evidence: Evidence, prefer: tuple[str, ...] = ()) -> History:
     sources = {fact.id: SourceInfo(document.tier, document.published_on) for fact in evidence.facts if (document := evidence.documents.get(fact.page_id))}
     case = evidence.case
     history = build_history(evidence.facts, sources, tested_company(case), allow_claims=case.goal == "startup", prefer=prefer)
     history.borrowings_hold(evidence.inside_borrowings)
+    history.leases_apart()
     _usable_peers_only(history, evidence.facts, evidence.documents, case.as_of_date)
     return in_priced_shares(history, evidence.facts, sources, case.intake, tested_company(case), case.as_of_date)
 
@@ -290,6 +308,7 @@ def _calculate(evidence: Evidence, prefer: tuple[str, ...] = ()) -> Results:
         valuation = value_shares(history, intake, financial=kind != "ordinary", suspended=suspended)
         ratios += valuation.ratios
         _equity_tests(inputs, valuation)
+        inputs.unchecked_rate = _unchecked_rate(evidence) if inputs.required_is_estimate else None
 
     waiting = config()["awaiting_confirmation"]
     ratios = [ratio.model_copy(update={"notes": [*ratio.notes, waiting[ratio.code]]}) if ratio.code in waiting and ratio.result != "not_found" and waiting[ratio.code] not in ratio.notes else ratio for ratio in ratios]

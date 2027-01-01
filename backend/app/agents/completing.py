@@ -147,6 +147,11 @@ def main_risk_instead(ctx: "Context", cited: set[str]) -> Sentence | None:
     return None
 
 
+def _names_it(ratio: Ratio, told: list[Sentence]) -> bool:
+    """True if a row gives this ratio with its value already, whatever it cites. A live report had two rows on each of two ratios."""
+    return any(ratio.name.casefold() in sentence.text.casefold() and re.search(rf"(?<![\d.]){re.escape(ratio.display)}", sentence.text) for sentence in told)
+
+
 def missing_risks(ctx: "Context") -> list[Sentence]:
     """A row for each serious thing that "Main risks" doesn't mention: every Critical and High finding, large debts due during our loan, and serious events."""
     store, case = ctx.store, ctx.case
@@ -169,7 +174,7 @@ def missing_risks(ctx: "Context") -> list[Sentence]:
     for finding in sorted((finding for finding in store.findings(ctx.case_id) if finding.severity_after in rank), key=lambda finding: rank[finding.severity_after]):
         name = finding.source_id
         ratio = ratios.get(name)
-        if told_already(name, *(ratio.input_fact_ids if ratio else ())) or (ratio and ratio.family in families):
+        if told_already(name, *(ratio.input_fact_ids if ratio else ())) or (ratio and (ratio.family in families or _names_it(ratio, told))):
             continue
         if ratio:
             families.add(ratio.family)  # Two ratios of one family say the same thing

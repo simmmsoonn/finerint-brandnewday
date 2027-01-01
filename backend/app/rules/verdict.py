@@ -43,6 +43,7 @@ class VerdictInputs(BaseModel):
     expected_return: DecimalText | None = None
     required_return: DecimalText | None = None
     required_is_estimate: bool = False
+    unchecked_rate: str | None = None  # Equity: the cost of equity from web pages that nobody has checked. It is shown, never used
     valuation_methods: int = 0
     methods_agree: bool = False
     regulator_action: bool = False
@@ -252,7 +253,7 @@ def _first_row(inputs: VerdictInputs, findings: list[Finding]) -> Allowed:
         if expected is not None and required is not None and expected < required:
             return Allowed(verdict=middle, row="Core test is borderline", reasons=[f"The expected yearly return is {(expected * 100).quantize(Decimal('0.1'))}%, below the required {(required * 100).quantize(Decimal('0.1'))}%"])
         if inputs.required_is_estimate:
-            return Allowed(verdict=wait, missing_information=True, row="Too little information for the core test", reasons=["The cost of equity wasn't found, so the return can't be shown to be high enough"])
+            return Allowed(verdict=wait, missing_information=True, row="Too little information for the core test", reasons=[inputs.unchecked_rate or "The cost of equity wasn't found, so the return can't be shown to be high enough"])
         if inputs.valuation_methods < few or not inputs.methods_agree:
             why = "Fewer than two valuation methods could be used" if inputs.valuation_methods < few else "The valuation methods don't all give a value more than 5% above the price after trading costs"
             return Allowed(verdict=middle, row="Fewer than two valuation methods, or the methods disagree", reasons=[why])
