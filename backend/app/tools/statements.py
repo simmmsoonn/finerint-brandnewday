@@ -22,6 +22,9 @@ _CURRENCY = {"HK$": "HKD", "US$": "USD", "CNY": "RMB"}
 _NUMBER = r"\(?\d{1,3}(?:,\d{3})+\)?|\(?\d+(?:\.\d+)?\)?|[–—-]"
 _ROW = re.compile(rf"^(?P<label>[^\d]*?[A-Za-z)][^\d]*?)\s+(?:(?:\d{{1,2}}(?:\([a-z]+\))?(?:\s*(?:,|and|&)\s*\d{{1,2}})?)\s+)?(?P<now>{_NUMBER})\s+(?P<before>{_NUMBER})$")
 
+# What the business wrote off on its assets. Writing off the costs of a loan is interest, and a grant or a discount is income
+_WRITTEN_OFF_ROW = (r"(?!.*\b(grants?|income|discounts?|premiums?|subsid\w+|fees?|(?<!development )(?<!software )costs?)\b)"
+                    r"(?!.*\bamorti[sz]ation\b.*\b(finance|interest|issue|issuance|loans?|borrowings?|facilit(y|ies)|notes?(?!\s*\d)|bonds?|debts?|(bank|arrangement|upfront) charges?)\b)(total )?(depreciation|amorti[sz]ation)\b.*")
 # (statement, section or None, pattern of the label, figure name). The first that fits wins.
 _LINES: tuple[tuple[str, str | None, str, str], ...] = (
     ("income", None, r"(operating|total|net|total operating|total net)?\s*revenues?|turnover", "revenue"),
@@ -51,7 +54,7 @@ _LINES: tuple[tuple[str, str | None, str, str], ...] = (
 # Figures that many Hong Kong companies print in several rows without a total. Code adds the rows of one statement up.
 _PARTS: tuple[tuple[str, str, str], ...] = (
     ("financing activities", r"(interim |final |special )?(dividends?|distributions?) (paid|made)?.*(?<!received)", "dividends_and_distributions"),
-    ("operating activities", r"(?!.*\b(costs?|fees?|grants?|income|discounts?|premiums?|subsid\w+)\b)(depreciation|amorti[sz]ation)\b.*", "depreciation_amortisation"),
+    ("operating activities", _WRITTEN_OFF_ROW, "depreciation_amortisation"),
     ("investing activities", r"((purchases?|additions?|payments?|acquisitions?|prepayments?) (of|to|for|on)( the)?( (purchases?|acquisitions?|additions?) (of|to))?( obtaining)? (?!.*(subsidiar|associate|joint venture|business|financial|investments?\b))(.*(property|plant|equipment|construction[- ]in[- ]progress|intangible|land use|leasehold land|right-of-use|software|investment propert)).*|capital expenditures?( paid)?)", "capital_spending"),
 )
 # Money that customers paid in advance stands among the current and among the non-current liabilities. Only both together are the figure
@@ -434,7 +437,7 @@ def _compare(found: dict[tuple[str, date], Line]) -> None:
 
 _RECONCILED = re.compile(r"(\(?(profit|loss|gain)\)?\s*/?\s*)+(before|for the)\b.*", re.I)
 _TO_CASH = re.compile(r"(net )?cash (flows? )?(generated|used|inflow|from|\(used)\b.*\boperati(ons|ng activities).*", re.I)
-_WRITTEN_OFF = re.compile(r"(?!.*\b(costs?|fees?|charges?|grants?|income|discounts?|premiums?|subsid\w+|finance|interest|issue|issuance|loans?|borrowings?|notes?|bonds?|debts?)\b)(total )?(depreciation|amorti[sz]ation)\b.*", re.I)
+_WRITTEN_OFF = re.compile(_WRITTEN_OFF_ROW, re.I)
 
 
 def depreciation_in_notes(pages: list[tuple[str, str]], lines: list[Line]) -> list[Line]:

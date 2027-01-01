@@ -193,6 +193,13 @@ def fact_amount(fact: Fact) -> Decimal | None:
     return value / HUNDRED if fact.unit == "percent" else value
 
 
+def one_row_of(fact: Fact, whole: Fact) -> bool:
+    """True if this figure is only one of the rows that code added up for the other one: one write-off of 530, beside all three of 28,713."""
+    if not whole.parts or fact.parts or fact.value is None or (fact.item, fact.period_start, fact.period_end, fact.scope, fact.company, fact.currency) != (whole.item, whole.period_start, whole.period_end, whole.scope, whole.company, whole.currency):
+        return False
+    return any(abs(D(part.value)) * SCALES[whole.scale] == abs(D(fact.value)) * SCALES[fact.scale] and (part.page_id, " ".join(part.quote.split())) == (fact.page_id, " ".join(fact.quote.split())) for part in whole.parts)
+
+
 @dataclass(frozen=True)
 class SourceInfo:
     tier: str
@@ -289,6 +296,7 @@ def build_history(facts: list[Fact], sources: dict[str, SourceInfo], company: st
             history.covenants.setdefault(fact.item, []).append((fact.period_start, fact.period_end, Fig(fact_amount(fact), (fact.id,))))
         else:
             usable.append(fact)
+    usable = [fact for fact in usable if not any(one_row_of(fact, whole) for whole in usable if whole.parts)]
     usable.sort(key=lambda fact: _rank(fact, sources, preferred))
     yearly_debt = [fact for fact in usable if fact.item == "debt_due_by_year"]
     usable = [fact for fact in usable if fact.item != "debt_due_by_year"]

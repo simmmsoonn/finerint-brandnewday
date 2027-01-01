@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 
 from ..rules.compare import compare
 from ..rules.engine import has_loan_request, is_secured
-from ..rules.figures import code, fact_amount, same_company
+from ..rules.figures import code, fact_amount, one_row_of, same_company
 from ..rules.verdict import applies
 from ..data.quotes import find_quote, number_in_quote
 from ..schemas import Fact, Page, Question
@@ -36,7 +36,7 @@ def possible_differences(ctx: "Context") -> list[dict[str, Any]]:
     rates, found = stored_rates(ctx), []
     for facts in groups.values():
         for one, two in combinations(facts, 2):
-            if one.page_id == two.page_id and one.quote == two.quote:
+            if (one.page_id == two.page_id and one.quote == two.quote) or one_row_of(one, two) or one_row_of(two, one):
                 continue
             result = compare([one], [two], rates)
             if not result.harmless and result.cause != "currency":

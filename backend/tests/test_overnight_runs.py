@@ -107,3 +107,32 @@ def test_a_proven_claim_shows_the_words_of_its_evidence(store):
     told = call_tool(make_context(store, case), "goal", "save_claim", {"question_id": "LEN-3", "page_id": page, "text": "All borrowings are unsecured", "quote": "All the borrowings of the Group are unsecured.", "label": "proven", "evidence_fact_ids": [fact.id]})
     assert "claim_id" in told, told
     assert next(iter(store.claims(case.id))).reason == "All the Group's borrowings are unsecured"
+
+
+@pytest.mark.parametrize("row, counts", [("Depreciation of property, plant and equipment", True), ("Depreciation of assets held under finance leases", True), ("Depreciation charge of right-of-use assets", True), ("Amortisation of capitalised development costs", True),
+                                         ("Amortisation of intangible assets", True), ("Depreciation and amortisation", True), ("Amortisation of bank charges on syndicated loans", False), ("Amortisation of loan arrangement fees", False),
+                                         ("Amortization of debt issuance costs", False), ("Amortisation of deferred income", False), ("Amortisation of government grants", False)])
+def test_writing_off_the_costs_of_a_loan_isnt_depreciation(row, counts):
+    from app.tools.statements import _WRITTEN_OFF
+
+    assert bool(_WRITTEN_OFF.fullmatch(row)) is counts
+
+
+def test_one_row_never_stands_in_for_the_whole_figure(store):
+    from app.agents.checking import possible_differences
+    from app.rules.figures import SourceInfo, build_history
+
+    from .test_overnight_report import keep, page_of
+
+    case = store.add_case(make_case(as_of=date(2027, 1, 2)))
+    store.set_questions(case.id, make_questions("lender"))
+    page = page_of(store, case, "Write-off of plant 530\nWrite-off of software 27,786")
+    span = {"scale": "thousand", "currency": "USD", "unit": "currency", "period_start": date(2025, 4, 1), "period_end": date(2026, 3, 31)}
+    parts = [{"label": "Plant", "value": "530", "page_id": page, "quote": "Write-off of plant 530"}, {"label": "Software", "value": "27786", "page_id": page, "quote": "Write-off of software 27,786"}]
+    keep(store, case, page, "impairment_losses", "Write-off of plant 530", value="530", **span)
+    keep(store, case, page, "impairment_losses", "Write-off of plant 530\nWrite-off of software 27,786", value="28316", parts=parts, **span)
+    assert possible_differences(make_context(store, case)) == []
+    facts = store.facts(case.id)
+    history = build_history(facts, {fact.id: SourceInfo("A") for fact in facts}, case.company.legal_name)
+    used = {name for (item, _), name in history.chosen.items() if item == "impairment_losses"}
+    assert used <= {facts[1].id} and history.current.get("impairment_losses").facts == (facts[1].id,)
