@@ -57,6 +57,8 @@ class ScriptedModels:
         """The event checker. A passage that says "in compliance" or "could" isn't an event. The passage checker agrees with everything."""
         if "shown" in answer.model_fields:
             return answer(shown="all")
+        if "reason" in answer.model_fields and len(answer.model_fields) == 1:  # Why a peer is a fair comparison
+            return answer(reason="Both sell online games to players in China")
         if "answered" in answer.model_fields:  # The gap checker: what is called missing stays missing
             return answer(answered=False)
         passage = json.loads(messages[1]["content"])["quote"].lower()

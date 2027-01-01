@@ -647,8 +647,10 @@ class Builder:
             return []
         found: dict[str, dict[date, FactView]] = {}
         for fact in self.data.facts:
-            if fact.item == "segment_revenue" and fact.value and fact.text_value and fact.period_end and fact.tier in ("A", "B", "C") and same_company(fact.company, self.case.company.legal_name):
-                found.setdefault(fact.text_value.strip(), {}).setdefault(fact.period_end, fact)
+            whole_year = fact.period_start and fact.period_end and 350 <= (fact.period_end - fact.period_start).days <= 380
+            if fact.item == "segment_revenue" and fact.value and fact.text_value and len(fact.text_value) <= 80 and whole_year and fact.tier in ("A", "B", "C") and same_company(fact.company, self.case.company.legal_name):
+                if not any(fact.period_end in held and fact_amount(held[fact.period_end]) == fact_amount(fact) for name, held in found.items() if name != fact.text_value.strip()):  # "VAS" and "Value-added Services" are one
+                    found.setdefault(fact.text_value.strip(), {}).setdefault(fact.period_end, fact)
         ends = sorted({end for held in found.values() for end in held}, reverse=True)[:2]
         now = ends[0] if ends else None
         shown = [(name, held) for name, held in found.items() if now in held]
@@ -783,7 +785,7 @@ class Builder:
         middle = lambda item: [D(held[item].value) for held in peers.values() if item in held]  # noqa: E731
         cells.append(["<b>Median</b>", "", *(f"<b>{told[item][2]}</b> ({told[item][1]} used)" if told.get(item) else f"<b>{median(middle(item)).quantize(Decimal('0.1'))}x</b>" if middle(item) else NOT_FOUND for item, _ in names)])
         general = [item for item in rows if item.cells.get("Company") == "All"]
-        note = f"The rule needs at least {config()['equity']['minimum_peers']} companies with the same ratio."
+        note = f"The rule needs at least {config()['equity']['minimum_peers']} companies with the same ratio. A reason without a source is our own judgement."
         return [*self._paragraphs(general), _table("Similar companies", [("Company", 24), ("Why it is similar", 76 - 17 * len(names)), *((name, 17) for _, name in names)], cells), _note(note)]
 
     def _table_valuation(self, part, rows) -> list[Item]:

@@ -885,3 +885,33 @@ def test_y8_the_first_line_names_what_the_valuation_needs():
     company = value_shares(History(Figures("FY2025", {"operating_cash_flow": Fig(D(100)), "capital_spending": Fig(D(300)), "shares_diluted": Fig(D(10)), "short_term_debt": Fig(D(1)), "long_term_debt": Fig(D(1)), "cash_unrestricted": Fig(D(1)), "revenue": Fig(D(100))}, "HKD", date(2025, 12, 31)),
                                    [Figures("FY2024", {"revenue": Fig(D(90))}, "HKD", date(2024, 12, 31))]), price)
     assert missing_reason(company.missing) == "The shares can't be valued with our method, because its cash flow is negative"
+
+
+def test_y10_a_peer_without_a_reason_gets_one_and_never_its_own_ratio(store):
+    """Without a stored reason, the writer repeated each peer's P/E, and two peers had nothing left after the source check."""
+    from app.agents.writing import explain_peers
+    from app.data.store import new_id
+    from app.schemas import Section, Sentence
+    from .scripted import ScriptedModels
+    ctx, case = tencent(store, "P/E ratio (TTM) 14.6\nP/E ratio (TTM) 15.9\nP/E ratio (TTM) 11.3")
+    ctx.services.models, page, report = ScriptedModels(), store.pages(case.id)[0], store.start_report(case.id)
+    for name, value in (("NetEase", "14.6"), ("JD.com", "15.9"), ("Kuaishou", "11.3")):
+        store.add_fact(case.id, question_id="EQ-3", company=name, scope="group", item="peer_pe", value=value, unit="ratio", period_end=date(2026, 12, 31), page_id=page.id, quote=f"P/E ratio (TTM) {value}", saved_by="researcher_goal")
+    row = lambda name, text: Sentence(id=new_id("sent"), text=text, kind="judgement", cells={"Company": name})  # noqa: E731
+    store.save_section(case.id, report.id, Section(key="peers", sentences=[row("NetEase", "Its trailing price-to-earnings ratio was 14.6"), row("Kuaishou", "It competes for the same advertisers")]))
+    assert explain_peers(ctx) == 2
+    told = {sentence.cells["Company"]: (sentence.text, sentence.kind) for section in store.report(case.id).sections if section.key == "peers" for sentence in section.sentences}
+    assert told["NetEase"] == told["JD.com"] == ("Both sell online games to players in China", "judgement") and told["Kuaishou"][0] == "It competes for the same advertisers" and len(told) == 3
+    assert explain_peers(ctx) == 0
+
+
+def test_y10_the_segment_table_only_shows_full_years(store):
+    from app.tools import call_tool
+    full = lambda number, name, value, end: view_fact(number, "segment_revenue", value, text=name, scope="segment", end=date(end, 12, 31), start=date(end, 1, 1))  # noqa: E731
+    facts = [full(1, "Games", "60", 2025), full(2, "Games", "50", 2024), full(3, "Cloud", "40", 2025), full(4, "Cloud", "40", 2024), full(5, "Gaming (VAS)", "60", 2025),
+             view_fact(6, "segment_revenue", "35", text="Games", scope="segment", end=date(2026, 6, 30), start=date(2026, 1, 1))]
+    table = builder(facts)._table_segments({}, [])[0]
+    assert "31 December 2025" in table.caption and [cells[0] for cells in table.rows] == ["Games", "Cloud"] and [cells[3] for cells in table.rows] == ["+20%", "+0%"]
+    ctx, case = tencent(store, SALES)
+    refused = call_tool(ctx, "goal", "save_fact", {"question_id": "EQ-1", "item": "segment_revenue", "value": "369,281", "unit": "currency", "currency": "RMB", "scale": "million", "scope": "segment", "text_value": "Value-added Services segment revenue RMB369,281 million for the year", "period_start": "2025-01-01", "period_end": "2025-12-31", "page_id": store.pages(case.id)[0].id, "quote": "Value-added Services 369,281 319,168"})
+    assert "only the segment's name" in refused["error"]

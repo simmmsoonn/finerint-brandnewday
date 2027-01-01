@@ -24,7 +24,7 @@ from .intake import OUT_OF_SCOPE, run_intake
 from .models import ModelFailed
 from .research import run_research
 from .updating import check_update, run_update
-from .writing import WritingFailed, keep_limits, leave_out_unsupported, run_verification, run_writing
+from .writing import WritingFailed, explain_peers, keep_limits, leave_out_unsupported, run_verification, run_writing
 
 log = logging.getLogger("finerint")
 WORKING = ("intake", "researching", "cross_checking", "calculating", "deciding", "writing", "verifying")
@@ -100,6 +100,7 @@ def build_graph(ctx: Context):
             return move("writing", rewrites=rewrites + 1)
         removed = leave_out_unsupported(ctx)
         keep_limits(ctx)
+        explain_peers(ctx)
         ctx.store.set_report_state(ctx.case_id, ctx.store.report(ctx.case_id).id, "finished")
         return move("finished", unsupported=removed)
 
