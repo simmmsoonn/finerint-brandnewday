@@ -256,6 +256,8 @@ def save_fact(ctx: "Context", agent: str, args: SaveFact) -> dict[str, Any]:
         if args.item == "dividend_per_share" and _SPECIAL.search(args.quote) and not _NORMAL.search(args.quote):
             raise ToolProblem("This is a special dividend, which may never come again. Save it as special_dividend_per_share, and look for the ordinary one for dividend_per_share")
         _check_meaning(args)
+        if args.item == "interest_expense" and not args.parts and re.search(r"\bnet\s+(finance|interest|financial)\s+(costs?|expenses?)", args.quote, re.I) and (place := _interest_rows(ctx, args.page_id)):
+            raise ToolProblem(f"Interest income is already taken off this row, so the interest looks too low. Page_id {place} lists the interest itself. Save its rows as parts, or its total")
         if args.item == "adjusted_ebitda" and re.search(r"ebitda", args.quote, re.I) and not _is_adjusted(args.quote):
             raise ToolProblem("This row says EBITDA, not adjusted EBITDA, so one-off items can still be in it. Don't save it as adjusted_ebitda. Save operating_profit and depreciation_amortisation, and code works EBITDA out")
         if known is None and not args.text_value and not args.event_rule and (near := _close_names(args.item)):
@@ -275,7 +277,7 @@ def save_fact(ctx: "Context", agent: str, args: SaveFact) -> dict[str, Any]:
                 raise ToolProblem("Give the period_start and period_end this figure covers")
             if args.scope == "group" and not args.parts and args.period_end and args.basis == "actual":
                 _check_column(ctx, args, known["kind"])
-        if args.item == "net_profit" and ctx.case.company_type != "ordinary" and _is_shareholders_part(value, args.quote):
+        if args.item == "net_profit" and not args.parts and _is_shareholders_part(value, args.quote):
             args = args.model_copy(update={"item": "net_profit_attributable"})  # Total profit and the shareholders' part of it are two figures
             known = kinds["net_profit_attributable"]
         if known and known["kind"] == "price" and not currency:
@@ -334,6 +336,18 @@ def _check_meaning(args: "SaveFact") -> None:
                 raise ToolProblem(advice)
     if args.item in ("shares_outstanding", "shares_diluted") and not args.parts and _ONE_CLASS.search(args.quote) and not re.search(r"total|all classes|only class|single class|[总總]股", f"{args.quote} {args.text_value or ''}", re.I):
         raise ToolProblem("This counts one class of share, such as only the Hong Kong shares. A company with more classes is worth all of them together. Give the total, or one entry in parts for every class. If it has only this class, say \"only class\" in text_value")
+
+
+def _interest_rows(ctx: "Context", page_id: str) -> str | None:
+    """The page of the same report whose note lists the interest on loans, bonds and leases, each in its own row."""
+    try:
+        document_id = ctx.store.page(ctx.case_id, page_id).document_id
+    except NotFound:
+        return None
+    for page in ctx.store.pages(ctx.case_id, document_id):
+        if re.search(r"finance\s+(costs|expenses)", page.text, re.I) and len(re.findall(r"^\W*interest\s+(?:expenses?\s+)?on\b[^\n]*?\(?\d[\d,]*\)?\s+\(?\d[\d,]*\)?\s*$", page.text, re.I | re.M)) >= 2:
+            return page.id
+    return None
 
 
 def _nil_there(ctx: "Context", args: "SaveFact") -> bool:

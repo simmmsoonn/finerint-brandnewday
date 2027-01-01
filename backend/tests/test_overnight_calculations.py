@@ -264,3 +264,29 @@ def test_cents_dashes_and_quotes_about_something_else(store):
     assert not about_something_else(lawsuit, "The lawsuit, filed on 5 February 2026, says tracking tools sent data of consumers to the parent")
     assert not about_something_else("No winding-up petition was found against the company or its subsidiaries in either report", "The Group is in full compliance with its covenants")
     assert "something else" in save(item="lawsuit", text_value=lawsuit, quote="Impairment losses – 22,934")["error"]
+
+
+def test_net_finance_costs_and_the_shareholders_part_of_profit_have_their_own_names(store):
+    from datetime import date
+
+    from app.tools.base import call_tool
+
+    from .conftest import make_case, make_questions
+    from .fakes import make_context
+
+    case = store.add_case(make_case(as_of=date(2027, 1, 2)))
+    store.set_questions(case.id, make_questions("lender"))
+    income = "For the year ended 31 December 2025\n2025 2024\nRMB'000 RMB'000\nNet finance costs 7 (99,824) (97,529)\nProfit attributable to equity holders of the Company 1,911,951 1,384,445"
+    note = "An analysis of net finance costs is as follows:\n2025 2024\nRMB'000 RMB'000\nInterest expense on bank loans (34,158) (85,265)\nInterest on lease liabilities (7,897) (6,509)\nInterest income 19,547 32,000"
+
+    def saved(pages, **given):
+        document = store.add_document(case.id, title=f"Report {len(pages)}", kind="filing", document_type="annual_report", tier="A", content=str(pages).encode(), pages=[{"text": text} for text in pages], published_on=date(2026, 4, 1))
+        places = store.pages(case.id, document.id)
+        return places, call_tool(make_context(store, case), "financial", "save_fact", {"question_id": "LEN-2", "page_id": places[0].id, "period_start": "2025-01-01", "period_end": "2025-12-31", "currency": "RMB", "scale": "thousand", **given})
+
+    row = dict(item="interest_expense", value="99,824", quote="Net finance costs 7 (99,824) (97,529)")
+    places, answer = saved([income, note], **row)
+    assert places[1].id in answer["error"]
+    assert "fact_id" in saved([income], **row)[1]  # Only the net figure is printed, so it is better than none
+    _, answer = saved([income, "Another page"], item="net_profit", value="1,911,951", quote="Profit attributable to equity holders of the Company 1,911,951 1,384,445")
+    assert next(fact for fact in store.facts(case.id) if fact.id == answer["fact_id"]).item == "net_profit_attributable"
