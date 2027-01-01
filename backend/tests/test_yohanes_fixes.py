@@ -441,7 +441,7 @@ def builder(facts, **more):
     made = object.__new__(Builder)
     case = SimpleNamespace(company=SimpleNamespace(legal_name="Good Company Limited", stock_code="0999.HK"), as_of_date=AS_OF, goal="equity")
     made.data, made.case, made.goal, made.kind = SimpleNamespace(facts=facts, ratios=[], market_value=None, **more), case, "equity", "ordinary"
-    made.by_id, made.ratios, made.cite = {fact.id: fact for fact in facts}, {}, Sources(SimpleNamespace(facts=facts, ratios=[]))
+    made.goes_on, made.by_id, made.ratios, made.cite = {}, {fact.id: fact for fact in facts}, {}, Sources(SimpleNamespace(facts=facts, ratios=[]))
     return made
 
 
@@ -643,3 +643,37 @@ def test_facts_are_checked_while_others_still_work_but_news_and_events_wait(stor
     mine, event, other = save("It publishes games for many users"), save("It publishes games and was fined", event_rule="A3.6-1"), save("It publishes games in many countries", saved_by="researcher_legal")
     confirm_early(ctx, "business")
     assert ctx.checked_facts == {mine.id}
+
+
+# ------------------------------------------------------------------ what a whole new report still lacked
+def test_earnings_per_share_are_read_for_each_period():
+    from app.tools.statements import Line, share_earnings
+    line = lambda item, start, end: Line(item, "1", D(1), "RMB", "million", start, end, "p", "row")  # noqa: E731
+    half, old = (date(2026, 1, 1), date(2026, 6, 30)), (date(2025, 1, 1), date(2025, 6, 30))
+    quarter, before = (date(2026, 4, 1), date(2026, 6, 30)), (date(2025, 4, 1), date(2025, 6, 30))
+    page = "Earnings per share for profit attributable to equity\nholders of the Company (RMB per share)\n– basic 12(a) 6.207 6.115 12.639 11.367\n– diluted 12(b) 6.104 5.996 12.417 11.126"
+    read = {line.start: line.value for line in share_earnings([("p", page)], [line("net_profit", *period) for period in (half, old, quarter, before)])}
+    assert read == {quarter[0]: "6.104", before[0]: "5.996", half[0]: "12.417", old[0]: "11.126"} or read == {date(2026, 4, 1): "6.104", date(2025, 4, 1): "5.996", date(2026, 1, 1): "12.417", date(2025, 1, 1): "11.126"}
+    release = "Earnings per share (in RMB per share)\n- basic 7.059 6.952 6.207\n- diluted 6.947 6.779 6.104\nNon-IFRS earnings per share (in RMB per share)\n- basic 7.382 7.769 7.581\n- diluted 7.227 7.575 7.433"
+    assert [(line.value, line.currency, line.scale) for line in share_earnings([("p", release)], [line("net_profit", *quarter), line("net_profit", *before)])] == [("6.947", "RMB", "one"), ("6.779", "RMB", "one")]
+    assert share_earnings([("p", release.replace("RMB", "HK cents"))], [line("net_profit", *quarter), line("net_profit", *before)]) == []  # Cents aren't dollars
+    assert share_earnings([("p", release)], []) == []  # Nothing says which period a column is
+
+
+def test_y11_every_missing_ratio_names_its_figure():
+    made = builder([view_fact(1, "current_assets", "10"), view_fact(2, "current_liabilities", "5"), view_fact(3, "controlling_holder_shares", "5", unit="shares", currency=None)], left_out=[])
+    made.data.ratios = [SimpleNamespace(case_name="base", variant="main", code=code, name=name, result="not_found", sets_level=True, level=None) for code, name in (("L7", "Quick ratio"), ("L15", "Hidden debt"), ("E8", "Pledged shares"), ("E9", "ROIC gap"))]
+    text = " ".join(item.text for item in made._table_checks({}, []))
+    assert "Quick ratio (needs inventory)" in text and "Hidden debt (needs guarantees given" in text and "Pledged shares (needs controlling holder" in text and "ROIC gap (needs cost of equity" in text
+    assert "A figure that they need" not in text
+
+
+def test_a_sentence_that_goes_on_from_a_row_stays_beside_it():
+    """A live report began "Financial check" with "So the profit reported for that year was backed by cash". The sentence before it stood in the table."""
+    made = builder([])
+    say = lambda number, text, **more: SimpleNamespace(**{"id": f"s{number}", "text": text, "cells": {}, "ratio_ids": [], "fact_ids": [], "conflict_ids": [], "kind": "judgement", "citation_result": None, **more})  # noqa: E731
+    made.ratios = {"r1": object()}
+    row, next_one, alone = say(1, "Cash quality was 1.32x.", ratio_ids=["r1"]), say(2, "So the profit was backed by cash."), say(3, "Debt is low for its size.")
+    made.goes_on, made.said = {}, lambda *keys: [row, next_one, alone]
+    rows, rest = made._agent_rows({"key": "financial_check", "table": "checks"})
+    assert rows == [row] and rest == [alone] and made.words(row).endswith("So the profit was backed by cash.")

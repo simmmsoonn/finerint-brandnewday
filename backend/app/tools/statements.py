@@ -477,6 +477,8 @@ def quarter_results(pages: list[tuple[str, str]]) -> list[Line]:
         lines = []
         for entry in _entries(page_id, used, (place or 0) + 1):
             item = next((name for where, part, pattern, name in _LINES if where == "income" and part is None and name in _OF_QUARTER and re.fullmatch(pattern, entry.label)), None)
+            if item is None and re.fullmatch(r"(attributable to:?\s*)?((equity )?(share)?holders|owners) of the (company|parent)", entry.label):
+                item = "net_profit_attributable"  # The first one. The same words stand again under comprehensive income
             for column, (start, end) in enumerate(columns) if item else ():
                 if (amount := _amount(entry.printed[column])) is not None and not any(line.item == item and line.end == end for line in lines):
                     lines.append(Line(item, entry.printed[column], abs(amount) if item in _POSITIVE else amount, *money, start, end, page_id, "\n".join(rows[entry.first: entry.last + 1])))
@@ -488,6 +490,37 @@ def quarter_results(pages: list[tuple[str, str]]) -> list[Line]:
         if line.end == newest or 350 <= (newest - line.end).days <= 380:
             found.setdefault((line.item, line.end), line)
     return list(found.values())
+
+
+_PER_SHARE = re.compile(r"(RMB|HK\$|HKD|US\$|USD|CNY)\s*(?:yuan)?\)?\s+per\s+(?:ordinary\s+)?share", re.I)
+
+
+def share_earnings(pages: list[tuple[str, str]], known: list[Line]) -> list[Line]:
+    """Diluted earnings per share under an income statement. known: the lines already read, whose columns say which period each figure is for.
+
+    With four columns the quarter stands before the longer period, and a release can have the quarter before as a third one.
+    """
+    made: dict[tuple[date, date], Line] = {}
+    for page_id, text in pages:
+        mine = {(line.start, line.end) for line in known if line.page_id == page_id and line.start and line.item in ("net_profit", "operating_profit", "pre_tax_profit", "revenue")}
+        if not mine:
+            continue
+        by_length: dict[int, list[tuple[date, date]]] = {}
+        for start, end in sorted(mine, key=lambda period: period[1], reverse=True):
+            by_length.setdefault(round((end - start).days / 30.4), []).append((start, end))
+        columns = [period for _, periods in sorted(by_length.items()) if len(periods) == 2 for period in periods]  # The quarter first
+        rows = [" ".join(row.split()) for row in text.split("\n") if row.strip()]
+        for place, row in enumerate(rows):
+            heading = " ".join(rows[max(0, place - 4): place + 1])
+            if not re.match(r"[-–—•·]?\s*diluted\b", row, re.I) or re.search(r"non-?\s?(ifrs|gaap|hkfrs)|adjusted", heading, re.I) or not (money := _PER_SHARE.search(heading)):
+                continue
+            values = re.findall(r"(?<![\w.])\(?\d+\.\d{2,4}\)?(?![\w%.])", row)
+            if len(values) not in (len(columns), 3) or (len(values) == 3 and (len(columns) != 2 or not all(80 <= (end - start).days <= 95 for start, end in columns))):
+                break
+            for (start, end), value in zip(columns, values):
+                made.setdefault((start, end), Line("earnings_per_share", value, _amount(value) or Decimal(0), _CURRENCY.get(money[1].upper(), money[1].upper()), "one", start, end, page_id, row))
+            break
+    return list(made.values())
 
 
 def current_totals(pages: list[tuple[str, str]]) -> list[Line]:

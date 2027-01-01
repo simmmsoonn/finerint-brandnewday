@@ -20,7 +20,7 @@ from ..tools import call_tool
 from ..tools.own_site import find_website, import_own_reports
 from ..tools.records import bonds_at_cost, coming_buffer, dated_deposits, dated_ratios, page_sources, read_by_column
 from ..tools.research import reportable_figures
-from ..tools.statements import Line, adjusted_ebitda, cash_notes, current_totals, expense_notes, quarter_results, revenue_parts, share_counts, stated_free_cash, statement_figures, summary_years
+from ..tools.statements import Line, adjusted_ebitda, cash_notes, current_totals, expense_notes, quarter_results, revenue_parts, share_counts, share_earnings, stated_free_cash, statement_figures, summary_years
 from .checking import confirm_early, loose_ends, missing_history, missing_interim, missing_key_figures, plain_name, reconciliation_pages, relevant_questions
 from .common import as_json, case_facts, prompt
 from .context import Assignment, Stopped
@@ -143,6 +143,9 @@ def _homes(ctx: "Context") -> dict[str, str]:
     for rule in checklist(ctx.case.goal):
         for name in figures_for(rule, ctx.case.company_type) if rule["id"] in planned else ():
             homes.setdefault(name, rule["id"])
+    if "receivables" in homes:  # Code reads these on the same balance sheet, for the current and the quick ratio. No researcher is asked for them
+        for name in ("current_assets", "current_liabilities", "inventory"):
+            homes.setdefault(name, homes["receivables"])
     return homes
 
 
@@ -179,6 +182,7 @@ def fill_statements(ctx: "Context") -> int:
         summed = cash_notes(pages)
         _drop_parts(ctx, mine, summed, good)
         lines = [*summed, *printed, *adjusted_ebitda(pages), *expense_notes(pages), *current_totals(pages), *share_counts(pages), *_trusted_summary(pages, printed), *(quarter_results(pages) if december else [])]
+        lines += share_earnings(pages, lines)
         for line in lines:
             key = (line.item, line.end, _months(line.start, line.end))
             if line.item not in homes or key in good or line.end > case.as_of_date or (case.as_of_date - line.end).days > 1200:

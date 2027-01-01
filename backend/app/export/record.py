@@ -56,6 +56,7 @@ BY_CODE = ("Analysis result: ", "Model result: ", "This result was made without:
 _HOLDER = re.compile(r"holder|shareholder|stake|owner|interest_in_shares", re.I)
 
 
+_GOES_ON = re.compile(r"(so|that|this|these|those|it|they|such|which|but|and|however|therefore|hence)\b", re.I)
 _MONTH_NAMES = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
 
 
@@ -262,6 +263,7 @@ class Builder:
         self.by_id = {fact.id: fact for fact in data.facts}
         self.ratios = {ratio.id: ratio for ratio in data.ratios}
         self.section = {section.key: section for section in data.report.sections}
+        self.goes_on: dict[str, Sentence] = {}  # A table row -> the sentence after it that only makes sense beside it
         self.documents = {document.id: document for document in data.sources}
         self.pages = {fact.page_id: self.documents[fact.document_id] for fact in data.facts if fact.document_id in self.documents}
         self.decision = next((item for item in reversed(data.decisions) if item.final_draft_verdict), None)
@@ -285,7 +287,8 @@ class Builder:
         if sentence.kind == "fact" and tiers and not sentence.ratio_ids and all(tier in ("C", "D") for tier in tiers) and not re.search(r"\b(news|outside|third-party|website|web page|press|media|reports? sa(y|id))\b", sentence.text, re.I):
             doubt += " (outside report only, not confirmed by an official source)"
         text, cited = e(sentence.text.strip()), f"{doubt}{self.cite.sentences([sentence])}"
-        return f"{text[:-1]}{cited}." if cited and text.endswith(".") else f"{text}{cited}"
+        more = f" {self.words(next_one)}" if (next_one := self.goes_on.get(sentence.id)) else ""
+        return (f"{text[:-1]}{cited}." if cited and text.endswith(".") else f"{text}{cited}") + more
 
     def _reason(self, text: str) -> str:
         """A reason of the Decision agent, which has no sources of its own. It gets those of the checked sentences with the same figures."""
@@ -550,7 +553,7 @@ class Builder:
             reasons = [self.words(item) for item in self.summary] or [plain(text) for text in verdict.rule_reasons]
         risk = [*by_part("Main risk"), *([] if self.old else self.said("risks_and_changes"))]
         change = [self.words(item) for item in by_part("What would change it")]
-        change = [*change, *(plain(text) for text in (decision.would_change_verdict if decision else []) if len(change) < 3)][:4]
+        change = change or [plain(text) for text in (decision.would_change_verdict if decision else [])][:3]  # Each point once. The writer's sentence already holds them (Y12)
         more = "Information is missing, so this can change once it arrives" if verdict.missing_information else verdict.rule_used
         line = one_line(next((item.text for item in by_part("One line")), ""), self.goal, verdict.rule_reasons if verdict.missing_information else [])
         facts = []
@@ -576,7 +579,16 @@ class Builder:
         """(the rows that the agent wrote, its other sentences)"""
         said = [item for item in self.said(part["key"]) if not item.cells.get("chart")]
         rows = [item for item in said if item.cells or (part.get("table") == "checks" and len(item.ratio_ids) == 1 and item.ratio_ids[0] in self.ratios)]
-        return rows, [item for item in said if item not in rows]
+        rest, last = [], None
+        for item in said:
+            if item in rows:
+                last = item
+            elif last is not None and not item.fact_ids and _GOES_ON.match(item.text) and last.id not in self.goes_on:
+                self.goes_on[last.id] = item  # "So the profit was backed by cash" belongs beside its row. Alone, nobody knows which profit
+            else:
+                rest.append(item)
+                last = None
+        return rows, rest
 
     def _coming(self, text: str) -> tuple[int, int]:
         """Coming events first, the next one at the top. Then those without a date, and then what has happened, the newest first."""
@@ -702,7 +714,9 @@ class Builder:
         if missing := list({ratio.code: ratio for ratio in base if ratio.result == "not_found"}.values()):
             needs = lacking(self.goal, self.kind, self.case.company.legal_name, [fact for fact in self.data.facts if fact.tier != "D"])
             named = [f"{ratio.name} (needs {' and '.join(words_for(*pair) for pair in needs[ratio.code])})" for ratio in missing if ratio.code in needs]
-            rest = [ratio.name for ratio in missing if ratio.code not in needs]
+            have, inputs = {fact.item for fact in self.data.facts if fact.value is not None}, config()["ratio_inputs"]
+            named += [f"{ratio.name} (needs {' and '.join(words_for(item, None) for item in gone)})" for ratio in missing if ratio.code not in needs and (gone := [item for item in inputs.get(ratio.code, []) if item not in have])]
+            rest = [ratio.name for ratio in missing if not any(text.startswith(f"{ratio.name} (") for text in named)]
             made += [_p(f"Not found: {e('; '.join(named))}.")] if named else []
             made += [_p(f"Not found: {e(', '.join(rest))}. A figure that they need isn’t in the sources.")] if rest else []
         made += [_p(re.sub(r"\d{4}-\d\d-\d\d", lambda found: short_date(date.fromisoformat(found[0])), plain(text))) for text in self.data.left_out]
@@ -845,7 +859,7 @@ class Builder:
             rows.append([passages[0] if passages else "–", "<br>".join(passages[1:]) or "–", plain(conflict.likely_explanation), f"{settled}{plain(conflict.settling_action)}"])
         said = self._paragraphs(self.said("contradictions"))
         if not rows:
-            return said or [_p("No two sources in this case contradict each other.")]
+            return [_p("No two sources in this case contradict each other.")]  # An agent's sentence about an empty table helps nobody
         return [*said, _table("", [("Figure or signal A", 27), ("Figure or signal B", 27), ("Likely reason", 24), ("What settles it", 22)], rows)]
 
     def risks(self) -> list[Item]:
