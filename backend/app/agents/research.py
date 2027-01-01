@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import re
 from collections import Counter
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 from decimal import Decimal
@@ -81,15 +82,20 @@ def run_research(ctx: "Context") -> bool:
         for job in jobs:
             job.result()  # Only a stop reaches here. Other failures are already gaps
     if ctx.round <= 2:  # The second look can bring in a new report
-        for fill in (*((fill_reported_figures,) if ctx.round == 1 else ()), fill_statements, fill_adjusted_ebitda, fill_deposits, fill_bank_notes, fill_bank_ratios, fill_exchange_rate):
-            try:
-                fill(ctx)
-            except Stopped:
-                raise
-            except Exception as error:  # A safety net must never end a run, and one that fails doesn't stop the others
-                ctx.say("financial", f"Some reported figures couldn't be added by code ({type(error).__name__})")
+        fill_all(ctx, *((fill_reported_figures,) if ctx.round == 1 else ()), fill_statements, fill_adjusted_ebitda, fill_deposits, fill_bank_notes, fill_bank_ratios, fill_exchange_rate)
     tidy_gaps(ctx)
     return True
+
+
+def fill_all(ctx: "Context", *fills: Callable[["Context"], int]) -> None:
+    """Runs each reader by itself. A safety net must never end a run, and one that fails doesn't stop the others."""
+    for fill in fills:
+        try:
+            fill(ctx)
+        except Stopped:
+            raise
+        except Exception as error:
+            ctx.say("financial", f"Some reported figures couldn't be added by code ({type(error).__name__})")
 
 
 def bring_own_reports(ctx: "Context") -> None:
@@ -357,7 +363,7 @@ def fill_exchange_rate(ctx: "Context") -> int:
     wanted = [name for name in (theirs, priced) if name != "HKD"]
     if home is None or any(name not in rule["columns"] for name in wanted):
         return 0
-    address = f"{rule['url']}?pagesize=400&sortby=end_of_day&sortorder=desc&from={day - timedelta(days=75)}&to={day}"
+    address = f"{rule['url']}?pagesize=100&sortby=end_of_day&sortorder=desc&choose=end_of_day&from={day - timedelta(days=75)}&to={day}"
     try:
         rows = json.loads(ctx.services.web.fetch(address).content)["result"]["records"]
         row = next(row for row in rows if row["end_of_day"] <= str(day) and all(row.get(rule["columns"][name]) for name in wanted))

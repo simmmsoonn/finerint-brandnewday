@@ -82,11 +82,16 @@ def expected_years(as_of: date) -> tuple[int, int | None]:
     return annual, as_of.year if as_of.month >= 10 else as_of.year - 1 if as_of.month < 5 else None
 
 
-def needs(store: OwnerStore, case: Case, tried: dict[str, Any] | None = None) -> list[Need]:
-    """Everything crucial that is missing now. tried: what the app's own search found out (see look_early)."""
+def needs(store: OwnerStore, case: Case, tried: dict[str, Any] | None = None, *, looked: bool = True) -> list[Need]:
+    """Everything crucial that is missing now. tried: what the app's own search found out (see look_early).
+
+    looked: False if the app hasn't looked for this company's reports yet, such as after another company was chosen on the plan page. Then it never says that they can't be found.
+    """
     found: list[Need] = []
     uploads = [document for document in store.documents(case.id) if document.kind == "upload" and document.document_type in _NAMES and document.readable]
     pages = {document.id: [page.text for page in store.pages(case.id, document.id)] for document in store.documents(case.id) if document.document_type in _NAMES and document.kind in ("upload", "filing")}
+    # A bank's whole report is also on its regulator's site, and is stored from there as a regulator's record. Short ones are notices, not reports
+    filed = {document.id: texts for document in store.documents(case.id) if document.document_type == "regulator_record" and document.kind == "filing" and document.page_count > 10 and _names_company(case, texts := [page.text for page in store.pages(case.id, document.id)])}
     for document in uploads:
         texts = pages[document.id]
         if seen := type_problem(document.document_type, texts):
@@ -94,13 +99,13 @@ def needs(store: OwnerStore, case: Case, tried: dict[str, Any] | None = None) ->
                               without="Its figures may be trusted more or less than they should be.", document_id=document.id, suggested_type=seen))
         if not _names_company(case, texts):
             found.append(Need(key="wrong_company", title=document.title, why="Figures of another company would make the whole result wrong.", reason=f"Its first pages don't name {case.company.legal_name}.", without="Check that this is the right file.", document_id=document.id))
-    if case.goal in ("lender", "equity") and case.company.stock_code and not case.company.cik:
-        found += _reports(store, case, pages, tried or {})
+    if looked and case.goal in ("lender", "equity") and case.company.stock_code and not case.company.cik:
+        found += _reports(store, case, {**pages, **filed}, tried or {})
     if case.goal == "equity" and case.company.stock_code:
         found += _price(case)
         found += _rate(case, pages)
-    if case.company_type in ("bank", "insurer") and case.goal != "startup":
-        found += _capital(case, pages)
+    if looked and case.company_type in ("bank", "insurer") and case.goal != "startup":
+        found += _capital(case, {**pages, **filed})
     if case.goal == "lender":
         found += _lender(store, case)
     if case.goal == "startup":
@@ -212,7 +217,7 @@ def _reports(store: OwnerStore, case: Case, pages: dict[str, list[str]], tried: 
     for document in store.documents(case.id):
         if document.id not in pages or document.tier not in ("A", "B") or not document.readable:
             continue
-        seen = type_problem(document.document_type, pages[document.id]) or document.document_type
+        seen = (looks_like(pages[document.id]) if document.document_type == "regulator_record" else type_problem(document.document_type, pages[document.id])) or document.document_type
         year = report_year(document.title, pages[document.id]) or (document.published_on.year - (seen in _ANNUAL) if document.published_on else None)
         kind = "annual" if seen in _ANNUAL else "interim" if seen in _INTERIM else None
         if kind:
@@ -271,9 +276,9 @@ def tried_before(store: OwnerStore, case: Case) -> dict[str, Any] | None:
     return tried if tried and tried.get("company") == company_key(case) else None
 
 
-def started_without(store: OwnerStore, case: Case) -> list[str]:
+def started_without(store: OwnerStore, case: Case, *, looked: bool = True) -> list[str]:
     """One sentence for each thing that the person went on without."""
-    return [f"{WITHOUT}{need.title}. {need.without}" for need in needs(store, case, tried_before(store, case)) if not need.key.startswith("wrong_")]
+    return [f"{WITHOUT}{need.title}. {need.without}" for need in needs(store, case, tried_before(store, case), looked=looked) if not need.key.startswith("wrong_")]
 
 
 def refresh_without(store: OwnerStore, case_id: str) -> None:
@@ -284,12 +289,12 @@ def refresh_without(store: OwnerStore, case_id: str) -> None:
 
 
 def drop_early(store: OwnerStore, case: Case) -> None:
-    """The person chose another company, so the reports that were fetched for the first one go."""
-    run = store.latest_run(case.id)
-    tried = (run or {}).get("state", {}).get("own_reports") if run else None
-    known = {document.id for document in store.documents(case.id)}
-    for document_id in (tried or {}).get("stored", []):
-        if document_id in known:
-            store.delete_document(case.id, document_id)
+    """The person chose another company, so the reports that were fetched for the first one go.
+
+    Before the research, everything that isn't an upload was fetched by code. The list of the last look isn't enough: after a restart in the middle of it, that list is empty.
+    """
+    for document in store.documents(case.id):
+        if document.kind != "upload":
+            store.delete_document(case.id, document.id)
 
 

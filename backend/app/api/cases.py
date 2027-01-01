@@ -72,6 +72,14 @@ def check_price(price: str | None, day: date | None, as_of: date) -> None:
         raise ApiError(422, "The price is from after the date that this case uses information up to. Enter the closing price on or before that date")
 
 
+def check_loan(amount: str | None, rate: str | None = None) -> None:
+    """A loan of nothing, or a rate of 600%, is a typing mistake. The tests of the loan would silently use it."""
+    if amount is not None and Decimal(amount) <= 0:
+        raise ApiError(422, "The loan amount must be above zero")
+    if rate is not None and not 0 <= Decimal(rate) <= 1:
+        raise ApiError(422, "The interest rate must be between 0% and 100% a year")
+
+
 @router.post("", status_code=201)
 def create_case(body: NewCase, owner: CurrentOwner) -> CaseView:
     if body.goal != "lender" and body.borrower_type:
@@ -80,6 +88,7 @@ def create_case(body: NewCase, owner: CurrentOwner) -> CaseView:
     if as_of > date.today():
         raise ApiError(422, "The cut-off date can't be in the future")
     check_price(body.intake.share_price, body.intake.share_price_date, as_of)
+    check_loan(body.intake.amount, body.intake.interest_rate)
     if body.company:  # A stock code that the records don't show is kept, because the user confirmed it with the company
         company = body.company.model_copy(update={"confirmed_by_user": True, "stock_code": body.company.stock_code or hkex_code(body.stock_code)})
     else:
@@ -165,19 +174,23 @@ def edit_plan(case_id: str, body: PlanEdit, owner: CurrentOwner) -> Plan:
     case = owner.store.get_case(case_id)
     if case.stage != "awaiting_approval":
         raise ApiError(409, "The plan can only be changed while it waits for approval", "wrong_stage")
+    # Everything is checked before anything is saved, so a refused change leaves nothing behind
     if body.price:
         check_price(body.price.price, body.price.day, case.as_of_date)
+    if body.loan and case.goal == "lender":
+        check_loan(body.loan.amount)
+    if body.fx_rate and Decimal(body.fx_rate) <= 0:
+        raise ApiError(422, "The exchange rate must be above zero")
+    if body.questions is not None and not body.questions:
+        raise ApiError(422, "Keep at least one question")
+    if body.price:
         intake = case.intake.model_copy(update={"share_price": body.price.price, "share_price_currency": body.price.currency.upper(), "share_price_date": body.price.day, "share_price_source": body.price.source})
         case = owner.store.update_case(case_id, intake=intake, assumptions=[text for text in case.assumptions if text != ASSUMPTIONS["equity"]["share_price"]])
     if body.loan and case.goal == "lender":
         given = {name: value for name, value in body.loan.model_dump().items() if value is not None}
-        if "amount" in given and Decimal(given["amount"]) <= 0:
-            raise ApiError(422, "The loan amount must be above zero")
         old = {text for name, text in ASSUMPTIONS["lender"].items() if name in given}
         case = owner.store.update_case(case_id, intake=case.intake.model_copy(update=given), assumptions=[text for text in case.assumptions if text not in old])
     if body.fx_rate:
-        if Decimal(body.fx_rate) <= 0:
-            raise ApiError(422, "The exchange rate must be above zero")
         case = owner.store.update_case(case_id, intake=case.intake.model_copy(update={"fx_to_reporting_currency": body.fx_rate}))
     if body.nothing:
         case = owner.store.update_case(case_id, assumptions=list(dict.fromkeys([NOTHING[body.nothing], *case.assumptions])))
@@ -190,8 +203,6 @@ def edit_plan(case_id: str, body: PlanEdit, owner: CurrentOwner) -> Plan:
     if body.company_type:
         case = owner.store.update_case(case_id, company_type=body.company_type)
     if body.questions is not None:
-        if not body.questions:
-            raise ApiError(422, "Keep at least one question")
         # The user can reword, add, remove, put back and reorder. Which questions are critical is set by the checklist.
         critical = {rule["id"]: rule["critical"] for rule in checklist(case.goal)} | {question.id: question.critical for question in owner.store.questions(case_id)}
         owner.store.set_questions(case_id, [question.model_copy(update={"order": index, "status": "open", "status_reason": None,
@@ -203,7 +214,8 @@ def edit_plan(case_id: str, body: PlanEdit, owner: CurrentOwner) -> Plan:
 def get_needs(case_id: str, owner: CurrentOwner) -> list[Need]:
     """What a full result can't do without and the app doesn't have: reports, the share price, or a file that seems to be something else. Empty if nothing is missing. Asked once, before the research."""
     case = owner.store.get_case(case_id)
-    return needs(owner.store, case, tried_before(owner.store, case))
+    tried = tried_before(owner.store, case)
+    return needs(owner.store, case, tried, looked=tried is not None)
 
 
 @router.post("/{case_id}/plan/approve")
@@ -218,7 +230,7 @@ def approve_plan(case_id: str, owner: CurrentOwner, request: Request) -> CaseVie
         return view(owner, owner.store.get_case(case_id))
     if not owner.store.questions(case_id):
         raise ApiError(409, "The plan has no questions", "empty_plan")
-    if without := started_without(owner.store, case):
+    if without := started_without(owner.store, case, looked=tried_before(owner.store, case) is not None):
         owner.store.update_case(case_id, assumptions=list(dict.fromkeys([*without, *case.assumptions])))
     owner.store.set_stage(case_id, "researching")
     request.app.state.jobs.start(owner, case_id)

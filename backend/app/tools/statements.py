@@ -129,7 +129,7 @@ def _money(text: str) -> tuple[str, str] | None:
 
 
 # An interim income statement often has four columns: the newest quarter of both years, then the half-year or the nine months of both years. The longer one is used
-_FOUR = re.compile(rf"^(?P<label>.*?)\s+(?:{_NUMBER})\s+(?:{_NUMBER})\s+(?P<longer>(?:{_NUMBER})\s+(?:{_NUMBER}))$")
+_FOUR = re.compile(rf"^(?P<label>.*?)\s+(?P<shorter>(?:{_NUMBER})\s+(?:{_NUMBER}))\s+(?P<longer>(?:{_NUMBER})\s+(?:{_NUMBER}))$")
 
 
 def _two_columns(rows: list[str]) -> list[str] | None:
@@ -138,10 +138,16 @@ def _two_columns(rows: list[str]) -> list[str] | None:
     years = next((place for place, row in enumerate(rows[:16]) if len(found := re.findall(r"\b(20\d\d)\b", row)) == 4 and found[:2] == found[2:] and int(found[0]) == int(found[1]) + 1), None)
     if years is None or not re.search(r"three\s+months\s+ended", head, re.I) or not re.search(r"(six|nine)\s+months\s+ended", head, re.I):
         return None
+    # Some companies print the longer period first. Taken for the other order, a quarter's profit would be saved as the half-year's
+    # Only the words right above the columns count: a title can say "for the three and six months ended" in any order
+    above = "\n".join(rows[:years])
+    place_of = lambda words: max((match.start() for match in re.finditer(words, above, re.I)), default=-1)  # noqa: E731
+    last = place_of(r"three\s+months\s+ended") < place_of(r"(six|nine)\s+months\s+ended")
     short = []
     for place, row in enumerate(rows):
         found = _FOUR.match(row)
-        short.append(" ".join(re.findall(r"\b20\d\d\b", row)[2:]) if place == years else f"{found['label']} {found['longer']}" if found and place > years else row)
+        numbers = re.findall(r"\b20\d\d\b", row)
+        short.append(" ".join(numbers[2:] if last else numbers[:2]) if place == years else f"{found['label']} {found['longer' if last else 'shorter']}" if found and place > years else row)
     return short
 
 
@@ -171,7 +177,8 @@ def _read(page_id: str, text: str, carried: tuple[str, list, tuple[str, str], st
             waiting = row if not re.search(r"\d", row) and len(row) < 90 else ""
             continue
         label = match["label"].strip(" -–—:•·\uf0b7").casefold()
-        if kind == "balance" and section in ("current liabilities", "non-current liabilities") and (re.fullmatch(_LOANS, label) or re.fullmatch(_BONDS, label)):
+        header = all(re.fullmatch(r"(19|20)\d\d", match[name]) for name in ("now", "before"))  # "Notes 2025 2024" above the columns isn't RMB 2,025 million of notes
+        if not header and kind == "balance" and section in ("current liabilities", "non-current liabilities") and (re.fullmatch(_LOANS, label) or re.fullmatch(_BONDS, label)):
             debt.setdefault(section, []).append((label, row, (match["now"], match["before"])))
         if kind == "cash" and (part := next((name for where, pattern, name in _PARTS if where == section and re.fullmatch(pattern, label)), None)):
             parts.setdefault(part, []).append((place, label, (match["now"], match["before"])))

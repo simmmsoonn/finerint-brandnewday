@@ -5,6 +5,8 @@ import copy
 import threading
 import time
 from collections import defaultdict
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
@@ -109,6 +111,8 @@ class Context:
         self.checked_events: set[str] = set()  # Warning events that a second model has confirmed
         self.checked_facts: set[str] = set()  # Facts in words whose passage was already checked
         self.deadline = time.monotonic() + config()["limits"]["run_minutes"] * 60
+        self._fetching: dict[str, threading.Lock] = {}
+        self._fetch_failed: dict[str, tuple[float, Exception]] = {}
         self._searches: dict[tuple[int, str], int] = defaultdict(int)
         self._lock = threading.Lock()
         self._hidden: set[str] = set()  # Pages of uploads that the internal log already leaves out
@@ -131,6 +135,29 @@ class Context:
         other = copy.copy(self)
         other.inbox = {}
         return other
+
+    @contextmanager
+    def one_at_a_time(self, address: str) -> Iterator[None]:
+        """Agents that want the same page at the same moment: one reads it, and the others wait and use what it stored, or hear why it failed.
+
+        In a live run three researchers each downloaded and read the same annual report at once. It took them 68, 92 and 98 seconds.
+        """
+        with self._lock:
+            turn = self._fetching.setdefault(address, threading.Lock())
+        asked = time.monotonic()
+        while not turn.acquire(timeout=0.5):
+            self.check_stop()
+        try:
+            failed = self._fetch_failed.get(address)
+            if failed and failed[0] > asked:  # While this one waited. A later try starts afresh
+                raise failed[1]
+            try:
+                yield
+            except Exception as error:
+                self._fetch_failed[address] = (time.monotonic(), error)
+                raise
+        finally:
+            turn.release()
 
     def out_of_time(self) -> bool:
         return time.monotonic() > self.deadline

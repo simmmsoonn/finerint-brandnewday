@@ -216,6 +216,9 @@ def true_ratios(text: str, ratios: list[Ratio]) -> str:
         def right(match: re.Match) -> str:
             said, places = Decimal(match[2]), max(0, -Decimal(match[2]).as_tuple().exponent)
             same = any(Decimal(other.value).quantize(Decimal(1).scaleb(-places), ROUND_HALF_UP) == said for other in shown if other.code == ratio.code)  # Another ratio's value under this name is wrong too
-            return match[0] if same or re.search(r"\b(above|below|over|under|least|most|limit|minimum|maximum|needs?|than)\b", match[1], re.I) else f"{match[1]}{ratio.display[:-1]}{match[3]}"
+            change = re.search(r"\bfrom\b", match[1], re.I) or re.match(r"\s*(in|for|at)?\s*(the year to )?[^.;]{0,20}?(20\d\d|a year (earlier|before|ago)|last year|to \d)", text[match.end():], re.I)  # The value of another year stays
+            if change and (year := re.match(r"\s*(?:in|for|at)\s[^.;]{0,20}?(20\d\d)", text[match.end():])) and year[1] in ratio.period:
+                change = None  # It names the year that the ratio is for
+            return match[0] if same or change or re.search(r"\b(above|below|over|under|least|most|limit|minimum|maximum|needs?|than)\b", match[1], re.I) else f"{match[1]}{ratio.display[:-1]}{match[3]}"
         text = pattern.sub(right, text)
     return text

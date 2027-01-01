@@ -12,6 +12,7 @@ from pydantic import BaseModel, BeforeValidator, ConfigDict, ValidationError
 
 from ..data.encryption import KeyDropped
 from ..data.net import Blocked, QuotaUsed, ServiceError
+from ..data.quotes import find_quote
 from ..data.store import NotFound, Refused
 from ..settings import checklist, figures_for
 
@@ -105,6 +106,8 @@ def call_tool(ctx: "Context", agent: str, name: str, raw: str | dict[str, Any]) 
         chosen = TOOLS[name]
         if isinstance(given, dict) and name in ("save_fact", "report_gap") and not given.get("question_id") and (home := _home(ctx, given.get("item"))):
             given = {**given, "question_id": home}
+        if isinstance(given, dict) and name == "save_fact" and not given.get("page_id") and (place := _only_page(ctx, given.get("quote"))):
+            given = {**given, "page_id": place}
         arguments = chosen.arguments(**given) if isinstance(given, dict) else chosen.arguments()
         try:
             result = chosen.run(ctx, agent, arguments)
@@ -146,12 +149,31 @@ def call_tool(ctx: "Context", agent: str, name: str, raw: str | dict[str, Any]) 
 
 
 def _home(ctx: "Context", item: Any) -> str | None:
-    """The question that a researcher forgot to name, if only one can be meant: their only question, or the only one of theirs that needs this figure."""
+    """The question that a researcher forgot to name: their only question, or the first of theirs that needs this figure, or else the first of the plan that does.
+
+    The checklist says which question a figure is for, so this is no guess. In live runs up to 15 complete figures in a row were refused for it, and each one cost a turn."""
     if len(ctx.working_on) < 2:
         return ctx.working_on[0] if ctx.working_on else None
     case = ctx.case
-    homes = [rule["id"] for rule in checklist(case.goal) if rule["id"] in ctx.working_on and item in figures_for(rule, case.company_type)]
-    return homes[0] if len(homes) == 1 else None
+    planned = {question.id for question in ctx.store.questions(ctx.case_id)}
+    for kind in dict.fromkeys([case.company_type, "ordinary"]):  # A bank has an operating cash flow too, although its own list doesn't ask for it
+        homes = [rule["id"] for rule in checklist(case.goal) if rule["id"] in planned and item in figures_for(rule, kind)]
+        if homes:
+            return next((home for home in homes if home in ctx.working_on), homes[0])
+    return None
+
+
+def _only_page(ctx: "Context", quote: Any) -> str | None:
+    """The page that an agent forgot to name, if its exact quote stands on one stored page and no other."""
+    if not isinstance(quote, str) or len(quote.strip()) < 12:
+        return None
+    longest, found = max(re.findall(r"[^\s|]+", quote), key=len, default=""), []
+    for page in ctx.store.pages(ctx.case_id):
+        if longest in page.text and find_quote(page.text, quote) is not None:
+            found.append(page.id)
+            if len(found) > 1:
+                return None
+    return found[0] if found else None
 
 
 def _record_gap(ctx: "Context", agent: str, name: str, given: Any, error: str, item: str | None = None, request: str = "Try this source again later, or upload the document") -> bool:

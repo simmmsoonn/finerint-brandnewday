@@ -146,7 +146,7 @@ def change_document(case_id: str, document_id: str, body: DocumentEdit, owner: C
         raise ApiError(409, "A file's type can only be changed before the research starts", "wrong_stage")
     if document.kind != "upload":
         raise ApiError(409, "Only your own files can be changed", "not_an_upload")
-    return owner.store.set_document_type(case_id, document_id, body.document_type, tier_for(body.document_type, case.borrower_type))
+    return owner.store.set_document_type(case_id, document_id, body.document_type, tier_for(body.document_type, case.borrower_type), origin_of(body.document_type, document.publisher, None))
 
 
 @router.delete("/documents/{document_id}", status_code=204)

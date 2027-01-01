@@ -47,7 +47,7 @@ def site_score(host: str, name: str) -> float:
     if len(words[0]) >= 3 and words[0] in core:
         return len(found) / len(words)
     initials = "".join(word[0] for word in re.findall(r"[a-z]+", name.casefold()) if word not in _SMALL)
-    return 0.8 if len(initials) >= 3 and core.startswith(initials) else 0
+    return 0.8 if len(initials) >= 3 and (core.startswith(initials) or core in (f"hk{initials}", f"{initials}hk")) else 0  # hkbea.com for The Bank of East Asia
 
 
 def find_website(ctx: "Context") -> str | None:

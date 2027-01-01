@@ -196,7 +196,7 @@ def _by_hand_only(url: str) -> bool:
 
 def _closed_to_us(error: Exception) -> bool:
     """Whether the whole site turns automatic visitors away, and not only this page is missing or slow."""
-    return bool(re.search(r"HTTP (401|402|403|406|429|451|5[67]\d)|robots\.txt", str(error)))
+    return bool(re.search(r"HTTP (401|402|403|406|429|451|5[67]\d)", str(error)))  # robots.txt closes only some of a site's pages
 
 
 class FetchPage(Arguments):
@@ -207,6 +207,11 @@ class FetchPage(Arguments):
 @tool("fetch_page", "Reads one public page and stores a short extract with its link, or the whole file if it is a filing on the company's own or an official site. HKEX sites are blocked.", FetchPage)
 def fetch_page(ctx: "Context", agent: str, args: FetchPage) -> dict[str, Any]:
     check_address(ctx, args.url)
+    with ctx.one_at_a_time(args.url):
+        return _fetch(ctx, args)
+
+
+def _fetch(ctx: "Context", args: FetchPage) -> dict[str, Any]:
     company, hit = ctx.case.company, ctx.search_hits.get(args.url)
     for document in ctx.store.documents(ctx.case_id):
         if document.url == args.url or (document.kind == "filing" and document.url and _file_key(document.url) == _file_key(args.url)):

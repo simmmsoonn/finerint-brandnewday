@@ -63,6 +63,7 @@ def tidy_gaps(ctx: "Context") -> int:
     strong = {fact.id for fact in facts if sources[fact.page_id][0].tier != "D"}
     texts = {question.id: question for question in ctx.store.questions(ctx.case_id)}
     reports = [need.title for need in needs(ctx.store, case, tried_before(ctx.store, case)) if need.key in ("annual_report", "interim_report")]
+    own = words_of(case.company.legal_name) | words_of("audited published complete consolidated official")  # Any other word makes it about something in the report, or about a peer's report
     closed: list[str] = []
     kept: list[tuple[Gap, set[str]]] = []
     for gap in ctx.store.gaps(ctx.case_id):
@@ -71,7 +72,7 @@ def tidy_gaps(ctx: "Context") -> int:
         if whole and any(fact.question_id == gap.question_id and fact.id in strong for fact in facts) and question.status in ("verified", "single_source"):
             closed.append(gap.id)  # The whole question was called missing, and was answered later
             continue
-        if not whole and len(gap.item) < 90 and _OWN_REPORT.search(gap.item) and gap.item not in reports:
+        if not whole and _OWN_REPORT.search(gap.item) and not words_of(_OWN_REPORT.sub(" ", gap.item)) - own and gap.item not in reports:
             closed.append(gap.id)  # The report is here, or stands in the list under its own name
             continue
         if not whole and gap.reason != "not_disclosed" and answered_by(gap, facts, strong):

@@ -71,7 +71,8 @@ def _known(case: Case, field: str, no_security: bool) -> bool:
 
 def can_update(store: OwnerStore, case: Case) -> bool:
     """Only a case that already has a decision. A run that stopped earlier has to research first."""
-    return case.stage in ("finished", "stopped", "failed") and any(decision.final_draft_verdict for decision in store.decisions(case.id)) and bool(store.questions(case.id))
+    decided = any(decision.final_draft_verdict for decision in store.decisions(case.id)) or unfinished_update(store, case.id) is not None  # A stop while the update decides has already cleared the old decision
+    return case.stage in ("finished", "stopped", "failed") and decided and bool(store.questions(case.id))
 
 
 def new_files(store: OwnerStore, case_id: str) -> list[str]:
@@ -139,6 +140,10 @@ def run_update(ctx: "Context", told: dict[str, Any]) -> None:
     files = [document_id for document_id in told.get("files") or [] if any(document.id == document_id for document in ctx.store.documents(ctx.case_id))]
     if files:
         _read_files(ctx, files)
+    if {"share_price", "share_price_currency", "share_price_date"} & set(told.get("changed") or []):
+        from .research import fill_all, fill_exchange_rate
+
+        fill_all(ctx, fill_exchange_rate)  # A price in another currency, or of another season, needs its own official rate
     ctx.say("supervisor", f"{len(answered)} missing point{'' if len(answered) == 1 else 's'} filled in" if answered else "What you added is saved", "finished")
 
 
@@ -146,7 +151,7 @@ def _lines(case: Case, told: dict[str, Any], gaps: dict[str, Gap], questions: se
     """One line of the page for each answer: its words, its question, and the gap it fills."""
     made = []
     for field in told.get("changed") or []:
-        if field in _LINES:
+        if field in _LINES and getattr(case.intake, field) is not None:  # Taken back since, such as a security after "no security"
             words, question, _ = _LINES[field]
             value = getattr(case.intake, field)
             shown = f"{case.intake.currency or ''} {int(value):,}".strip() if field == "amount" and str(value).isdigit() else f"{float(value) * 100:g}%" if field == "interest_rate" else f"{case.intake.share_price_currency or ''} {value}".strip() if field == "share_price" else str(value).replace("_", " ") if field == "facility_type" else str(value)
@@ -213,13 +218,12 @@ def _set_assumptions(ctx: "Context", told: dict[str, Any]) -> None:
 
 def _read_files(ctx: "Context", files: list[str]) -> None:
     """Code reads the statements, then one agent looks for what is still missing. It has no web tools."""
-    from .research import fill_adjusted_ebitda, fill_bank_ratios, fill_deposits, fill_statements
+    from .research import fill_adjusted_ebitda, fill_all, fill_bank_notes, fill_bank_ratios, fill_deposits, fill_statements
 
     documents = [document for document in ctx.store.documents(ctx.case_id) if document.id in files]
     before = {fact.id for fact in ctx.store.facts(ctx.case_id)}
     ctx.say("financial", f"Reading {' and '.join(document.title for document in documents)}", "started")
-    for fill in (fill_statements, fill_adjusted_ebitda, fill_deposits, fill_bank_ratios):
-        fill(ctx)
+    fill_all(ctx, fill_statements, fill_adjusted_ebitda, fill_deposits, fill_bank_notes, fill_bank_ratios)
     questions, gaps = ctx.store.questions(ctx.case_id), ctx.store.gaps(ctx.case_id)
     ctx.working_on = [question.id for question in questions]
     user = as_json({**case_facts(ctx), "new_documents": [{"document_id": document.id, "title": document.title, "type": document.document_type, "tier": document.tier, "pages": document.page_count} for document in documents],

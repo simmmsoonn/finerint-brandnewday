@@ -358,10 +358,10 @@ class OwnerStore:
     def document_content(self, case_id: str, document_id: str) -> bytes:
         return self._one("documents", ["content"], case_id=case_id, id=document_id)["content"]
 
-    def set_document_type(self, case_id: str, document_id: str, document_type: str, tier: str) -> Document:
-        """Another kind of file than the person first said. Code works out the tier again."""
+    def set_document_type(self, case_id: str, document_id: str, document_type: str, tier: str, origin: str) -> Document:
+        """Another kind of file than the person first said. Code works out the tier again, and whose words they are: two files from the borrower are one source."""
         self.document(case_id, document_id)
-        self._update("documents", document_id, {"document_type": document_type, "tier": tier})
+        self._update("documents", document_id, {"document_type": document_type, "tier": tier, "origin": origin})
         return self.document(case_id, document_id)
 
     def set_document_tier(self, case_id: str, document_id: str, tier: str) -> None:

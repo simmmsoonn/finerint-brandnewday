@@ -15,7 +15,7 @@ from ..agents.updating import Details, can_update, fields_for, prepare, unfinish
 from ..data.encryption import KeyDropped
 from ..data.store import NotFound
 from ..rules.verdict import VerdictInputs
-from .cases import CaseView, check_price, view
+from .cases import CaseView, check_loan, check_price, view
 from .deps import CurrentOwner, session_token
 from .errors import ApiError
 
@@ -87,7 +87,8 @@ def start_update(case_id: str, body: Update, owner: CurrentOwner, request: Reque
         raise ApiError(409, "This case is already running", "already_running")
     if not can_update(store, case):
         raise ApiError(409, "This case has no decision yet. Run the research again instead", "no_decision")
-    check_price(body.details.share_price, body.details.share_price_date, case.as_of_date)
+    check_price(body.details.share_price or (case.intake.share_price if body.details.share_price_date else None), body.details.share_price_date, case.as_of_date)
+    check_loan(body.details.amount, body.details.interest_rate)
     if (told := prepare(store, case, body.details, [answer.model_dump() for answer in body.answers])) is None:
         raise ApiError(422, "Fill in at least one point, or add a file", "nothing_new")
     begin_run(store, store.get_case(case_id), {"update": told})

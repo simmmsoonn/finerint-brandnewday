@@ -27,6 +27,7 @@ from app.tools.statements import stated_free_cash, statement_figures
 from .builders import document
 from .conftest import GDS, make_case, make_questions, register
 from .fakes import FakeEdgar, FakeSearch, make_context, pdf_file, web
+from .scripted import ScriptedModels
 from .test_m4_api import make_client, new_case, until, upload
 
 
@@ -452,7 +453,8 @@ def test_what_was_added_later_is_no_longer_missing(store):
 
 def test_choosing_another_company_drops_the_reports_of_the_first(store):
     case = listed_case(store)
-    kept, fetched = put(store, case, ANNUAL, "annual_report"), put(store, case, INTERIM, "interim_results")
+    kept = put(store, case, ANNUAL, "annual_report")
+    fetched = store.add_document(case.id, title="Interim", kind="filing", document_type="interim_results", tier="B", content=b"x", pages=[{"text": "x"}], published_on=date(2026, 9, 1))
     run = begin_run(store, case)
     store.save_run(run, state={"own_reports": {"company": company_key(case), "stored": [fetched.id], "unread": []}})
     assert tried_before(store, case) is not None
@@ -494,7 +496,7 @@ def test_one_step_that_fails_doesnt_stop_the_others(store, monkeypatch):
 
     case = listed_case(store)
     store.set_questions(case.id, make_questions("equity"))
-    ctx, ran = make_context(store, case), []
+    ctx, ran = make_context(store, case, models=ScriptedModels()), []
     monkeypatch.setattr(research, "fill_statements", lambda ctx: 1 / 0)
     monkeypatch.setattr(research, "fill_exchange_rate", lambda ctx: ran.append("rate"))
     monkeypatch.setattr(research, "_research", lambda ctx, assignment: None)

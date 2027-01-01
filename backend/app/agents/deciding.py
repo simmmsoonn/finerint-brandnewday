@@ -53,17 +53,17 @@ def _brief(ctx: "Context", inputs: VerdictInputs, allowed: Allowed, findings: li
     return {**case_facts(ctx), "allowed_verdicts_most_positive_first": RANKED[inputs.goal], "best_verdict_allowed": allowed.verdict, "missing_information": allowed.missing_information, "rule_used": allowed.row, "rule_reasons": allowed.reasons, "conditions": allowed.conditions,
             "confidence": f"{inputs.confidence}: {inputs.confidence_reason}", "findings": [finding.model_dump(include={"id", "code", "family", "severity", "confirmed", "can_lower", "summary"}) for finding in findings],
             "ratios": [{name: value for name, value in {"code": ratio.code, "case": ratio.case_name, "variant": ratio.variant, "value": ratio.display, "level": ratio.level, "as_at": ratio.period, "made_from": (in_words(ratio, by_id) or None) if ratio.case_name == "base" and ratio.variant == "main" and ratio.level in ("warning", "high") else None, "sector_level": ratio.sector_level, "estimate": ratio.estimate or None, "notes": ratio.notes or None}.items() if value is not None} for ratio in shown],
-            **({"changes_since_the_last_annual_accounts": [change.words for change in changes]} if changes else {}), **({"margins": margins} if (margins := _margins(ctx, by_id)) else {}),
+            **({"changes_since_the_last_annual_accounts": [change.words for change in changes]} if changes else {}), **({"margins": margins} if (margins := _margins(ctx, [fact for fact in by_id.values() if fact.id not in weaker], sources)) else {}),
             "not_found": sorted({ratio.code for ratio in ratios if ratio.result == "not_found" and ratio.case_name == "base"}),
             "open_conflicts": [conflict.model_dump(include={"id", "question_id", "type", "likely_explanation", "settling_action", "severity"}) for conflict in ctx.store.conflicts(ctx.case_id) if conflict.state == "open"],
             "gaps": [{"question_id": gap.question_id, "item": gap.item, "reason": gap.reason} for gap in ctx.store.gaps(ctx.case_id)][:40],
             "facts": [describe_fact(fact, sources) for fact in facts][:120]}
 
 
-def _margins(ctx: "Context", by_id: dict[str, Any]) -> dict[str, str]:
+def _margins(ctx: "Context", facts: list[Any], sources: dict[str, Any]) -> dict[str, str]:
     """Each margin under its own name, for the last full year. Two live runs called an EBITDA margin of 36.8% the operating margin, which was 32.1%."""
     full = {}
-    for fact in by_id.values():
+    for fact in sorted(facts, key=lambda fact: sources[fact.page_id][0].tier):  # The best source first: a live news figure for revenue gives another margin
         if fact.value is not None and fact.scope == "group" and fact.period_start and fact.period_end and 350 <= (fact.period_end - fact.period_start).days <= 380 and fact.item in ("revenue", "operating_profit", "adjusted_ebitda", "net_profit") and same_company(fact.company, ctx.case.company.legal_name):
             full.setdefault(fact.period_end, {}).setdefault(fact.item, fact)
     for day in sorted(full, reverse=True):

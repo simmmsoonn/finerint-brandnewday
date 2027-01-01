@@ -87,6 +87,8 @@ def check_url(url: str) -> tuple[str, str]:
         raise Blocked("Addresses with a login in them aren't allowed")
     if port not in (None, 80, 443):
         raise Blocked("Only the normal web ports are allowed")
+    if on_site(parts.hostname.lower(), config()["no_automated_reading"]):  # Here, so a redirect can't lead to one either
+        raise Blocked("This site doesn't allow automated collection. Use another source")
     if blocked_site(url):
         raise Blocked("This site isn't accessed automatically: its terms forbid it. Ask the user to upload the document")
     addresses = resolve(parts.hostname)
