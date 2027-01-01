@@ -977,7 +977,7 @@ def build_content(data: "ReportView") -> Content:
     return Builder(data).content()
 
 
-FORMAT = 3  # Raise this when the record changes, so that an older one is made again from the same stored facts
+FORMAT = 4  # Raise this when the record changes, so that an older one is made again from the same stored facts
 
 
 def content_of(store: Any, data: "ReportView") -> Content:

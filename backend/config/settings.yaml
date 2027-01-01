@@ -123,7 +123,7 @@ ratio_needs:
     L6: {current_assets: 1, current_liabilities: 1}
     L9: {total_assets: 1, total_liabilities: 1}
 # What the other ratios need. Only to name the exact figure that is missing in the report.
-ratio_inputs: {L7: [current_assets, current_liabilities, inventory], L11: [largest_customer_share], L12: [inventory, cost_of_sales, receivables, payables, revenue], L19: [related_party_sales], L14: [unhedged_foreign_debt], L15: [guarantees_given], E8: [controlling_holder_shares, controlling_holder_pledged_shares], E9: [cost_of_equity]}
+ratio_inputs: {K8: [bonds_at_cost_book_value, bonds_at_cost_fair_value], K9: [uninsured_deposits], L7: [current_assets, current_liabilities, inventory], L11: [largest_customer_share], L12: [inventory, cost_of_sales, receivables, payables, revenue], L19: [related_party_sales], L14: [unhedged_foreign_debt], L15: [guarantees_given], E8: [controlling_holder_shares, controlling_holder_pledged_shares], E9: [cost_of_equity]}
 # What "Results over time" compares over three full years, and what "Latest results" needs of the newest quarter.
 history_figures: {years: 3, items: [revenue, operating_profit, net_profit, operating_cash_flow, capital_spending], quarter: [revenue, operating_profit, net_profit]}
 
