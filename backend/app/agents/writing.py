@@ -185,7 +185,7 @@ def _peers_of(ctx: "Context") -> list[str]:
     """Each comparable company with a usable multiple, once. The report needs a reason for every one of them (A4.4)."""
     names: list[str] = []
     for fact in ctx.store.facts(ctx.case_id):
-        if fact.item in ("peer_pe", "peer_ev_ebitda", "peer_price_to_book") and fact.value and not forward_multiple(fact.text_value, fact.quote) and not any(same_company(fact.company, name) for name in names):
+        if fact.item in ("peer_pe", "peer_ev_ebitda", "peer_price_to_book") and fact.value and not forward_multiple(fact.text_value, fact.quote, value=fact.value) and not any(same_company(fact.company, name) for name in names):
             names.append(fact.company)
     return names
 

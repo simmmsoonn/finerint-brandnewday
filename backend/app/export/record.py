@@ -762,7 +762,7 @@ class Builder:
                 return said
             fact = next((fact for name, fact in told_by.items() if same_company(name, company)), None)
             return f"{e(stop(fact.text_value))}{self.cite.facts([fact.id])}" if fact else NO_REASON
-        times = lambda fact: f"{D(fact.value).quantize(Decimal('0.1'))}x{', forecast' if forward_multiple(fact.text_value, fact.quote) else ''}" if fact else NOT_FOUND  # noqa: E731
+        times = lambda fact: f"{D(fact.value).quantize(Decimal('0.1'))}x{', forecast' if forward_multiple(fact.text_value, fact.quote, value=fact.value) else ''}" if fact else NOT_FOUND  # noqa: E731
         cells = [[e(company), reason(company), *(times(held.get(item)) + (self.cite.facts([held[item].id]) if item in held else "") for item, _ in names)] for company, held in peers.items()]
         used = {"peer_pe": self._main("PE"), "peer_ev_ebitda": self._main("EV_EBITDA")}
         told = {item: re.search(r"Median of (\d+) peers: ([\d.]+x)", " ".join(ratio.notes)) for item, ratio in used.items() if ratio}  # What the valuation used: peers with a loss or a collapsed profit are left out (A4.4)

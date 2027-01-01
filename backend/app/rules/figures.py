@@ -227,9 +227,30 @@ def is_trailing(*said: str | None) -> bool:
     return bool(_TRAILING.search(" ".join(text for text in said if text)))
 
 
-def forward_multiple(*said: str | None) -> bool:
-    """Whether a multiple rests on forecast earnings. Such a one is never set against the company's past earnings (A4.4)."""
-    words = " ".join(text for text in said if text)
+_MULTIPLE = re.compile(r"\bp\s?/\s?e\b|\bpe\b|\bprice[- ]to[- ]|\bprice[- ]earnings|\bev\s?/\s?ebitda|\benterprise value|\bp\s?/\s?b\b|\bpb\b|市盈率|市净率|市淨率|企业价值|企業價值", re.I)
+_FIGURE = re.compile(r"(?<![\w.])\d[\d,]*(?:\.\d+|(?=\s?(?:x\b|×|倍|times\b)))")
+_THEN_FORWARD = re.compile(r"^\s?(?:x\b|×|倍|times\b)?\s?(?:,|on|of|based on|using)?\s?(?:its|the|their)?\s?(?:forward|expected|forecast|estimated|projected|consensus|(?:20[2-9]\d|fy\s?\d\d)\s?[ef])\s+(?:net )?(?:earnings|profits?|eps)\b", re.I)
+
+
+def own_label(text: str, value: str | None) -> str | None:
+    """The words that name this one multiple: from the figure before it up to itself. None if they don't name one.
+
+    Data sites print "P/E 11.3x" right above "Fwd P/E 10.7x". Read as one text, the past ratio looked like a forecast, and a live run lost two good peers that way.
+    """
+    if not value:
+        return None
+    wanted, last = Decimal(value), 0
+    for found in _FIGURE.finditer(text):
+        label = text[last:found.start()]
+        last = found.end()
+        if Decimal(found[0].replace(",", "")) == wanted and _MULTIPLE.search(label):
+            return label + (" forward" if _THEN_FORWARD.search(text[found.end(): found.end() + 60]) else "")
+    return None
+
+
+def forward_multiple(*said: str | None, value: str | None = None) -> bool:
+    """Whether a multiple rests on forecast earnings. Such a one is never set against the company's past earnings (A4.4). value: the multiple itself, so that only its own label counts."""
+    words = " ".join(own_label(text, value) or text for text in said if text)
     return bool(_FORWARD.search(words)) and not (_TRAILING.search(words) and not re.search(r"\bforward\b|\b20[2-9]\d\s?[ef]\b", words, re.I))
 
 
@@ -256,7 +277,7 @@ def build_history(facts: list[Fact], sources: dict[str, SourceInfo], company: st
             continue
         tier = sources.get(fact.id, SourceInfo("D")).tier
         if fact.item.startswith("peer_"):
-            if fact.item in ("peer_pe", "peer_ev_ebitda", "peer_price_to_book") and forward_multiple(fact.text_value, fact.quote):
+            if fact.item in ("peer_pe", "peer_ev_ebitda", "peer_price_to_book") and forward_multiple(fact.text_value, fact.quote, value=fact.value):
                 history.notes.append(f"{fact.company}: a multiple of forecast earnings isn't used")
                 continue
             if (value := fact_amount(fact)) is not None:

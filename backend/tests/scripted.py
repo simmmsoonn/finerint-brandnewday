@@ -87,6 +87,8 @@ class ScriptedModels:
             return Reply(text="done")
         page = json.loads(messages[-1]["content"])["stored"][0]["first_page_id"]
         mine = [item["id"] for item in self._given(messages)["your_questions"]]
+        if ctx.round == 1 and len(mine) == 2 and sum(question.researcher == "financial" for question in ctx.store.questions(ctx.case_id)) > 2:  # The other of two who share three questions
+            return Reply(calls=[call("save_fact", question_id=question, item="cash_position", text_value="Cash", page_id=page, quote="cash_unrestricted line | 14,306.0") for question in mine])
         saves = [call("save_fact", question_id=mine[1 % len(mine)] if item in BALANCES else mine[0], item=item, value=value, currency="RMB", scale="million", period_start=None if item in BALANCES else "2025-01-01", period_end="2025-12-31", page_id=page, quote=f"{item} line | {value}")
                  for item, value in ROWS.items()]
         saves.append(call("save_fact", question_id=mine[0], item="ebitda_adjustments_published", text_value="yes", page_id=page, quote="A full reconciliation of adjusted EBITDA is published"))

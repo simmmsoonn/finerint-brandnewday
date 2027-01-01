@@ -264,6 +264,18 @@ def test_y5_forward_multiples_are_known(words, forward):
     assert forward_multiple(words) is forward
 
 
+@pytest.mark.parametrize("words, value, forward", [
+    ("P/E\n11.3×\nFwd P/E FY27e\n10.7×", "11.3", False), ("P/E\n11.3×\nFwd P/E FY27e\n10.7×", "10.7", True),  # A data site, as in a live run
+    ("Market cap\n$70.3B\nP/E\n14.6×\nFwd P/E FY26e\n14.0×", "14.6", False), ("PE ratio (TTM) 15.15, forward PE 13.2", "15.15", False), ("PE ratio (TTM) 15.15, forward PE 13.2", "13.2", True),
+    ("NetEase trades at a P/E of 15.1x forward earnings", "15.1", True), ("trades at 15.1x 2026E earnings", "15.1", True), ("a forward P/E of 12.2x against a P/E of 15.1x", "15.1", False)])
+def test_y5_only_the_label_of_the_number_itself_counts(words, value, forward):
+    assert forward_multiple(None, words, value=value) is forward
+
+
+def test_y5_what_the_researcher_says_about_it_still_counts():
+    assert forward_multiple("Forward P/E of NetEase", "P/E\n14.6×", value="14.6") and not forward_multiple("Trailing P/E", "P/E 14.6× / Fwd P/E 14.0×", value="14.6")
+
+
 def test_y5_a_forward_multiple_is_not_saved_as_a_peer(store):
     ctx, case = tencent(store, "Peers on 1 December 2026\nCompany 2026F PE(x)\nNetEase 15.1\nBaidu P/E (TTM) 11.9")
     page = store.pages(case.id)[0].id
@@ -609,3 +621,25 @@ def test_y10_an_event_still_to_come_can_be_saved_with_its_day(store):
     saved = call_tool(ctx, "business", "save_fact", {"item": "coming_event", "text_value": "The board meets on 18 March 2027 to approve the results of 2026 and a final dividend", "period_end": "2027-03-18", "page_id": store.pages(case.id)[0].id, "quote": "A meeting of the board will be held on 18 March 2027 to approve the final results"})
     assert "fact_id" in saved and [fact.question_id for fact in store.facts(case.id) if fact.item == "coming_event"] == ["EQ-6"]
     assert "coming_event" in prompt("researcher_business")
+
+
+def test_a_long_assignment_is_shared_out_in_round_one_only(store):
+    from app.agents.context import Assignment
+    from app.agents.research import shared_out
+    ctx, case = tencent(store, INCOME)
+    asked = Assignment("goal", ["EQ-1", "EQ-3", "EQ-4"], "Look at the peers")
+    parts = shared_out(ctx, asked)
+    assert [part.question_ids for part in parts] == [["EQ-3"], ["EQ-1", "EQ-4"]] and all(part.focus == asked.focus and part.researcher == "goal" for part in parts)  # EQ-3 needs the most figures
+    assert shared_out(ctx, Assignment("goal", ["EQ-1", "EQ-3"])) == [Assignment("goal", ["EQ-1", "EQ-3"])]
+    ctx.round = 2
+    assert shared_out(ctx, asked) == [asked]
+
+
+def test_facts_are_checked_while_others_still_work_but_news_and_events_wait(store):
+    from app.agents.checking import confirm_early
+    ctx, case = tencent(store, "The company publishes games and runs a chat service for users in many countries.")
+    page = store.pages(case.id)[0]
+    save = lambda text, **more: store.add_fact(case.id, question_id="COM-3", company=case.company.legal_name, scope="group", item="products", text_value=text, page_id=page.id, quote="publishes games", **{"saved_by": "researcher_business", **more})  # noqa: E731
+    mine, event, other = save("It publishes games for many users"), save("It publishes games and was fined", event_rule="A3.6-1"), save("It publishes games in many countries", saved_by="researcher_legal")
+    confirm_early(ctx, "business")
+    assert ctx.checked_facts == {mine.id}

@@ -6,6 +6,7 @@ import re
 from collections import Counter
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from datetime import date, timedelta
 from decimal import Decimal
 from typing import TYPE_CHECKING
@@ -20,7 +21,7 @@ from ..tools.own_site import find_website, import_own_reports
 from ..tools.records import bonds_at_cost, coming_buffer, dated_deposits, dated_ratios, page_sources, read_by_column
 from ..tools.research import reportable_figures
 from ..tools.statements import Line, adjusted_ebitda, cash_notes, current_totals, expense_notes, quarter_results, revenue_parts, share_counts, stated_free_cash, statement_figures, summary_years
-from .checking import loose_ends, missing_history, missing_interim, missing_key_figures, plain_name, reconciliation_pages, relevant_questions
+from .checking import confirm_early, loose_ends, missing_history, missing_interim, missing_key_figures, plain_name, reconciliation_pages, relevant_questions
 from .common import as_json, case_facts, prompt
 from .context import Assignment, Stopped
 from .crucial import company_key, needs, tried_before
@@ -597,15 +598,36 @@ def _research(ctx: "Context", assignment: Assignment) -> None:
     questions = {question.id: question for question in ctx.store.questions(ctx.case_id)}
     mine = [questions[question_id] for question_id in assignment.question_ids if question_id in questions]
     ctx.say(role, f"{name} started on {', '.join(question.id for question in mine)}", "started")
-    ctx.working_on = [question.id for question in mine]
     ending = f"{name} finished"
     try:
-        _look_for_answers(ctx, assignment, mine)
+        parts = shared_out(ctx, assignment)
+        with ThreadPoolExecutor(len(parts), thread_name_prefix=f"researcher-{role}") as pool:
+            for job in [pool.submit(_answer_part, ctx.child(), part, mine) for part in parts]:
+                job.result()
+        confirm_early(ctx, role)
     except Stopped:
         ending = f"{name} was stopped"
         raise
     finally:
         ctx.say(role, ending, "finished")
+
+
+def shared_out(ctx: "Context", assignment: Assignment) -> list[Assignment]:
+    """Three or more questions of round 1 go to two researchers of the same kind, who work at the same time. The one that needs the most figures stands alone.
+
+    One researcher took all of its five minutes for three questions, one after another, and ran out of steps with figures still missing. Each half now has its own steps and time.
+    """
+    asked = assignment.question_ids
+    if ctx.round > 1 or len(asked) < config()["limits"]["questions_to_share_out"]:
+        return [assignment]
+    heavy = max(asked, key=lambda question_id: len(_figures_for(ctx, [question_id])))
+    return [replace(assignment, question_ids=[heavy]), replace(assignment, question_ids=[question_id for question_id in asked if question_id != heavy])]
+
+
+def _answer_part(ctx: "Context", assignment: Assignment, questions: list[Question]) -> None:
+    mine = [question for question in questions if question.id in assignment.question_ids]
+    ctx.working_on = [question.id for question in mine]
+    _look_for_answers(ctx, assignment, mine)
 
 
 def _steps_for(ctx: "Context", assignment: Assignment) -> str:

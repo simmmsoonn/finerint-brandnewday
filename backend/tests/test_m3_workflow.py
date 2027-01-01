@@ -383,7 +383,7 @@ def test_a_researcher_who_only_reads_is_told_to_save_halfway(store):
     ctx = whole_run(store, models)
     assert ctx.case.stage == "finished", ctx.case.stage_reason
     notes = [message["content"] for turn in models.seen["researcher_legal"] for message in turn if message["role"] == "user" and "Half of your time" in str(message["content"])]
-    assert notes and "COM-1" in notes[0]
+    assert any("COM-1" in str(note) for note in notes)
     assert next(question for question in store.questions(ctx.case_id) if question.id == "COM-1").status == "verified"
 
 

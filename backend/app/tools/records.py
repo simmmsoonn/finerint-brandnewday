@@ -12,7 +12,7 @@ from ..data.quotes import find_quote, in_percentage_row, is_percentage, number_i
 from ..data.store import NotFound, new_id
 from ..rules.compare import compare, compare_words
 from ..rules.engine import about_a_loan
-from ..rules.figures import NET_INVESTING, company_words, fact_amount, forward_multiple, is_trailing, same_company
+from ..rules.figures import NET_INVESTING, company_words, fact_amount, forward_multiple, is_trailing, own_label, same_company
 from ..schemas import Action, BorrowerType, Company, CompanyType, Decision, Fact, Judgement, Question, Scale, Section, SectionKey, Sentence
 from ..settings import checklist, config, event_rules, figure_names
 from .base import Arguments, ToolProblem, clipped, tool
@@ -184,7 +184,8 @@ def save_fact(ctx: "Context", agent: str, args: SaveFact) -> dict[str, Any]:
         text = ctx.store.page(ctx.case_id, args.page_id).text
         place = find_quote(text, args.quote) or (0, 0)
         around = f"{text[max(0, place[0] - 260): place[0]]} {text[place[1]: place[1] + 80]}"  # The heading of a column says which earnings it uses
-        if forward_multiple(args.text_value, args.quote) or (not is_trailing(args.quote, args.text_value) and forward_multiple(around)):
+        named = own_label(args.quote, value)
+        if forward_multiple(args.text_value, args.quote, value=value) or (named is None and not is_trailing(args.quote, args.text_value) and forward_multiple(around)):
             raise ToolProblem("This multiple rests on forecast earnings. Save only one on past earnings (trailing, TTM or the last full year): the company itself is valued on past earnings, and the two must not be mixed. Look for another source")
         if args.period_end is None:
             raise ToolProblem("Give period_end: the day of this multiple, or the day the page was published")

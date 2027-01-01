@@ -4,6 +4,7 @@ from __future__ import annotations
 import re
 from calendar import monthrange
 from collections import defaultdict
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 from itertools import combinations
@@ -97,7 +98,16 @@ def _figures(text: str) -> set[str]:
     return {number.rstrip("0").rstrip(".") if "." in number else number for number in found if float(number) > 31 and not re.fullmatch(r"(19|20)\d\d", number)}
 
 
-def confirm_passages(ctx: "Context") -> None:
+def confirm_early(ctx: "Context", role: str) -> None:
+    """Checks what one researcher saved while the others still work, so that it isn't all left for the end of the round.
+
+    Left for later: warning events, which another check looks at first, and facts from the news, which move to an official document that somebody may still bring.
+    """
+    sources = page_sources(ctx)
+    confirm_passages(ctx, lambda fact: fact.saved_by == f"researcher_{role}" and not fact.event_rule and fact.page_id in sources and sources[fact.page_id][0].tier in ("A", "B"))
+
+
+def confirm_passages(ctx: "Context", wanted: Callable[[Fact], bool] = lambda fact: True) -> None:
     """Checks that the page of each fact in words shows what the fact says, and moves the fact to the passage that does.
 
     In a live run, "no material penalty" cited a page about the audit opinion. The report then quoted the wrong passage, and one sentence
@@ -105,7 +115,7 @@ def confirm_passages(ctx: "Context") -> None:
     it there or on the closest pages. A fact from the news moves to an official document that has the same figures.
     """
     sources = page_sources(ctx)
-    facts = [fact for fact in ctx.store.facts(ctx.case_id) if fact.text_value and fact.id not in ctx.checked_facts and fact.saved_by != "code" and len(fact.text_value) > 12]
+    facts = [fact for fact in ctx.store.facts(ctx.case_id) if fact.text_value and fact.id not in ctx.checked_facts and fact.saved_by != "code" and len(fact.text_value) > 12 and wanted(fact)]
     ctx.checked_facts.update(fact.id for fact in facts)
     official = [(page, _figures(page.text)) for page in ctx.store.pages(ctx.case_id) if page.id in sources and sources[page.id][0].tier in ("A", "B")]
 
@@ -147,12 +157,13 @@ def confirm_passages(ctx: "Context") -> None:
             ctx.store.move_fact(ctx.case_id, fact.id, home.id, quote, words=trimmed(fact, home, first))
             return
         others = [ctx.store.page(ctx.case_id, hit.page_id) for hit in ctx.index.search(fact.text_value[:300], document_id=home.document_id, limit=4) if hit.page_id != home.id][:3]
-        for page in others:
-            answer = ask("check", fact, page)
+        with ThreadPoolExecutor(len(others) + 1, thread_name_prefix="passage") as pool:  # At the same time. The closest page still comes first
+            answers, last = [pool.submit(ask, "check", fact, page) for page in others], pool.submit(ask, "research", fact, home)
+        for page, answer in zip(others, [found.result() for found in answers]):
             if answer and answer.shown.lower().startswith(("all", "part")) and fits(fact, page, answer.better_quote):
                 ctx.store.move_fact(ctx.case_id, fact.id, page.id, answer.better_quote, words=trimmed(fact, page, answer))
                 return
-        second = ask("research", fact, home)
+        second = last.result()
         if second is not None and second.shown.lower().startswith("none") and not fact.event_rule:
             ctx.store.remove_fact(ctx.case_id, fact.id)
             ctx.say("cross_checker", f"Left out, because its source doesn't show it: {fact.text_value[:150]}")

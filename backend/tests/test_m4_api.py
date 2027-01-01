@@ -125,8 +125,9 @@ def test_a_bank_is_tested_with_bank_ratios(tmp_path):
         client.post(f"/api/cases/{case_id}/plan/approve", headers=alice)
         until(client, alice, case_id, "finished")
         data = client.get(f"/api/cases/{case_id}/report", headers=alice).json()
-    asked = json.loads(models.seen["researcher_financial"][0][1]["content"])
-    assert asked["company_type"] == "bank" and {"cet1_ratio", "latest_quarter_profit"} <= set(asked["figure_names"]) and "adjusted_ebitda" not in asked["figure_names"]
+    asked = [json.loads(messages[1]["content"]) for messages in models.seen["researcher_financial"]]
+    figures = {name for brief in asked for name in brief["figure_names"]}  # Two of them share the questions
+    assert {brief["company_type"] for brief in asked} == {"bank"} and {"cet1_ratio", "latest_quarter_profit"} <= figures and "adjusted_ebitda" not in figures
     codes = {ratio["code"] for ratio in data["ratios"]}
     assert {f"K{number}" for number in range(1, 10)} <= codes and not any(code.startswith("L") for code in codes)
     assert data["verdict"]["rule_reasons"] == ["K1 can't be calculated"]
