@@ -601,6 +601,7 @@ def test_each_agent_gets_its_own_thinking_level():
     assert [level("check", agent) for agent in ("cross_checker", "passage_checker", "citation_checker", "gap_checker", "supervisor")] == ["high", "high", "high", "high", "low"]
     assert level("decide", "decision_run_1") == level("write", "writer_peers") == "high" and level("chat", "chat") == level("vision", "reader") == "low"
     assert all(options_for(role, "x")["max_tokens"] == 32000 for role in ("check", "decide", "write"))
+    assert all(options_for("check", agent)["timeout"] == 60 for agent in ("passage_checker", "citation_checker", "gap_checker", "event_checker")) and options_for("check", "cross_checker")["timeout"] == 200  # A small check that hangs is asked again
 
 
 def test_operating_profit_is_never_saved_as_ebitda(store):

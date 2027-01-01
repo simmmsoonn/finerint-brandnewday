@@ -36,6 +36,11 @@ agent_options:
   researcher_goal: {reasoning_effort: high}  # Valuation, peers and loan terms
   updater: {reasoning_effort: high}  # Reads figures from files that a person added
   supervisor: {reasoning_effort: low}  # Only hands out the questions
+  # A small check takes 3 to 20 seconds. About one in 500 hung at the platform for over two minutes, and the whole step waited for it. After a minute it is asked again
+  passage_checker: {timeout: 60}
+  citation_checker: {timeout: 60}
+  gap_checker: {timeout: 60}
+  event_checker: {timeout: 60}
 # If a model uses its whole answer on reasoning, the second try turns reasoning off.
 out_of_space_options: {enable_thinking: false}
 model_call: {timeout_seconds: 150, retries: 1, max_tokens: 16000, temperature: 0.1, concurrency: 12}  # 24 short calls at once were all answered as fast as 4. At 48, long ones timed out (2 January 2027)
