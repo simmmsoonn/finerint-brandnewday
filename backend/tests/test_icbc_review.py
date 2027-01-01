@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import io
+import re
 from datetime import date
 
 import pytest
@@ -231,6 +232,14 @@ def test_a_wrong_page_is_corrected_and_an_unproven_fact_is_left_out(store):
     assert (facts[moved].page_id, facts[moved].quote) == (second.id, "not subject to material administrative penalty by other competent authority")
     assert facts[kept].page_id == first.id and facts[kept].text_value == "The accounts were audited without a qualification" and dropped not in facts
     assert page_sources(ctx)[facts[moved].page_id][1] == 2
+
+
+def test_a_serious_lead_without_a_source_stays_as_an_open_point(store):
+    """A live run dropped a class action quietly, because the fact was saved with the quote of another page."""
+    from app.settings import warning_words
+
+    assert re.search(warning_words()["lead"], "A class action lawsuit was filed in February 2026", re.I) and re.search(warning_words()["lead"], "Fitch affirmed its credit rating", re.I)
+    assert not re.search(warning_words()["lead"], "The company came first at the Guangzhou Marathon", re.I)
 
 
 def test_two_columns_are_read_one_after_the_other():

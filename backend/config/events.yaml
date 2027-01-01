@@ -65,6 +65,8 @@ events:
 # rejects each passage. One that nobody could check is shown as an open point. skip: words that show a risk, a policy or a denial.
 look_for:
   skip: "\\b(no|not|never|nor|without|neither|none|nil|if|may|might|could|would|should|unless|in the event|events? of default (means|include)|shall|potential(ly)?|possible|risks? of|policy|policies|expected credit loss|provision matrix|aged? analysis|past due but not|trade receivables?|customers?['’]? (default|late|overdue)|counterpart(y|ies))\\b|n['’]t\\b|并无|並無|没有|沒有|不存在|如果|可能|未有|概無|概无"
+  # A statement about one of these that loses its source stays as an open point, and isn't dropped quietly
+  lead: "\\b(lawsuits?|class actions?|litigation|sued|court|investigat\\w+|fraud|brib\\w+|downgrad\\w+|credit ratings?|default(ed)?|breach\\w*|covenants?|winding[\\s-]up|liquidat\\w+|going concern|auditor\\s+(resign|chang)\\w*|recall(ed)?|banned|sanction(ed|s)|convertible (bonds?|notes?)|profit warning)\\b"
   # For "Main risks": bad things that happened, also if no event code above fits, such as a ban by one customer
   serious: "\\b(banned|bans?|blacklist\\w*|debarred|barred|suspended from|excluded from (\\w+ ){0,4}(tender|bid|procure)\\w*|disqualif\\w+|sanction(ed|s)|recall(ed|s)?|fraud|brib\\w+|money laundering|data (breach|leak)|cyber-?attack|ransomware|lost (\\w+ ){0,4}(customer|licen[cs]e|contract)|revoked|indicted|convicted|class action|whistle-?blow\\w*|export (ban|controls?))\\b|禁止|黑名单|黑名單|处罚|處罰|召回"
   events:
