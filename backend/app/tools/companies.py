@@ -28,6 +28,8 @@ FORMS = "6-K,8-K,20-F,10-K"
 MOST = 5  # Matches shown on the New case screen
 SECONDS = 8  # For one whole lookup. GLEIF and OpenFIGI can each need more than 5 seconds on a slow connection
 _SEC_COMPANIES = 3  # Looked up in detail for one name
+_A_MOMENT = 3  # Seconds
+_FROM_LIST = 20  # Taken from the kept list for one name. "China" fits hundreds
 
 
 def twice(run: Callable[[], Any]) -> Any:
@@ -181,9 +183,11 @@ def printed_as(short: str, legal: str) -> bool:
     """True if OpenFIGI's short name is this company's: "HAIDILAO INTERNATIONAL HOLDI" is Haidilao International Holding Ltd. Never another company of
     the same group: "XIAOMI CORP" isn't Xiaomi Limited, and "TENCENT HOLDINGS LTD" isn't Tencent Limited."""
     printed, words = _words(short), _words(legal)
-    if not printed or len(printed) > len(words) or printed[:-1] != words[:len(printed) - 1] or not set(words[len(printed):]) <= _FORM:
+    if not printed or len(printed) > len(words) or printed[:-1] != words[:len(printed) - 1]:
         return False
     last, whole = printed[-1], words[len(printed) - 1]
+    if not set(words[len(printed):]) <= (_FORM if last == whole else _FORM | {"group", "holdings"}):  # Nothing after a cut is printed
+        return False
     return last == whole or (len(printed) > 1 and len(short) >= 15 and whole.startswith(last))  # Only a long name is cut off in a word
 
 
@@ -270,8 +274,8 @@ def with_codes(found: list[Found], listed: Iterable[Listed], name: str | None, c
     """Adds OpenFIGI's stock codes to the companies they belong to. A listed company that no register gave is a row of its own."""
     found = list(found)
     for each in listed:
-        if not can_hold(Company(legal_name=each.name), each.code):
-            continue
+        if not can_hold(Company(legal_name=each.name), each.code) or any(item.company.stock_code == each.code for item in found):
+            continue  # A stock code belongs to one company, and a surer record already has it
         same = [index for index, item in enumerate(found) if any(printed_as(each.name, known) for known in (item.company.legal_name, *item.names))]
         if any(found[index].company.stock_code for index in same):
             continue  # Our own list or its SEC filing already has the code, and they are surer
@@ -287,6 +291,88 @@ def with_codes(found: list[Found], listed: Iterable[Listed], name: str | None, c
             shown = re.sub(r"\s+HOLD(?:IN?)?$", "", each.name)  # Cut off, so nobody can search for it
             found.append(Found(_listed(Company(legal_name=shown), each.code, f"Listed on HKEX as {each.code}, stated by OpenFIGI"), [FIGI], listed_by=FIGI))
     return found
+
+
+def _from_list(services: "Services", name: str) -> list[Listed]:
+    """Companies in the kept list whose name starts with the typed words, or has them. The closest first."""
+    wanted = company_words(name)
+    fitting = [each for each in services.figi.everyone() if fits(name, each.name)]
+    return sorted(fitting, key=lambda each: (len(company_words(each.name) ^ wanted), len(each.name)))[:_FROM_LIST]
+
+
+def suggest(services: "Services", name: str) -> list[Found]:
+    """Companies listed in Hong Kong for a name that is still being typed. Only from this computer, so it takes a few milliseconds. confirm() adds the rest."""
+    services.figi.keep_list_fresh()
+    ours = [_own(row) for row in own_list() if any(fits(name, known) for known in (row["name"], *row.get("also", [])))]
+    codes = {found.company.stock_code for found in ours}
+    kept = [Found(_listed(Company(legal_name=each.name), each.code, f"Listed on HKEX as {each.code}, stated by OpenFIGI"), [FIGI], listed_by=FIGI)
+            for each in services.figi.everyone() if each.code not in codes and fits(name, each.name)]
+    wanted, first = company_words(name), (_words(name) or [""])[0]
+    return sorted([*ours, *kept], key=lambda item: (not _words(item.company.legal_name)[0].startswith(first), len(company_words(item.company.legal_name) ^ wanted), len(item.company.legal_name)))[:MOST]
+
+
+def confirm(services: "Services", code: str, today: date, seconds: float = SECONDS) -> LookupResult:
+    """Everything about the one company that was chosen: its stock code from OpenFIGI, and at the same time its official name and its SEC number, which the
+    research needs. Nothing is found if OpenFIGI answers that the code is gone."""
+    board, own = _Board(), owner_of(code)
+    kept = next((each for each in services.figi.everyone() if each.code == code), None)
+    gone = threading.Event()
+
+    def records(listed: Listed) -> None:
+        def official() -> None:
+            for company, names in twice(lambda: services.gleif.near_home(_for_gleif(listed.name))):
+                if any(printed_as(listed.name, each) for each in names):
+                    board.put(f"gleif {company.lei}", Found(company, [GLEIF], names=names))
+
+        def filer() -> None:
+            for cik, title in twice(lambda: _names_at_the_sec(services, listed.name)):
+                if printed_as(listed.name, title) or _words(title) == _words(listed.name):
+                    board.put(f"sec {cik}", Found(twice(lambda cik=cik, title=title: from_edgar(services, cik, title)), [SEC]))
+        parts = [threading.Thread(target=_together, args=([task], board, source), name="lookup", daemon=True) for source, task in (("GLEIF", official), ("SEC EDGAR", filer)) if not (own and task is official)]
+        for part in parts:
+            part.start()
+        for part in parts:
+            part.join()
+
+    def stock_code() -> None:
+        try:
+            listed = twice(lambda: services.figi.coded(code))
+        except ServiceError:
+            if kept is None:
+                raise
+            return  # The kept list came from OpenFIGI too
+        if listed is None:
+            gone.set()
+            return
+        board.put_listed(listed)
+        if kept is None:
+            records(listed)
+
+    tasks: list[tuple[str, Callable[[], None]]] = []
+    if own:
+        board.put(f"own {code}", _own(next(row for row in own_list() if _own(row).company.stock_code == code)))
+        tasks = [("SEC EDGAR", lambda: records(Listed(code, own.legal_name)))]
+    else:
+        tasks = [("OpenFIGI", stock_code), *([("GLEIF", lambda: records(kept))] if kept else [])]
+    running = [threading.Thread(target=_together, args=([task], board, source), name="lookup", daemon=True) for source, task in tasks]
+    end = time.monotonic() + seconds
+    for thread in running:
+        thread.start()
+    for (source, _), thread in zip(tasks, running):
+        # The kept list has the code already, so OpenFIGI only gets a moment to say that it changed. The other records are worth waiting for
+        thread.join(max(0.0, (end - seconds + min(seconds, _A_MOMENT) if kept and source == "OpenFIGI" else end) - time.monotonic()))
+    late = any(thread.is_alive() for (source, _), thread in zip(tasks, running) if not (kept and source == "OpenFIGI"))
+    found, problems = board.take()
+    if gone.is_set():
+        return LookupResult([], [])
+    listed = board.listed() or ([kept] if kept and not own else [])
+    matches = [item for item in join(with_codes(found, listed, None, code)) if item.company.stock_code == code]
+    return LookupResult(matches[:1], [*problems, *(["Some public records were too slow to answer"] if late else [])])
+
+
+def _for_gleif(name: str) -> str:
+    """GLEIF looks for whole words, and OpenFIGI writes LTD for LIMITED, or cuts the last word off."""
+    return re.sub(r"(?:\s+(?:LTD|LIMITED|CO|CORP|INC|PLC|HOLDI?N?))+$", "", name)
 
 
 def _look_in_edgar(services: "Services", board: _Board, companies: list[tuple[int, str]], today: date) -> None:
@@ -367,20 +453,24 @@ def look_up(services: "Services", name: str | None, code: str | None, today: dat
     def by_code() -> None:
         _look_for_code(services, board, code, today)
 
+    def official(listed: Listed) -> None:
+        """GLEIF's record of a company that OpenFIGI named."""
+        for company, names in twice(lambda: services.gleif.near_home(_for_gleif(listed.name))):
+            if any(printed_as(listed.name, each) for each in names):
+                board.put(f"gleif {company.lei}", Found(company, [GLEIF], names=names))
+
     def figi_by_name() -> None:
         for listed in twice(lambda: services.figi.named(wanted)):
             board.put_listed(listed)
 
     def figi_by_code() -> None:
-        listed = twice(lambda: services.figi.coded(code))
+        listed = next((each for each in services.figi.everyone() if each.code == code), None) or twice(lambda: services.figi.coded(code))
         if listed is None:
             return
         board.put_listed(listed)
         if not wanted:
             try:
-                for company, names in twice(lambda: services.gleif.near_home(listed.name)):
-                    if any(printed_as(listed.name, each) for each in names):
-                        board.put(f"gleif {company.lei}", Found(company, [GLEIF], names=names))
+                official(listed)
             except ServiceError:
                 board.problem("GLEIF didn't answer")
         board.resolved = True
@@ -389,7 +479,16 @@ def look_up(services: "Services", name: str | None, code: str | None, today: dat
         """Only one company has a stock code, so the rest needn't be waited for."""
         return bool(code and not wanted and (board.has_code(code) or board.resolved))
 
-    tasks = [("GLEIF", gleif(services.gleif.suggest)), ("GLEIF", gleif(services.gleif.near_home)), ("SEC EDGAR", by_name), ("OpenFIGI", figi_by_name)] if wanted else []
+    tasks = [("GLEIF", gleif(services.gleif.suggest)), ("GLEIF", gleif(services.gleif.near_home)), ("SEC EDGAR", by_name)] if wanted else []
+    services.figi.keep_list_fresh()
+    kept = _from_list(services, wanted) if wanted else []
+    for listed in kept:
+        board.put_listed(listed)
+    if wanted and not kept:
+        tasks.append(("OpenFIGI", figi_by_name))  # A company that was listed after the list was read, or there is no list yet
+    # The two closest ones of a partly typed name. GLEIF finds a whole word by itself
+    half_typed = [listed for listed in kept if not company_words(wanted) <= company_words(listed.name) and not owner_of(listed.code)][:2]
+    tasks += [("GLEIF", lambda listed=listed: official(listed)) for listed in half_typed]
     if code and not known_by_code:
         tasks += [("SEC EDGAR", by_code), ("OpenFIGI", figi_by_code)]
     waiting = [(source, threading.Thread(target=_together, args=([task], board, source), name="lookup", daemon=True)) for source, task in tasks]
@@ -468,6 +567,8 @@ def closest_first(found: list[Found], name: str | None, code: str | None) -> lis
         found = [item for item in found if item.company.stock_code == code]
     if any(exact(item) and scope_of(item) for item in found):  # "GDS" is GDS Holdings here. A French "GDS Elec" only makes the choice harder
         found = [item for item in found if exact(item) or scope_of(item)]
+    elif any(scope_of(item) for item in found):  # "Lipp" is Lippo here, not one of the companies in Europe. One with that exact name stays if its records say more
+        found = [item for item in found if scope_of(item) or (exact(item) and (scope_of(item) is False or item.company.place_of_registration in _NEAR))]
     ranked = sorted(found, key=order)
     # The company with exactly the typed name is always among the choices, even below many subsidiaries registered in Hong Kong.
     best = next((item for item in ranked if exact(item)), None)

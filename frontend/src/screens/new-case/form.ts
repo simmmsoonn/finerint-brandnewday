@@ -52,7 +52,8 @@ const core = (name: string) => plainName(name).replace(/\b(?:the|limited|ltd|plc
 
 /**
  * The match that is most likely meant. The one company listed in Hong Kong under the typed name comes first, because an unknown "Tencent Limited"
- * is never what somebody means by "Tencent". Without one, an exact name counts only if its Hong Kong link is proven. Otherwise the person chooses from all of them.
+ * is never what somebody means by "Tencent". Without one, an exact name counts only if its Hong Kong link is proven and no other match is listed: "Lippo" can
+ * be Lippo Limited or the listed Lippo China Resources. Otherwise the person chooses from all of them.
  */
 export function clearMatch(matches: CompanyMatch[], typed: string): CompanyMatch | null {
   if (matches.length === 1) return matches[0]!;
@@ -60,7 +61,7 @@ export function clearMatch(matches: CompanyMatch[], typed: string): CompanyMatch
   const listed = same.filter((match) => match.company.listed_on_hkex);
   if (listed.length === 1) return listed[0]!;
   const exact = same.filter((match) => plainName(shortName(match.company.legal_name)) === plainName(shortName(typed)) && match.in_scope);
-  return listed.length === 0 && exact.length === 1 ? exact[0]! : null;
+  return exact.length === 1 && !matches.some((match) => match.company.listed_on_hkex) ? exact[0]! : null;
 }
 
 export type Chosen = { match: CompanyMatch } | { typedName: string; typedCode: string };

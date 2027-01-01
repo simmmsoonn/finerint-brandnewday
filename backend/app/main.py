@@ -25,6 +25,7 @@ def create_app(keys: Secrets | None = None, services: Services | None = None, ve
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         langfuse_sink.client()  # Says in the server's log once if Langfuse isn't used
+        app.state.jobs.services.figi.keep_list_fresh()  # In the background. The server doesn't wait for it
         yield
         app.state.jobs.close()
         app.state.sessions.close_all()

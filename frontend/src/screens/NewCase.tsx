@@ -29,7 +29,7 @@ export function NewCase() {
   const [price, setPrice] = useState<Price>(NO_PRICE);
   const [checked, setChecked] = useState(false);
   const [leaving, setLeaving] = useState(false);
-  const company = useCompany();
+  const company = useCompany(goal !== "startup");
   const plan = useMakePlan();
   const form = useRef<HTMLElement>(null);
 

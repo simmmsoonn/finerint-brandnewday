@@ -151,9 +151,49 @@ export interface paths {
         };
         /**
          * Share Price
-         * @description From a market data service that allows it. Never an error: without a key or an answer, the person types the price.
+         * @description From Yahoo Finance, or the backup service. Never an error: without an answer, the person types the price.
          */
         get: operations["share_price_api_companies_price_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/companies/suggest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Suggestions
+         * @description Listed companies for a name that is still being typed, in a few milliseconds. No outside service is asked. Send the chosen one's stock code to /confirm.
+         */
+        get: operations["suggestions_api_companies_suggest_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/companies/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Confirmation
+         * @description The chosen company with its stock code from OpenFIGI, its official name and its other records. One match, or none with the reason.
+         */
+        get: operations["confirmation_api_companies_confirm_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1915,7 +1955,7 @@ export interface components {
         };
         /**
          * SharePriceView
-         * @description The last closing price on or before a date, for the price boxes. The person can always change it.
+         * @description The last price on or before a date, for the price boxes. The person can always change it.
          */
         SharePriceView: {
             /** Available */
@@ -2478,6 +2518,68 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SharePriceView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    suggestions_api_companies_suggest_get: {
+        parameters: {
+            query: {
+                name: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyLookup"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    confirmation_api_companies_confirm_get: {
+        parameters: {
+            query: {
+                stock_code: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyLookup"];
                 };
             };
             /** @description Validation Error */

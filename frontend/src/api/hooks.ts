@@ -1,6 +1,6 @@
 "use client";
 /** The backend's data as React Query hooks. Screens use these and never call fetch themselves. */
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { tidy } from "@/lib/report";
 import { api } from "./client";
 import type { Case, ChatMessage, ChatTurn, CompanyLookup, FoundPrice, LoggedIn, Need, NewCase, PageView, Plan, PlanEdit, ReportDocument, ReportView, Sheet, SourceDocument, UpdateForm, UpdateRequest, User } from "./types";
@@ -34,6 +34,27 @@ export const useCompanyLookup = (search: { name?: string; stock_code?: string } 
     queryKey: ["lookup", search],
     queryFn: ({ signal }) => api<CompanyLookup>(`/api/companies/lookup?${new URLSearchParams(search as Record<string, string>)}`, { signal }),
     enabled: search !== null,
+    staleTime: 600_000,
+    retry: false,
+  });
+
+/** Listed companies for a name that is still being typed. The old ones stay until the new ones are here, so nothing flickers. */
+export const useCompanySuggestions = (name: string | null) =>
+  useQuery({
+    queryKey: ["suggest", name],
+    queryFn: ({ signal }) => api<CompanyLookup>(`/api/companies/suggest?${new URLSearchParams({ name: name! })}`, { signal }),
+    enabled: name !== null,
+    placeholderData: keepPreviousData,
+    staleTime: 600_000,
+    retry: false,
+  });
+
+/** The chosen company's stock code from OpenFIGI, and its other records. */
+export const useCompanyConfirmation = (stockCode: string | null) =>
+  useQuery({
+    queryKey: ["confirm", stockCode],
+    queryFn: ({ signal }) => api<CompanyLookup>(`/api/companies/confirm?${new URLSearchParams({ stock_code: stockCode! })}`, { signal }),
+    enabled: stockCode !== null,
     staleTime: 600_000,
     retry: false,
   });
