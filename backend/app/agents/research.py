@@ -625,7 +625,7 @@ def shared_out(ctx: "Context", assignment: Assignment) -> list[Assignment]:
     if ctx.round > 1 or len(asked) < config()["limits"]["questions_to_share_out"]:
         return [assignment]
     heavy = max(asked, key=lambda question_id: len(_figures_for(ctx, [question_id])))
-    return [replace(assignment, question_ids=[heavy]), replace(assignment, question_ids=[question_id for question_id in asked if question_id != heavy])]
+    return [replace(assignment, question_ids=part, shared=True) for part in ([heavy], [question_id for question_id in asked if question_id != heavy])]
 
 
 def _answer_part(ctx: "Context", assignment: Assignment, questions: list[Question]) -> None:
@@ -637,7 +637,7 @@ def _answer_part(ctx: "Context", assignment: Assignment, questions: list[Questio
 def _steps_for(ctx: "Context", assignment: Assignment) -> str:
     """Which limit of the settings holds for this work."""
     if ctx.round == 1:
-        return "researcher_steps"
+        return "shared_researcher_steps" if assignment.shared else "researcher_steps"
     priced = ctx.round == 2 and ctx.case.goal == "equity" and "peer_pe" in _figures_for(ctx, assignment.question_ids)
     return "valuation_steps" if priced else "second_look_steps" if assignment.second_look else "follow_up_steps"
 
@@ -675,7 +675,7 @@ def _look_for_answers(ctx: "Context", assignment: Assignment, mine: list[Questio
 
     try:
         # The agent says when it is done. Having one fact for each question isn't enough to stop early.
-        run_agent(ctx, role, "research", prompt(f"researcher_{role}"), user, steps=config()["limits"][_steps_for(ctx, assignment)], finished=lambda: False, name=f"researcher_{role}", minutes=config()["limits"]["round_minutes"],
+        run_agent(ctx, role, "research", prompt(f"researcher_{role}"), user, steps=config()["limits"][_steps_for(ctx, assignment)], finished=lambda: False, name=f"researcher_{role}", minutes=config()["limits"]["shared_round_minutes" if assignment.shared else "round_minutes"],
                   unfinished=unfinished, halfway=halfway)
     except Stopped:
         raise

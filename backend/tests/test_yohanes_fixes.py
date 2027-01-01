@@ -629,7 +629,7 @@ def test_a_long_assignment_is_shared_out_in_round_one_only(store):
     ctx, case = tencent(store, INCOME)
     asked = Assignment("goal", ["EQ-1", "EQ-3", "EQ-4"], "Look at the peers")
     parts = shared_out(ctx, asked)
-    assert [part.question_ids for part in parts] == [["EQ-3"], ["EQ-1", "EQ-4"]] and all(part.focus == asked.focus and part.researcher == "goal" for part in parts)  # EQ-3 needs the most figures
+    assert [part.question_ids for part in parts] == [["EQ-3"], ["EQ-1", "EQ-4"]] and all(part.focus == asked.focus and part.researcher == "goal" and part.shared for part in parts)  # EQ-3 needs the most figures
     assert shared_out(ctx, Assignment("goal", ["EQ-1", "EQ-3"])) == [Assignment("goal", ["EQ-1", "EQ-3"])]
     ctx.round = 2
     assert shared_out(ctx, asked) == [asked]

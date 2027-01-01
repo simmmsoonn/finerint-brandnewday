@@ -52,6 +52,8 @@ limits:
   round_minutes: 5  # A slow researcher stops here, and its open questions become gaps. Keeps a run near the 15-minute target
   questions_per_assignment: 3
   questions_to_share_out: 3  # From this many questions on, two researchers of the same kind share them in round 1
+  shared_researcher_steps: 24  # For each of the two. Together that is twice what one had before
+  shared_round_minutes: 4
   supervisor_steps: 8
   update_steps: 16  # For reading files that were added to a finished report
   update_minutes: 3

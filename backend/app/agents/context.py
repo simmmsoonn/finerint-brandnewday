@@ -90,6 +90,7 @@ class Assignment:
     question_ids: list[str]
     focus: str = ""
     second_look: bool = False  # Sent after figures that the decision turns on
+    shared: bool = False  # One of two researchers who share the questions of one
 
 
 class Context:
