@@ -10,7 +10,7 @@ figures:
   ebit: {kind: flow, text: "Earnings before interest and tax, only if the company states it"}
   segment_revenue: {kind: flow, rare: true, text: "Revenue of one business segment for a full year. scope = segment, text_value = the segment's name as the company prints it. One fact for each segment and year"}
   depreciation_amortisation: {kind: flow, text: "Total depreciation and amortisation"}
-  adjusted_ebitda: {kind: flow, text: "The company's own adjusted EBITDA"}
+  adjusted_ebitda: {kind: flow, named: "ebitda|息[税稅]折", text: "The company's own adjusted EBITDA"}
   ebitda_adjustments_published: {kind: text, text: "yes, if a full reconciliation of adjusted EBITDA is published"}
   accounting_rules: {kind: text, text: "The accounting rules of the accounts: US GAAP, or IFRS / HKFRS / mainland rules"}
   operating_lease_cost_in_ebitda: {kind: flow, rare: true, text: "US GAAP only: operating lease cost still deducted inside EBITDA"}

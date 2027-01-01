@@ -599,7 +599,7 @@ def test_the_model_client_retries_once_logs_and_checks_the_format(store, monkeyp
     # An answer that is all reasoning is asked for again with reasoning turned off.
     platform = Platform(("", "length"), ("done", "stop"))
     assert Models(platform).ask(ctx, "cross_checker", "check", []).text == "done"
-    assert platform.sent[0]["extra_body"] == {"reasoning_effort": "low"} and platform.sent[1]["extra_body"] == {"enable_thinking": False}
+    assert platform.sent[0]["extra_body"] == {"reasoning_effort": "high"} and platform.sent[1]["extra_body"] == {"enable_thinking": False}
     log = store.calls(case.id)
     assert log[0]["error"] == "APIConnectionError" and log[1]["result"]["model"] == "the-exact-version" and "hi" not in json.dumps([entry["input"] for entry in log])
 

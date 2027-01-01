@@ -28,15 +28,19 @@ if TYPE_CHECKING:
 
 
 def possible_differences(ctx: "Context") -> list[dict[str, Any]]:
-    """Code compares every pair of figures with the same name, period and scope, and sorts out rounding first."""
+    """Code compares every pair of figures with the same name, period and scope, and sorts out rounding first.
+
+    Two figures on one page are two rows of one table, such as two segments or two kinds of debt, so they never disagree. log_conflict refuses them too.
+    """
     groups: dict[tuple, list[Fact]] = defaultdict(list)
     for fact in ctx.store.facts(ctx.case_id):
         if fact.value is not None and not fact.item.startswith("covenant_") and same_company(fact.company, ctx.case.company.legal_name):
-            groups[(fact.item, fact.period_start, fact.period_end, fact.scope)].append(fact)
+            segment = re.sub(r"\W+", " ", (fact.text_value or "").casefold()).strip() if fact.scope == "segment" else None  # Games and adverts aren't the same figure
+            groups[(fact.item, fact.period_start, fact.period_end, fact.scope, segment)].append(fact)
     rates, found = stored_rates(ctx), []
     for facts in groups.values():
         for one, two in combinations(facts, 2):
-            if one.page_id == two.page_id and one.quote == two.quote:
+            if one.page_id == two.page_id:
                 continue
             result = compare([one], [two], rates)
             if not result.harmless and result.cause != "currency":
@@ -205,8 +209,9 @@ def run_cross_check(ctx: "Context") -> None:
     differences = possible_differences(ctx)
     questions = ctx.store.questions(ctx.case_id)
     counted = {question.id: evidence_status(ctx, question.id) for question in questions}
+    facts, most = recent(ctx.store.facts(ctx.case_id), ctx.case.as_of_date), config()["limits"]["facts_for_cross_checker"]
     user = as_json({**case_facts(ctx), "questions": [{"id": question.id, "text": question.text, "critical": question.critical, "facts": counted[question.id][2], "verified_allowed": counted[question.id][0]} for question in questions],
-                    "possible_differences_found_by_code": differences, "facts": [describe_fact(fact, sources) for fact in recent(ctx.store.facts(ctx.case_id), ctx.case.as_of_date)][:140],
+                    "possible_differences_found_by_code": differences, "facts": [describe_fact(fact, sources) for fact in facts[:most]], **({"facts_not_shown": len(facts) - most} if len(facts) > most else {}),
                     "claims": [{"claim_id": claim.id, "question_id": claim.question_id, "text": claim.text, "label": claim.label, "quote": claim.quote[:300]} for claim in ctx.store.claims(ctx.case_id)],
                     "gaps": [{"question_id": gap.question_id, "item": gap.item, "reason": gap.reason} for gap in ctx.store.gaps(ctx.case_id)]})
     checked: set[str] = set()

@@ -177,6 +177,24 @@ The stage is saved after every step. After a server restart, a run continues whe
 
 If the platform authorises the other two, change the two lines in `config/settings.yaml` and run the smoke test.
 
+### How much each step thinks
+
+Set in `config/settings.yaml`: `model_options` for a role, and `agent_options` for one agent. Tested on 2 January 2027 with 30 sentences that held small mistakes, three pages of accounts, 12 gap questions and ten runs of the financial researcher.
+
+| Steps | Before | Now | Why |
+|---|---|---|---|
+| Planning, handing out questions, legal and business research, reading scans, chat | low | low | Finding and copying. Code checks every quote and number |
+| Financial researcher, goal specialist, quick update | low | **high** | At low it once saved operating profit as EBITDA, and borrowings without notes as all debt. At high it didn't |
+| Comparing sources, events, passages, gaps, citations | low | **high** | These decide what the report may say |
+| Decision | the model's own (high) | **high** | The same, but now written down |
+| Report writing | low | **high** | It costs no time, see below |
+| Any of them after running out of room | off | rare | Answers now have room for 32,000 tokens instead of 16,000 |
+
+- **Qwen** thinks alike at low and medium, and about 40% more at high.
+- **DeepSeek** thinks the same at every level on this platform. Its maker says that low stays low and that medium means high, so the level is set to what we want if the platform starts to follow it.
+- **Thinking off** made both models miss things that they otherwise got right, so no step has it off.
+- **Steps mattered more than the level.** Every test run of the financial researcher used up its 24 steps with time left, so it now has 32.
+
 ## Safeguards added after live runs
 
 Real models on real filings made mistakes that no offline test had shown. Code now handles each of them:

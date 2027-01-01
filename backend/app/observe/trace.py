@@ -341,7 +341,7 @@ def start_of(ctx: "Context") -> dict[str, Any]:
     words = {"lender": "Check this borrower before we lend", "equity": "Check this listed share before we buy", "startup": "Check this start-up before we invest"}[case.goal]
     uploads = [{"document_id": document.id, "title": document.title, "type": document.document_type, "tier": document.tier, "pages": document.page_count, "published_on": document.published_on} for document in ctx.store.documents(ctx.case_id) if document.kind == "upload"]
     return {"request": {"text": f"{words}: {case.company.legal_name}", "as_of_date": str(case.as_of_date), "stage": case.stage, "answers": case.intake.model_dump(exclude_none=True)}, "uploaded_documents": uploads, "rule_version": rules["rule_version"],
-            "models": dict(rules["models"]), "model_options": rules.get("model_options"), "model_call": {name: str(value) for name, value in rules["model_call"].items()}, "limits": {name: str(value) for name, value in rules["limits"].items()}}
+            "models": dict(rules["models"]), "model_options": rules.get("model_options"), "agent_options": rules.get("agent_options"), "model_call": {name: str(value) for name, value in rules["model_call"].items()}, "limits": {name: str(value) for name, value in rules["limits"].items()}}
 
 
 @contextmanager

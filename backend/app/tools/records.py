@@ -188,6 +188,8 @@ def save_fact(ctx: "Context", agent: str, args: SaveFact) -> dict[str, Any]:
             raise ToolProblem("This multiple rests on forecast earnings. Save only one on past earnings (trailing, TTM or the last full year): the company itself is valued on past earnings, and the two must not be mixed. Look for another source")
         if args.period_end is None:
             raise ToolProblem("Give period_end: the day of this multiple, or the day the page was published")
+    if known and known.get("named") and value is not None and not re.search(known["named"], args.quote, re.I):
+        raise ToolProblem(f"The quote doesn't name this figure, so it may be another one, such as operating profit. Quote the row that prints {args.item.replace('_', ' ').replace('ebitda', 'EBITDA')} itself, or use the right item")
     if known and known["kind"] != "text" and value is None:
         raise ToolProblem(f"{args.item} needs a value. If it can't be found, use report_gap")
     if value is not None:

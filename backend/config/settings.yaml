@@ -18,24 +18,34 @@ spec_models: {research: Qwen3.8-Flash, check: Qwen3.8-Max, decide: Kimi-K3.1-Pro
 model_fallbacks:
   check: "Qwen3.8-Max returned HTTP 430 'Unauthorized Model' for this key on 2026-12-29. DeepSeek is a different family from the Qwen researchers, so checkers don't share their blind spots."
   decide: "Kimi-K3.1-Pro returned HTTP 430 'Unauthorized Model' for this key on 2026-12-29. DeepSeek answered a test decision in 6 to 9 seconds and stayed inside the limits. Qwen3.8-Flash timed out three times out of three."
-# Extra options for a role. Low effort made Qwen3.8-Flash three times faster on a real GDS filing page, with every figure still right.
-# It also stopped the checker from using up its answer on reasoning. Decisions keep the model's full reasoning.
+# How much each role may think. Tested on 2 January 2027 with 30 sentences that had small mistakes in them, three pages of accounts, and ten runs of the financial researcher.
+# - Qwen (research): low and medium think alike. High thinks about 40% more.
+# - DeepSeek (check, decide, write) thinks the same at every level on this platform, 2,400 to 4,400 tokens on a hard question. High costs no time, and it holds if the platform starts to follow the level.
+# - With thinking off, both models made mistakes that they don't make otherwise. So no step has it off.
+# An answer has room for 32,000 tokens: at 16,000 the cross-checker once used all of it on thinking, lost 71 seconds, and had to answer without thinking.
 model_options:
-  research: {reasoning_effort: low}
-  check: {reasoning_effort: low}
-  write: {reasoning_effort: low}
+  research: {reasoning_effort: low}  # Finding and copying: planning, legal, business and news. Every quote is checked by code
+  check: {reasoning_effort: high, max_tokens: 32000, timeout: 200}  # Comparing sources, events, passages, gaps and citations
+  decide: {reasoning_effort: high, max_tokens: 32000, timeout: 200}
+  write: {reasoning_effort: high, max_tokens: 32000, timeout: 200}
   chat: {reasoning_effort: low, max_tokens: 4000, timeout: 60}  # A person is waiting
   vision: {reasoning_effort: low}
+# Agents that need another level than their role
+agent_options:
+  researcher_financial: {reasoning_effort: high}  # At low it once saved operating profit as EBITDA, and borrowings without notes as all debt. At high it didn't
+  researcher_goal: {reasoning_effort: high}  # Valuation, peers and loan terms
+  updater: {reasoning_effort: high}  # Reads figures from files that a person added
+  supervisor: {reasoning_effort: low}  # Only hands out the questions
 # If a model uses its whole answer on reasoning, the second try turns reasoning off.
 out_of_space_options: {enable_thinking: false}
-model_call: {timeout_seconds: 150, retries: 1, max_tokens: 16000, temperature: 0.1, concurrency: 6}
+model_call: {timeout_seconds: 150, retries: 1, max_tokens: 16000, temperature: 0.1, concurrency: 12}  # 24 short calls at once were all answered as fast as 4. At 48, long ones timed out (2 January 2027)
 
 # ---------------------------------------------------------------- limits (PRD 7.5)
 limits:
   research_rounds: 3
   researchers_at_once: 4
   searches_per_researcher: 8
-  researcher_steps: 24
+  researcher_steps: 32  # In ten test runs, 24 steps ran out each time with time left and figures still missing
   follow_up_steps: 10
   valuation_steps: 24  # A later round for the value of the shares. Four peers each need a search, a page and a save
   second_look_steps: 18  # For the figures that the decision turns on. A new report has to be found, opened and read
@@ -45,6 +55,7 @@ limits:
   update_steps: 16  # For reading files that were added to a finished report
   update_minutes: 3
   cross_checker_steps: 16
+  facts_for_cross_checker: 320  # It saw 140 before, and then spent three turns listing the others
   lookups_at_once: 4  # Searches and pages that one agent asks for in one answer
   intake_steps: 14
   decision_runs: 3
@@ -60,8 +71,8 @@ limits:
   scanned_pages_per_document: 40
   page_characters: 6000
   conversation_characters: 280000
-  citation_checks_at_once: 6
-  sections_at_once: 6
+  citation_checks_at_once: 12
+  sections_at_once: 10
   news_extract_characters: 1500
   edgar_requests_per_second: 8
   session_hours: 12

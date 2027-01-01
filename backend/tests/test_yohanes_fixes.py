@@ -566,3 +566,35 @@ def test_a_long_pdf_reads_the_same_on_several_cores(monkeypatch):
     alone = [page.text for page in reader.read_file(held.getvalue()).pages]
     assert shared == alone and len(alone) == 45 and alone[44].startswith("Page 45 says")
     assert together is None or [index for index, _, _ in together] == list(range(45))  # None on a computer with one or two cores
+
+
+def test_rows_of_one_table_never_contradict_each_other(store):
+    """The new segment figures looked like one figure with four values, and a live run logged three contradictions that don't exist."""
+    from app.agents.checking import possible_differences
+    ctx, case = tencent(store, SUMMARY, SALES, SALES.replace("369,281", "371,000"))
+    pages = store.pages(case.id)
+    save = lambda page, name, value: store.add_fact(case.id, question_id="EQ-1", company=case.company.legal_name, scope="segment", item="segment_revenue", value=value, text_value=name, unit="currency", currency="RMB", scale="million", period_start=date(2025, 1, 1), period_end=date(2025, 12, 31), page_id=page.id, quote="Value-added Services", saved_by="code")  # noqa: E731
+    save(pages[1], "Value-added Services", "369281")
+    save(pages[1], "Marketing Services", "144973")
+    assert possible_differences(ctx) == []
+    save(pages[2], "Value-added services", "371000")  # Another page gives another figure for the same segment: that is a real difference
+    assert [one["item"] for one in possible_differences(ctx)] == ["segment_revenue"]
+
+
+# ------------------------------------------------------------------ thinking levels
+def test_each_agent_gets_its_own_thinking_level():
+    from app.agents.models import options_for
+    level = lambda role, agent: options_for(role, agent).get("reasoning_effort")  # noqa: E731
+    assert [level("research", agent) for agent in ("researcher_financial", "researcher_goal", "updater", "researcher_legal", "researcher_business", "intake")] == ["high", "high", "high", "low", "low", "low"]
+    assert [level("check", agent) for agent in ("cross_checker", "passage_checker", "citation_checker", "gap_checker", "supervisor")] == ["high", "high", "high", "high", "low"]
+    assert level("decide", "decision_run_1") == level("write", "writer_peers") == "high" and level("chat", "chat") == level("vision", "reader") == "low"
+    assert all(options_for(role, "x")["max_tokens"] == 32000 for role in ("check", "decide", "write"))
+
+
+def test_operating_profit_is_never_saved_as_ebitda(store):
+    from app.tools import call_tool
+    ctx, case = tencent(store, "Adjusted EBITDA reconciliation of the company\nFor the year ended 31 December 2025, RMB’Million\nNon-IFRS operating profit 280,656 237,811\nAdjusted EBITDA 336,427 277,012")
+    page = store.pages(case.id)[0]
+    save = lambda value, quote: call_tool(ctx, "financial", "save_fact", {"question_id": "EQ-7", "item": "adjusted_ebitda", "value": value, "unit": "currency", "currency": "RMB", "scale": "million", "period_start": "2025-01-01", "period_end": "2025-12-31", "page_id": page.id, "quote": quote})  # noqa: E731
+    assert "doesn't name this figure" in save("280,656", "Non-IFRS operating profit 280,656 237,811")["error"]
+    assert "fact_id" in save("336,427", "Adjusted EBITDA 336,427 277,012")
