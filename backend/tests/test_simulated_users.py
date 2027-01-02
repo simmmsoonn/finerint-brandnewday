@@ -8,14 +8,18 @@ from decimal import Decimal
 
 import pytest
 
+from app.agents.intake import run_intake
 from app.rules.engine import Evidence, run_rules
 from app.rules.figures import Fig
 from app.rules.lender import Covenant, test_covenant as check_covenant
-from app.schemas import Intake
+from app.schemas import Company, Intake
 from app.settings import figure_names
+from app.tools.companies import fill_in
 
 from .builders import document, fact
 from .conftest import make_case, make_questions, register
+from .fakes import FakeEdgar, FakeGleif, make_context
+from .scripted import ScriptedModels
 from .test_m4_api import make_client, new_case, until
 
 JSON = {"content-type": "application/json"}
@@ -99,3 +103,25 @@ def test_no_odd_accounts_end_the_calculation():
         said = [*(ratio.display or "" for ratio in results.ratios), *(finding.summary for finding in results.findings), *results.assumptions]
         assert not any(word in text for text in said for word in ("NaN", "Infinity", "E+", "to None")), seed
         assert all(Decimal(ratio.value).is_finite() for ratio in results.ratios if ratio.value is not None), seed
+
+
+def test_a_name_with_another_companys_stock_code_loses_the_code(store):
+    """"Tencent Holdings" with HSBC's code 0005 was accepted, and would have been valued at HSBC's share price."""
+    asked = []
+
+    class Market:
+        ready = staticmethod(lambda: True)
+        closing_price = staticmethod(lambda code, day: asked.append(code) or (_ for _ in ()).throw(AssertionError))
+    case = store.add_case(make_case("equity", company=Company(legal_name="Tencent Holdings", stock_code="0005.HK")))
+    ctx = make_context(store, case, models=ScriptedModels(), edgar=FakeEdgar(), gleif=FakeGleif(), market=Market())
+    run_intake(ctx)
+    found = store.get_case(case.id)
+    assert found.company.stock_code != "0005.HK" and asked in ([], ["0700.HK"]) and any("0005 belongs to HSBC Holdings plc" in text for text in found.assumptions)
+
+
+def test_a_cayman_company_is_not_called_a_hong_kong_company():
+    register_says = Company(legal_name="Alibaba Group Holding Limited", place_of_registration="Cayman Islands", hong_kong_incorporated=False)
+    sec_says = Company(legal_name="Alibaba Group Holding Limited", cik="1577552", place_of_registration="Hong Kong", hong_kong_incorporated=True)
+    joined = fill_in(register_says, sec_says)
+    assert joined.cik == "1577552" and joined.place_of_registration == "Cayman Islands" and joined.hong_kong_incorporated is False
+    assert fill_in(Company(legal_name="A"), sec_says).hong_kong_incorporated is True

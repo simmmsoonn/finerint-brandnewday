@@ -64,6 +64,8 @@ def same_record(one: Company, two: Company) -> bool:
 def fill_in(company: Company, other: Company) -> Company:
     """Adds what `other` knows and `company` doesn't. Nothing that is already there changes."""
     values = {name: value for name, value in other.model_dump().items() if value not in (None, False) and getattr(company, name) in (None, False)}
+    if values.get("hong_kong_incorporated") and company.place_of_registration and "hong kong" not in company.place_of_registration.casefold():
+        del values["hong_kong_incorporated"]  # The register says where. The SEC's list calls Alibaba, a Cayman company, one of Hong Kong
     known = company.scope_evidence or ""
     more = [text for text in (other.scope_evidence or "").split(". ") if text and text not in known]
     values["scope_evidence"] = ". ".join([known, *more] if known else more) or None

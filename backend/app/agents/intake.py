@@ -11,7 +11,7 @@ from ..tools import call_tool
 from ..tools.own_site import find_website
 from ..data.net import ServiceError
 from ..rules.figures import company_words
-from ..tools.companies import hong_kong_arm, same_record
+from ..tools.companies import can_hold, hong_kong_arm, owner_of, same_record
 from ..tools.records import NO_RECORD, adopt_match, plan_rules
 from .common import as_json, case_facts, prompt
 from .crucial import NO_PRICE_GIVEN, look_early
@@ -45,6 +45,7 @@ def stated_assumptions(case: Case, documents: list[Document] | None = None) -> l
 
 def run_intake(ctx: "Context") -> str:
     """Returns the next stage: awaiting_approval or out_of_scope. An unknown answer becomes a stated assumption, so nobody is asked."""
+    _drop_another_companys_code(ctx)
     case = ctx.case
     ctx.say("intake", f"Looking up {case.company.legal_name}", "started")
     ctx.store.update_case(ctx.case_id, assumptions=list(dict.fromkeys([*stated_assumptions(case, ctx.store.documents(ctx.case_id)), *case.assumptions])))
@@ -68,6 +69,17 @@ def run_intake(ctx: "Context") -> str:
     if stage == "awaiting_approval":
         look_early(ctx)
     return stage
+
+
+def _drop_another_companys_code(ctx: "Context") -> None:
+    """"Tencent Holdings" typed with HSBC's stock code 0005 would be valued at HSBC's share price. The name stays, and the person confirms the company that is found."""
+    company = ctx.case.company
+    code = hkex_code(company.stock_code)
+    if company.confirmed_by_user or code is None or can_hold(company, code):
+        return
+    note = f"The stock code {code.split('.')[0]} belongs to {owner_of(code).legal_name}, so it isn't used for {company.legal_name}. Confirm which company you mean."
+    ctx.store.update_case(ctx.case_id, company=company.model_copy(update={"stock_code": None}), assumptions=list(dict.fromkeys([note, *ctx.case.assumptions])))
+    ctx.say("intake", note)
 
 
 def _look_once_more(ctx: "Context") -> None:
