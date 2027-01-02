@@ -416,7 +416,7 @@ def edgar_search(ctx: "Context", agent: str, args: EdgarSearch) -> dict[str, Any
         if not filings:
             raise ToolProblem(f"No annual report{f' for {args.year}' if args.year else ''} was filed with the SEC by {as_of}")
         filing = filings[0]
-        return {"stored": [_import_filing(ctx, filing, filing.main_document, "annual_report", f"Form {filing.form} for the year to {filing.period}")]}
+        return {"stored": [import_filing(ctx, filing, filing.main_document, "annual_report", f"Form {filing.form} for the year to {filing.period}")]}
     hits = _find_exhibits(ctx, cik, args)
     if not hits:
         raise ToolProblem("No matching filing was found by the cut-off date. Try other words, or another source")
@@ -424,7 +424,7 @@ def edgar_search(ctx: "Context", agent: str, args: EdgarSearch) -> dict[str, Any
     for hit in hits[:2]:
         filing = Filing(cik, hit["form"], date.fromisoformat(hit["filed"]), None, hit["accession"], hit["file"])
         kind = {"results": "results_announcement", "loan_agreement": "loan_agreement"}.get(args.kind) or _other_type(hit)
-        stored.append(_import_filing(ctx, filing, hit["file"], kind, f"Form {hit['form']} {hit['file_type']}, filed {hit['filed']}"))
+        stored.append(import_filing(ctx, filing, hit["file"], kind, f"Form {hit['form']} {hit['file_type']}, filed {hit['filed']}"))
     return {"stored": stored}
 
 
@@ -498,7 +498,7 @@ def _other_type(hit: dict[str, Any]) -> str:
     return "annual_report" if form in ANNUAL_FORMS and not exhibit.startswith("EX") else "company_announcement"
 
 
-def _import_filing(ctx: "Context", filing: Filing, name: str, document_type: str, title: str) -> dict[str, Any]:
+def import_filing(ctx: "Context", filing: Filing, name: str, document_type: str, title: str) -> dict[str, Any]:
     if not re.fullmatch(r"[\w.\-/]+", name):
         raise ToolProblem("This filing has an unusual file name and wasn't opened")
     url = f"{filing.folder}/{name}"

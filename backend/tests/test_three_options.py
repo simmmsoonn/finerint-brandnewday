@@ -9,13 +9,17 @@ import pytest
 
 from app.agents.crucial import fetch_price
 from app.agents.intake import ASSUMPTIONS, _look_in_the_group, _said_once
+from app.agents.research import bring_own_reports, fill_statements
 from app.agents.scope import in_scope
 from app.data.net import QuotaUsed
 from app.schemas import Company
 from app.tools.own_site import find_website, own_reports
-from app.tools.services import Wikidata
+from app.rules.figures import SourceInfo, build_history, fact_amount
+from app.rules.startup import startup_ratios
+from app.tools.services import Filing, Wikidata
+from app.tools.statements import cash_notes, filing_figures, lease_notes, statement_figures
 
-from .conftest import make_case
+from .conftest import make_case, make_questions
 from .fakes import FakeEdgar, FakeSearch, make_context, web
 
 LENOVO = Company(legal_name="Lenovo Group Limited", stock_code="0992.HK", listed_on_hkex=True, confirmed_by_user=True)
@@ -142,3 +146,108 @@ def test_a_price_that_was_found_is_not_called_unknown(store):
     ctx = make_context(store, store.get_case(case.id), market=Market())
     fetch_price(ctx)
     assert ctx.case.intake.share_price == "10.5" and not any("share price" in text for text in ctx.case.assumptions) and len(ctx.case.assumptions) == len(ASSUMPTIONS["equity"]) - 1
+
+
+# ------------------------------------------------------------------ the lending run: Lenovo's own layout
+CASH_FLOW = """Consolidated cash flow statement
+For the year ended March 31, 2026
+2026 2025
+Note US$’000 US$’000
+Cash flows from operating activities
+Net cash generated from operations 31(a) 5,304,003 2,312,940
+Interest paid (585,595) (725,686)
+Tax paid (694,703) (487,432)
+Net cash generated from operating activities 4,023,705 1,099,822
+Cash flows from investing activities
+Purchase of property, plant and equipment (653,978) (352,979)
+Payment for construction-in-progress (608,017) (313,499)
+Payment for intangible assets (596,979) (484,674)
+Purchase of financial assets at fair value through profit or loss (284,028) (155,775)
+Net cash used in investing activities (1,909,137) (1,056,275)"""
+BALANCE = """Consolidated balance sheet
+At March 31, 2026
+2026 2025
+Note US$’000 US$’000
+Inventories 18 11,720,885 7,923,804
+Total assets 57,129,094 44,230,812
+Total liabilities 48,685,481 37,570,895
+Total equity 8,443,613 6,659,917"""
+NOTE = """31 Note to the consolidated cash flow statement
+(a) Reconciliation of profit before taxation to net cash generated from operations
+2026 2025
+US$’000 US$’000
+Profit before taxation 2,669,908 1,480,870
+Finance costs 688,102 773,269
+Depreciation of property, plant and equipment 521,892 453,861
+Depreciation of right-of-use assets 118,381 115,965
+Amortization of intangible assets 777,958 849,309
+Other items 147,347 325,769
+Increase in inventories (3,935,889) (1,294,730)
+Increase in trade, lease and notes receivables, deposits,
+prepayments and other receivables (7,060,703) (3,001,091)
+Increase in trade and notes payables, provisions,
+other payables and accruals 11,377,932 2,562,146
+Effect of foreign exchange rate changes (925) 47,572
+Net cash generated from operations 5,304,003 2,312,940"""
+DEBTS = """Notes to the financial statements
+For the year ended March 31, 2026
+(b) Reconciliation of financing liabilities
+2026 2025
+Financing liabilities US$’000 US$’000
+Short-term loans — current 280,678 65,364
+Lease liabilities — current 110,017 94,972
+Lease liabilities — non-current 305,397 269,828"""
+
+
+def values(lines, item):
+    return {line.end.year: abs(line.amount) for line in lines if line.item == item}
+
+
+def test_lenovos_depreciation_construction_and_leases_are_read():
+    pages = [("a", BALANCE), ("b", CASH_FLOW), ("c", NOTE), ("d", DEBTS)]
+    printed = statement_figures(pages)
+    assert values(printed, "capital_spending") == {2026: 1858974, 2025: 1151152}  # With the payment for construction-in-progress
+    assert values(cash_notes(pages, printed), "depreciation_amortisation") == {2026: 1418231, 2025: 1419135}
+    leases = lease_notes(pages, printed)
+    assert values(leases, "lease_liabilities_due_12m") == {2026: 110017, 2025: 94972} and values(leases, "lease_liabilities_noncurrent") == {2026: 305397, 2025: 269828}
+
+
+def test_a_table_that_does_not_add_up_gives_no_depreciation():
+    pages = [("a", BALANCE), ("b", CASH_FLOW), ("c", NOTE.replace("Finance costs 688,102", "Finance costs 588,102"))]
+    assert 2026 not in values(cash_notes(pages, statement_figures(pages)), "depreciation_amortisation")
+    assert cash_notes([("c", NOTE)]) == []  # Without the statement nobody knows which year "2026" is
+
+
+# ------------------------------------------------------------------ the start-up run: Prenetics' prospectus
+PROSPECTUS = b"""<html><body>
+<p>CONDENSED BALANCE SHEETS</p><p>(Expressed in United States dollars)</p><table><tr><td></td><td>September 30, 2021</td><td>December 31, 2020</td></tr><tr><td>Cash and cash equivalents</td><td>226,963</td><td>1,000</td></tr><tr><td>Total assets</td><td>340,418,000</td><td>1,000</td></tr><tr><td>Total liabilities</td><td>340,418,000</td><td>1,000</td></tr></table><p>F-86</p>
+<p>Consolidated statement of financial position at June 30, 2021 - unaudited</p><p>(Expressed in United States dollars unless otherwise indicated)</p>
+<table><tr><td>Note</td><td>June 30, 2021 $</td><td>December 31, 2020 (audited) $</td></tr>
+<tr><td>Inventories</td><td></td><td>4,119,292</td><td>4,497,577</td></tr><tr><td>Cash and cash equivalents</td><td></td><td>37,581,411</td><td>14,489,880</td></tr><tr><td>Total assets</td><td></td><td>148,989,486</td><td>78,883,311</td></tr><tr><td>Contract liabilities</td><td></td><td>8,135,258</td><td>7,054,586</td></tr><tr><td>Total liabilities</td><td></td><td>403,093,668</td><td>47,876,304</td></tr></table><p>F-53</p>
+<p>Condensed consolidated statement of cash flows for the six months ended June 30, 2021 - unaudited</p><p>(Expressed in United States dollars unless otherwise indicated)</p>
+<table><tr><td>For the six months ended</td></tr><tr><td>June 30, 2021 $</td><td>June 30, 2020 $</td></tr><tr><td>Operating activities</td></tr><tr><td>Net cash (used in)/generated from operating activities</td><td>(949,244)</td><td>2,263,799</td></tr>
+<tr><td>Investing activities</td></tr><tr><td>Payment for purchase of property, plant and equipment</td><td>(4,231,711)</td><td>(300,707)</td></tr><tr><td>Payment for purchase of intangible assets</td><td>(1,472,542)</td><td>(4,124)</td></tr></table></body></html>"""
+
+
+def test_a_start_ups_newest_cash_comes_from_its_prospectus(store):
+    company = Company(legal_name="Prenetics Limited", cik="1876431", place_of_registration="Hong Kong", hong_kong_incorporated=True, confirmed_by_user=True)
+    case = store.add_case(make_case("startup", company=company, as_of=date(2021, 12, 31)))
+    store.set_questions(case.id, make_questions("startup", status="open"))
+    filings = [Filing(1876431, form, filed, None, "0001104659-21-154736", "f4a.htm") for form, filed in (("425", date(2021, 12, 31)), ("F-4/A", date(2021, 12, 30)), ("F-4", date(2022, 2, 1)))]
+    hit = {"accession": "0001104659-21-136233", "file": "ex21-1.htm", "form": "F-4", "filed": "2021-11-09", "file_type": "EX-21.1", "period": None, "description": ""}
+    ctx = make_context(store, case, edgar=FakeEdgar(filings=filings, hits=[hit], files={"f4a.htm": PROSPECTUS, "ex21-1.htm": LIST % (b"Prenetics Limited", b"Hong Kong")}))
+    bring_own_reports(ctx)
+    assert {(document.document_type, str(document.published_on)) for document in store.documents(case.id)} == {("prospectus", "2021-12-30"), ("company_announcement", "2021-11-09")}
+    fill_statements(ctx)
+    held = {(fact.item, str(fact.period_end)): fact_amount(fact) for fact in store.facts(case.id)}
+    assert held["cash_balance", "2021-06-30"] == 37581411 and held["customer_prepayments", "2021-06-30"] == 8135258
+    assert held["operating_cash_flow", "2021-06-30"] == -949244 and held["capital_spending", "2021-06-30"] == 5704253
+    assert not any(day == "2021-09-30" for _, day in held)  # The cash of the listed shell isn't the start-up's
+    facts = store.facts(case.id)
+    runway = next(ratio for ratio in startup_ratios(build_history(facts, {fact.id: SourceInfo("A") for fact in facts}, company.legal_name), case.intake) if ratio.code == "S1")
+    assert 26 < float(runway.value) < 27  # It said 1.0 months, on the cash of March 2021
+
+
+def test_an_unconsolidated_or_proforma_statement_is_not_read():
+    page = "Unaudited pro forma condensed combined statement of financial position | x\nCONDENSED BALANCE SHEETS\n(Expressed in United States dollars)\nSeptember 30, 2021 | December 31, 2020\nTotal assets | 340,418,000 | 1,000"
+    assert filing_figures([("p", page)]) == []

@@ -680,7 +680,7 @@ def _runway_figures(history: History, usable: list[Fact], choose) -> None:
         nearest = max((fact.period_end for fact in dated if fact.period_end <= day), default=None)
         if nearest and (found := choose(item, [fact for fact in dated if fact.period_end == nearest], label)):
             values[item] = found if nearest == day else found.noted(f"{item} is dated {nearest}")
-    if "monthly_net_burn" in values or day == (history.current.balance_date or history.current.period_end):
+    if "monthly_net_burn" in values or (day == (history.current.balance_date or history.current.period_end) and "operating_cash_flow" in values):  # With a cash flow for the year, that one counts
         return
     # The newest cash is later than the accounts, so the burn has to be too.
     for flow in (fact for fact in usable if fact.item == "operating_cash_flow" and fact.period_end == day and fact.period_start):

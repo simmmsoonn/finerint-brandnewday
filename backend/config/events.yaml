@@ -28,7 +28,7 @@ events:
   audit_qualified: {severity: high, family: rules_governance, text: "Qualified audit opinion"}
   auditor_resigned: {severity: high, words: "resign|辞任|辭任|离任|離任", family: rules_governance, text: "Auditor resigned"}
   charge_not_registered: {severity: high, family: rules_governance, goals: [lender], text: "Charge registered late or not at all (A3.7)"}
-  founder_deal: {severity: high, family: rules_governance, text: "Deal between the company and a founder or owner, such as a lease or licence, not shown to be fair (A5.4). Not money owed to owners"}
+  founder_deal: {severity: high, family: rules_governance, text: "Deal between the company and its own founder or owner, such as a lease or licence, not shown to be fair (A5.4). Not money owed to owners. A customer, an investor, or the founder of the listed cash shell it merges with isn't the company's founder"}
   ip_not_assigned: {severity: high, family: rules_governance, goals: [startup, equity], text: "IP owned by a founder or university with no signed assignment (A5.4)"}
   # A2.5, notes on waivers. Code decides if a renewal is routine, and if an ended waiver is only Medium.
   waiver_request: {severity: high, words: "waive|exten|restructur|standstill|豁免|展期|重组|重組", family: recent_events, text: "Asked lenders for a waiver or a restructuring, or for more time because a loan can't be repaid when due. Not over yet"}

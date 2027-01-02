@@ -17,10 +17,12 @@ from ..rules.figures import SCALES, fact_amount, same_company
 from ..schemas import Fact, Question
 from ..settings import checklist, config, event_rules, figure_names, figures_for
 from ..tools import call_tool
+from ..tools.companies import subsidiary_list
 from ..tools.own_site import find_website, import_own_reports
 from ..tools.records import bonds_at_cost, coming_buffer, dated_deposits, dated_ratios, page_sources, read_by_column
-from ..tools.research import reportable_figures
-from ..tools.statements import Line, adjusted_ebitda, cash_notes, current_totals, expense_notes, quarter_results, revenue_parts, share_counts, share_earnings, stated_free_cash, statement_figures, summary_years
+from ..tools.research import import_filing, reportable_figures
+from ..tools.services import ANNUAL_FORMS, Filing
+from ..tools.statements import Line, adjusted_ebitda, cash_notes, current_totals, expense_notes, filing_figures, lease_notes, quarter_results, revenue_parts, share_counts, share_earnings, stated_free_cash, statement_figures, summary_years
 from .checking import confirm_early, loose_ends, missing_history, missing_interim, missing_key_figures, plain_name, reconciliation_pages, relevant_questions
 from .common import as_json, case_facts, prompt
 from .context import Assignment, Stopped
@@ -106,6 +108,8 @@ def fill_all(ctx: "Context", *fills: Callable[["Context"], int]) -> None:
 def bring_own_reports(ctx: "Context") -> None:
     """Before round 1, code stores the newest reports from the company's own website. A company that files with the SEC has them there."""
     if ctx.case.company.cik:
+        if ctx.case.goal == "startup":
+            _bring_filings(ctx)
         return
     try:
         if not ctx.case.company.website and (site := find_website(ctx)):  # The person chose another company on the approval screen
@@ -122,6 +126,24 @@ def bring_own_reports(ctx: "Context") -> None:
         raise
     except Exception as error:  # Only a head start. The researchers look for themselves too
         ctx.say("financial", f"The company's own reports couldn't be fetched by code ({type(error).__name__})")
+
+
+def _bring_filings(ctx: "Context") -> None:
+    """The newest prospectus or annual report of a start-up's group, and its list of subsidiaries. Without them, a live run judged Prenetics on the cash of March 2021,
+    although its prospectus had the cash of June."""
+    company, as_of = ctx.case.company, ctx.case.as_of_date
+    try:
+        filing = next((filing for filing in sorted(ctx.services.edgar.filings(int(company.cik), as_of), key=lambda filing: filing.filed, reverse=True) if filing.form in ANNUAL_FORMS or re.match(r"(F|S)-[14](/A)?$|424B[34]$", filing.form)), None)
+        stored = [import_filing(ctx, filing, filing.main_document, "annual_report" if filing.form in ANNUAL_FORMS else "prospectus", f"Form {filing.form}, filed {filing.filed}")] if filing else []
+        if found := subsidiary_list(ctx.services, company.legal_name, int(company.cik), as_of):
+            hit, _ = found
+            stored.append(import_filing(ctx, Filing(int(company.cik), hit["form"], date.fromisoformat(hit["filed"]), None, hit["accession"], hit["file"]), hit["file"], "company_announcement", f"List of subsidiaries, filed {hit['filed']}"))
+        if stored:
+            ctx.say("financial", f"Code stored {' and '.join(document['title'] for document in stored)}")
+    except Stopped:
+        raise
+    except Exception as error:  # Only a head start. The researchers look for themselves too
+        ctx.say("financial", f"The newest filing couldn't be fetched by code ({type(error).__name__})")
 
 
 def note_missing_reports(ctx: "Context") -> None:
@@ -170,7 +192,8 @@ def fill_statements(ctx: "Context") -> int:
     It runs before the researchers start, so they use their time for what code can't read, and again after them for reports that they found.
     """
     case, added = ctx.case, 0
-    if case.company_type != "ordinary" or case.company.cik:
+    startup = case.goal == "startup"  # A start-up that files with the SEC has a prospectus, and its figures aren't in the SEC's data
+    if case.company_type != "ordinary" or (case.company.cik and not startup):
         return 0
     homes = _homes(ctx)
     ranks = {document.id: (document.tier, -(document.published_on.toordinal() if document.published_on else 0)) for document in ctx.store.documents(ctx.case_id)}  # The newest report first: it holds the newest year, and corrects the one before
@@ -180,10 +203,12 @@ def fill_statements(ctx: "Context") -> int:
     summed_up = {(fact.item, fact.period_end, _months(fact.period_start, fact.period_end)) for fact in mine if fact.saved_by == "code"}
     december = not any((fact.period_end.month, fact.period_end.day) != (12, 31) and 350 <= (fact.period_end - fact.period_start).days <= 380 for fact in mine if fact.period_start)
     for document_id, pages in sorted(_own_documents(ctx).items(), key=lambda item: ranks[item[0]]):
-        printed = statement_figures(pages)
-        summed = cash_notes(pages)
+        printed = filing_figures(pages) if case.company.cik else statement_figures(pages)
+        if startup:
+            printed = [replace(line, item="cash_balance") if line.item == "cash_unrestricted" else line for line in printed]
+        summed = cash_notes(pages, printed)
         _drop_parts(ctx, mine, summed, good)
-        lines = [*summed, *printed, *adjusted_ebitda(pages), *expense_notes(pages), *current_totals(pages), *share_counts(pages), *_trusted_summary(pages, printed), *(quarter_results(pages) if december else [])]
+        lines = [*summed, *printed, *adjusted_ebitda(pages), *expense_notes(pages), *lease_notes(pages, printed), *current_totals(pages), *share_counts(pages), *_trusted_summary(pages, printed), *(quarter_results(pages) if december else [])]
         lines += share_earnings(pages, lines)
         for line in lines:
             key = (line.item, line.end, _months(line.start, line.end))
