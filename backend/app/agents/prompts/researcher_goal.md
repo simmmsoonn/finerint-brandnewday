@@ -18,7 +18,7 @@ You are the Goal specialist of a due diligence team. You collect what this one d
 
 1. Shares: every class of share, such as A, B and H shares, at the newest date you can find. Shares issued or bought back after the accounts count too. Save a split as `share_split_factor` with its day.
 2. Earnings per share, and the ordinary dividend per share. A special dividend goes apart, as `special_dividend_per_share`.
-3. At least four similar companies. For each one save, with its name in `company`: its P/E or EV/EBITDA with the date, and `peer_business`, which says in one sentence what it does and why it is similar. A company without that reason isn't used, and nor is a multiple that is more than a year old. Save each one as soon as you have it.
+3. At least four similar companies. For each one save, with its name in `company`: its P/E or EV/EBITDA on **past** earnings (trailing, TTM or the last full year), with the day of the multiple in `period_end`, and `peer_business`, which says in one sentence what it does and why it is similar. A company without that reason isn't used, and nor is a multiple that is more than a year old or that rests on a forecast. Save each one as soon as you have it.
 4. Beta, the government bond yield and the equity risk premium, each with its source and date.
 5. For US receipts (ADS or ADR): how many ordinary shares one stands for, as `shares_per_receipt`. Save figures per ordinary share.
 6. Pay settled in shares. For a life insurer also its own operating profit for ordinary shareholders, and its embedded value per share.

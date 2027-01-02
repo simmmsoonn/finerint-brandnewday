@@ -49,6 +49,11 @@ export function ShareValue() {
           {text}
         </p>
       ))}
+      {view.valuation?.explained?.map((text) => (
+        <p className="hint" key={text}>
+          {text}.
+        </p>
+      ))}
       {value.tiles.length > 0 && (
         <dl className="vfacts">
           {value.tiles.map((tile) => (

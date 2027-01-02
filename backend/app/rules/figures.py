@@ -134,6 +134,8 @@ class History:
     part_year_loss: Fig | None = None  # A loss without cash in the newest part-year, inside the last 12 months, that the full-year figures don't have
     closed_years: set[date] = field(default_factory=set)  # Year ends in which the authorities closed the business, if that has ended (A4.7)
 
+    told: dict[str, tuple[str | None, date | None]] = field(default_factory=dict)  # fact ID -> its currency and its date
+
     @property
     def before(self) -> Figures | None:
         return self.earlier[0] if self.earlier else None
@@ -161,6 +163,13 @@ class History:
                 room = stated.value * config()["compare"]["debt_parts_tolerance"]
                 if leases.value > room and abs(stated.value - loans.value - leases.value) <= room:
                     figures.values[name] = (stated - leases).noted("The company's own total holds lease liabilities. They are counted apart, so they are taken out here")
+
+    def of_year(self, figures: Figures, earlier: list[Figures]) -> "History":
+        """An earlier year by itself, for the comparison with this one. It keeps each figure's currency and the exchange rates: without them, Alibaba's dividend
+        of US$0.13 was compared with earnings in RMB, and its dividend cover seemed to fall by 88%."""
+        kinds = figure_names()
+        found = {item: self.told.get(fig.facts[0], (None, None)) for item, fig in figures.values.items() if fig.facts}
+        return History(figures, earlier, self.words, rates=self.rates, closing=self.closing, price_currencies={item: money for item, (money, _) in found.items() if kinds[item]["kind"] == "price"}, dates={item: day for item, (_, day) in found.items() if day})
 
     @property
     def full_years(self) -> list[Figures]:
@@ -263,6 +272,17 @@ _RIGHT_ROW = {"long_term_borrowings": re.compile(r"exclud\w* (the )?current|non-
 NET_INVESTING = re.compile(r"net cash[^|\n]*invest", re.I)
 
 
+_PAYMENTS = re.compile(r"\b(purchases?|payments?|prepayments?|additions?|acquisitions?)\b[^\n|]{0,30}\b(of|for|to|on)\b", re.I)
+
+
+def _measure(fact: Fact) -> int:
+    """Capital spending is all cash paid, from the cash flow statement (A4.7): first what code added up there, then a payment row, then the company's own measure.
+
+    Tencent's own measure leaves out what it pays for content. One run used that, and the next one only the payments for property.
+    """
+    return 0 if fact.item != "capital_spending" or fact.saved_by == "code" else 1 if _PAYMENTS.search(fact.quote) else 2
+
+
 def _wrong_row(fact: Fact) -> bool:
     if fact.item == "capital_spending":
         return bool(NET_INVESTING.search(fact.quote))  # Sales and other investments are netted in it
@@ -272,7 +292,42 @@ def _wrong_row(fact: Fact) -> bool:
 def _rank(fact: Fact, sources: dict[str, SourceInfo], prefer: frozenset[str]) -> tuple:
     source = sources.get(fact.id, SourceInfo("D"))
     newest = -(source.published_on.toordinal() if source.published_on else 0)
-    return (fact.id not in prefer, {"group": 0, "company": 1, "segment": 2}[fact.scope], _wrong_row(fact), TIER_ORDER[source.tier], not fact.restated, fact.status not in (None, "checked"), newest, not _own_label(fact), _caution(fact), fact.id)
+    return (fact.id not in prefer, {"group": 0, "company": 1, "segment": 2}[fact.scope], _wrong_row(fact), TIER_ORDER[source.tier], _measure(fact), not fact.restated, fact.status not in (None, "checked"), newest, not _own_label(fact), _caution(fact), fact.id)
+
+
+_FORWARD = re.compile(r"\b(forward|fwd|forecast\w*|estimate[ds]?|projected|prospective|consensus|ntm|next[- ](twelve|12|year)\w*|expected earnings|one-year ahead)\b|\b(20[2-9]\d|fy\s?\d\d)\s?[ef]\b|预测|預測|预期|預期|动态市盈率|動態市盈率", re.I)
+_TRAILING = re.compile(r"\b(ttm|ltm|trailing|historical?|last (twelve|12) months|latest (twelve|12) months|past earnings)\b|静态|靜態|滚动|滾動|历史|歷史", re.I)
+
+
+def is_trailing(*said: str | None) -> bool:
+    return bool(_TRAILING.search(" ".join(text for text in said if text)))
+
+
+_MULTIPLE = re.compile(r"\bp\s?/\s?e\b|\bpe\b|\bprice[- ]to[- ]|\bprice[- ]earnings|\bev\s?/\s?ebitda|\benterprise value|\bp\s?/\s?b\b|\bpb\b|市盈率|市净率|市淨率|企业价值|企業價值", re.I)
+_FIGURE = re.compile(r"(?<![\w.])\d[\d,]*(?:\.\d+|(?=\s?(?:x\b|×|倍|times\b)))")
+_THEN_FORWARD = re.compile(r"^\s?(?:x\b|×|倍|times\b)?\s?(?:,|on|of|based on|using)?\s?(?:its|the|their)?\s?(?:forward|expected|forecast|estimated|projected|consensus|(?:20[2-9]\d|fy\s?\d\d)\s?[ef])\s+(?:net )?(?:earnings|profits?|eps)\b", re.I)
+
+
+def own_label(text: str, value: str | None) -> str | None:
+    """The words that name this one multiple: from the figure before it up to itself. None if they don't name one.
+
+    Data sites print "P/E 11.3x" right above "Fwd P/E 10.7x". Read as one text, the past ratio looked like a forecast, and a live run lost two good peers that way.
+    """
+    if not value:
+        return None
+    wanted, last = Decimal(value), 0
+    for found in _FIGURE.finditer(text):
+        label = text[last:found.start()]
+        last = found.end()
+        if Decimal(found[0].replace(",", "")) == wanted and _MULTIPLE.search(label):
+            return label + (" forward" if _THEN_FORWARD.search(text[found.end(): found.end() + 60]) else "")
+    return None
+
+
+def forward_multiple(*said: str | None, value: str | None = None) -> bool:
+    """Whether a multiple rests on forecast earnings. Such a one is never set against the company's past earnings (A4.4). value: the multiple itself, so that only its own label counts."""
+    words = " ".join(own_label(text, value) or text for text in said if text)
+    return bool(_FORWARD.search(words)) and not (_TRAILING.search(words) and not re.search(r"\bforward\b|\b20[2-9]\d\s?[ef]\b", words, re.I))
 
 
 def peer_name(known: dict[str, dict[str, Fig]], company: str, item: str, value: Decimal) -> str:
@@ -299,6 +354,9 @@ def build_history(facts: list[Fact], sources: dict[str, SourceInfo], company: st
             continue
         tier = sources.get(fact.id, SourceInfo("D")).tier
         if fact.item.startswith("peer_"):
+            if fact.item in ("peer_pe", "peer_ev_ebitda", "peer_price_to_book") and forward_multiple(fact.text_value, fact.quote, value=fact.value):
+                history.notes.append(f"{fact.company}: a multiple of forecast earnings isn't used")
+                continue
             if (value := fact_amount(fact)) is not None:
                 history.peers.setdefault(peer_name(history.peers, fact.company, fact.item, value), {}).setdefault(fact.item, Fig(value, (fact.id,)))
             continue
@@ -354,6 +412,8 @@ def build_history(facts: list[Fact], sources: dict[str, SourceInfo], company: st
                 notes.append(f"{item} is for the company alone, not the group")
             if sources.get(fact.id, SourceInfo("D")).tier == "D":
                 notes.append(f"{item} is the company's own claim (Tier D)")
+            if item == "depreciation_amortisation" and "covers intangible assets only" in (fact.text_value or ""):
+                notes.append(f"Amortisation for the part-year to {fact.period_end} covers intangible assets only, without land use rights")
             history.chosen[(item, label)] = fact.id
             return Fig(value, (fact.id,), False, tuple(notes))
         return None
@@ -414,6 +474,8 @@ def build_history(facts: list[Fact], sources: dict[str, SourceInfo], company: st
     _latest_quarter(history, usable, choose)
     _quarter_sales(history, usable, choose)
     _runway_figures(history, usable, choose)
+    _one_off_share(history, usable, choose)
+    _newest_round(history, usable, choose)
     _newest_at_a_date(history, usable, choose)
     _part_years(history, usable)
     _intangibles_once(history, usable)
@@ -431,6 +493,7 @@ def build_history(facts: list[Fact], sources: dict[str, SourceInfo], company: st
             used.add((fact.item, fact.period_end))
             history.notes.append(f"{fact.item.replace('_', ' ')}{f' for {fact.period_end}' if fact.period_end else ''} isn't used: " + ("it is a forecast, not a result" if fact.basis != "actual" else (fact.check or "it doesn't agree with the accounts")[:1].lower() + (fact.check or "it doesn't agree with the accounts")[1:]))
     history.price_currencies = {item: currencies.get(fig.facts[0]) for item, fig in history.current.values.items() if kinds[item]["kind"] == "price" and fig.facts}
+    history.told = {fact.id: (currencies[fact.id], fact.period_end) for fact in usable}
     history.closing = _closing_rates(usable, currency)
     whole = {fact.id: (fact.period_start, fact.period_end) for fact in usable if fact.period_start and fact.period_end}
     history.spans = {item: whole[fig.facts[0]] for item, fig in history.current.values.items() if fig.facts and fig.facts[0] in whole}
@@ -833,10 +896,13 @@ def _runway_figures(history: History, usable: list[Fact], choose) -> None:
         nearest = max((fact.period_end for fact in dated if fact.period_end <= day), default=None)
         if nearest and (found := choose(item, [fact for fact in dated if fact.period_end == nearest], label)):
             values[item] = found if nearest == day else found.noted(f"{item} is dated {nearest}")
-    if "monthly_net_burn" in values or day == (history.current.balance_date or history.current.period_end):
+    if "monthly_net_burn" in values or (day == (history.current.balance_date or history.current.period_end) and "operating_cash_flow" in values and "capital_spending" in values):  # With the whole cash flow for the year, that one counts
         return
     # The newest cash is later than the accounts, so the burn has to be too.
-    for flow in (fact for fact in usable if fact.item == "operating_cash_flow" and fact.period_end == day and fact.period_start):
+    # Of several periods that end that day, the longest with its capital spending. Without it a live run gave 58 months instead of 27
+    bought_in = {(fact.period_start, fact.period_end) for fact in usable if fact.item == "capital_spending"}
+    flows = [fact for fact in usable if fact.item == "operating_cash_flow" and fact.period_end == day and fact.period_start]
+    for flow in sorted(flows, key=lambda fact: ((fact.period_start, day) not in bought_in, fact.period_start)):
         months = round((day - flow.period_start).days / Decimal("30.4375"))
         spent = [fact for fact in usable if fact.item == "capital_spending" and (fact.period_start, fact.period_end) == (flow.period_start, day)]
         used, bought = choose("operating_cash_flow", [flow], label), choose("capital_spending", spent, label) if spent else None
@@ -845,6 +911,34 @@ def _runway_figures(history: History, usable: list[Fact], choose) -> None:
             values["monthly_net_burn"] = burn.noted(f"Burn is for the {months} months to {day}")
             return
     values["cash_balance"] = values["cash_balance"].noted("The cash is newer than the burn, because no cash flow to that date was found")
+
+
+def _one_off_share(history: History, usable: list[Fact], choose) -> None:
+    """Revenue that won't last, against all revenue of the same period, for the newest period that has both (S7).
+
+    A live run divided the COVID revenue of 2020 by the revenue of the 12 months to June 2021 and said 26.8%. In the newest half-year it was 94%.
+    """
+    spans = {(fact.period_start, fact.period_end) for fact in usable if fact.item == "revenue" and fact.period_start and fact.period_end}
+    for part in sorted((fact for fact in usable if fact.item == "one_off_revenue" and (fact.period_start, fact.period_end) in spans), key=lambda fact: (fact.period_end, fact.period_end - fact.period_start), reverse=True):
+        label = f"{part.period_start} to {part.period_end}"
+        once = choose("one_off_revenue", [part], label)
+        whole = choose("revenue", [fact for fact in usable if fact.item == "revenue" and (fact.period_start, fact.period_end) == (part.period_start, part.period_end)], label)
+        if once and whole and whole.value > 0:
+            history.current.values["one_off_share"] = (once / whole).noted(f"Both for {label}")
+            return
+
+
+def _newest_round(history: History, usable: list[Fact], choose) -> None:
+    """The terms of the newest round. An earlier round's value can carry the date of the newest balance sheet: Prenetics' $850 million of June 2021 was added to the money of December."""
+    for item in ("pre_money_valuation", "new_investment", "option_pool_new"):
+        dated = [fact for fact in usable if fact.item == item and fact.period_end]
+        if not dated:
+            continue
+        day = max(fact.period_end for fact in dated)
+        newest = [fact for fact in dated if fact.period_end == day]
+        if found := choose(item, sorted(newest, key=lambda fact: -fact_amount(fact)) if item == "new_investment" else newest, "this round"):
+            amounts = {fact_amount(fact) for fact in newest}
+            history.current.values[item] = found.noted(f"{item} is dated {day}", *(["The documents give more than one amount of new money. The largest is used, so the whole round can be larger"] if item == "new_investment" and len(amounts) > 1 else []))
 
 
 _SAME_CURRENCY = {"CNY": "RMB", "CNH": "RMB", "¥": "RMB", "HK$": "HKD", "US$": "USD", "$": "USD"}

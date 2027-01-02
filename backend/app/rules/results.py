@@ -110,12 +110,22 @@ def _line(rule: dict[str, Any], periods: list[Period], held: _Facts) -> Line:
     line = Line(rule["name"], _kind(rule["items"][0]), [])
     if rule.get("part_of"):
         line.kind = "share"
+    # A company's own free cash flow often leaves out more than operating cash flow less capital spending. One row never mixes the two
+    given = [any(held.find(item, period) for item in rule["items"]) for period in periods]
+    worked = [all(held.find(item, period) for item in rule["less_from"]) for period in periods] if rule.get("less_from") and not rule.get("part_of") else []
+    by_hand = bool(worked) and any(worked) and not all(given) and sum(worked) >= sum(given)
+    if worked and any(given) and not by_hand:
+        line.name = f"{line.name}, as the company states it"
     for period in periods:
         value, used = None, []
-        if fact := next((found for item in rule["items"] if (found := held.find(item, period))), None):
+        if by_hand:
+            one, two = (held.find(item, period) for item in rule["less_from"])
+            if one and two:
+                value, used = fact_amount(one) - abs(fact_amount(two)), [one.id, two.id]
+        elif fact := next((found for item in rule["items"] if (found := held.find(item, period))), None):
             value, used = fact_amount(fact), [fact.id]
             value = -abs(value) if fact.item == "net_debt_stated" else value
-        elif rule.get("less_from"):
+        elif rule.get("less_from") and not any(given):
             one, two = (held.find(item, period) for item in rule["less_from"])
             if one and two:
                 value, used = fact_amount(one) - abs(fact_amount(two)), [one.id, two.id]

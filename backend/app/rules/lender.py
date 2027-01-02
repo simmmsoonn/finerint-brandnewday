@@ -154,12 +154,27 @@ def agreed_schedule(figures: Figures, short: Fig | None, *, broken: bool) -> tup
     return (short - moved).noted("Loans that the bank can call back at any time are counted on their agreed schedule"), moved
 
 
-_US_RULES = re.compile(r"\bu\.?s\.?\s*gaap\b|\bunited states\b|\basc 842\b", re.I)
+_US_RULES = re.compile(r"\bu\.?s\.?\s*gaap\b|accounting principles( generally accepted)? in the united states|united states generally accepted|\bu\.?s\.? generally accepted|\basc 842\b", re.I)
+_OTHER_RULES = re.compile(r"\b(hk)?[if]?frss?\b|international financial reporting standards|international accounting standards|\bhkas\b|mainland rules|(prc|chinese) accounting standards|\bcasbe\b", re.I)
+_ONLY_MENTIONED = re.compile(r"\b(not|never|no longer|nor|without|cannot|isn['’]t|aren['’]t|wasn['’]t|doesn['’]t|don['’]t|differs?|different|differences?|rather than|instead of|unlike|other than|reconcil\w*|convert\w*|compar\w*|convenience|previously|formerly)\b", re.I)
+
+
+def uses_us_rules(said: str) -> bool | None:
+    """Whether the accounts follow US GAAP, from the stored sentence on their accounting rules. None if US rules are named but it isn't clear that they are used.
+
+    Tencent's fact says "IFRS. The page does not state that they are not prepared under US GAAP". The words US GAAP alone once switched the US lease rule on.
+    """
+    if not _US_RULES.search(said):
+        return False
+    parts = [part for part in re.split(r"(?<!\bU)(?<!\bU\.S)[.;]\s+|,\s*(?=which|whereas|while|but|not|and not|with)|\b(?:but|whereas|while)\b|[()]", said, flags=re.I) if part]
+    stated = [part for part in parts if not _ONLY_MENTIONED.search(part)]
+    american, other = any(_US_RULES.search(part) for part in stated), any(_OTHER_RULES.search(part) for part in stated)
+    return None if american == other else american
 
 
 def rent_is_taken_off(figures: Figures, history: History | None) -> bool:
-    """Under US rules, rent is an operating cost and is already off EBITDA. It then never counts as debt due as well (A3.3)."""
-    return figures.get("operating_lease_cost_in_ebitda") is not None or bool(history and _US_RULES.search(history.said("accounting_rules")))
+    """Under US rules, rent is an operating cost and is already off EBITDA. It then never counts as debt due as well (A3.3). If the rules aren't clear, it isn't assumed."""
+    return figures.get("operating_lease_cost_in_ebitda") is not None or bool(history and uses_us_rules(history.said("accounting_rules")))
 
 
 def less(first: Fig, second: Fig) -> Fig:
@@ -215,7 +230,8 @@ def _earnings(base: Base, figures: Figures, history: History | None) -> None:
     if adjusted and (published or clean is None):
         base.ebitda, base.basis, base.other_ebitda, base.intangibles = adjusted, "adjusted", with_rent(reported), None
         if not published:
-            base.ebitda = adjusted.noted("Adjusted EBITDA is used because operating profit wasn't found. Its adjustments weren't checked")
+            lacking = [words for words, held in (("operating profit", operating), ("depreciation and amortisation", get("depreciation_amortisation"))) if held is None]
+            base.ebitda = adjusted.noted(f"Adjusted EBITDA is used because {' and '.join(lacking)} {'weren' if len(lacking) > 1 or 'depreciation and amortisation' in lacking else 'wasn'}'t found. Its adjustments weren't checked")
     else:
         base.ebitda, base.basis, base.other_ebitda = clean, "unadjusted", with_rent(adjusted)
         base.reported_ebitda = reported if reported and clean.value != reported.value else None
@@ -308,6 +324,8 @@ def clean_base(figures: Figures, history: History | None = None, *, seasonal: bo
         base.debt_due = due.noted("Rent is already taken off EBITDA (US rules), so these leases aren't counted as debt due as well") if leases else due
     elif due:
         base.debt_due = due + leases_now if leases_now else due.noted("Lease payments due in 12 months not found, so not included")
+    if base.debt_due and leases and history and not rent_off and uses_us_rules(history.said("accounting_rules")) is None:
+        base.debt_due = base.debt_due.noted("It isn't clear which accounting rules the accounts follow, so the US rule for rent isn't used")
     base.lines, base.unproven_lines, base.owner_line = get("undrawn_committed_lines"), get("undrawn_lines_unconfirmed"), get("undrawn_owner_loan")
     base.line_years = int(get("committed_lines_years").value) if get("committed_lines_years") else None
     base.fines = get("fines_unpaid")
@@ -429,7 +447,7 @@ def covers(base: Base, case: str = "base", **choices) -> dict[str, Decimal | Non
 def _with_shortfall(cover: Fig | None, now: Strain) -> Fig | None:
     """The amount that is missing for the interest, for the table of worse cases. It changes no ratio and no level."""
     cash, interest = now.before_debt, now.interest
-    return cover.noted(f"Shortfall after interest: {(interest.value - cash.value).quantize(Decimal(1)):f}") if cover and cash and interest and cash.value < interest.value else cover
+    return cover.noted(f"Shortfall after interest: {interest.value - cash.value:.0f}") if cover and cash and interest and cash.value < interest.value else cover
 
 
 def cash_before_interest(figures: Figures | None) -> tuple[Fig | None, bool]:
@@ -763,7 +781,8 @@ class CovenantResult:
 
     @property
     def headroom(self) -> Decimal:
-        change = (self.value.value - self.limit.value) / self.limit.value
+        gap, limit = self.value.value - self.limit.value, abs(self.limit.value)
+        change = gap / limit if limit else Decimal((gap > 0) - (gap < 0))  # Of a limit of zero, such as "no net debt", there is no percentage
         return change if self.covenant.kind == "min" else -change
 
 

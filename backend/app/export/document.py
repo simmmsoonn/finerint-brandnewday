@@ -115,9 +115,9 @@ class _Drawer:
         left += (f"<h3>The main risk</h3><p>{view.main_risk}</p>" if view.main_risk else "") + (f"<h3>Conditions</h3>{_list(view.conditions)}" if view.conditions else "") + (f"<h3>What would change the decision</h3>{_list(view.would_change)}" if view.would_change else "")
         figures = "".join(f"<p>{e(label)}<br><b>{e(value)}</b></p>" for label, value in view.key_facts)
         side = f'<p>Confidence</p><p class="num">{e(view.confidence)}</p><p>{e(view.confidence_reason)}</p>' + (f"<p><b>How it was settled</b><br>{e(view.settled)}</p>" if view.settled else "") + (f"<hr>{figures}" if figures else "")
-        lacks = f'<p><b>This report isn’t complete:</b> {e(". ".join(self.content.problems))}.</p>' if self.content.problems else ""
+        lacks = f'<p><b>This report isn’t complete:</b> {e(". ".join(self.content.problems[:4]))}{f", and {len(self.content.problems) - 4} more" if len(self.content.problems) > 4 else ""}.</p>' if self.content.problems else ""
         without = f'<p><b>This result was made without:</b> {e(" ".join(stop(text) for text in view.without))}</p>' if view.without else ""
-        return Sheet(id="view", title="Our view", html=f'<h1>Our view</h1><p class="call">{e(view.verdict)}</p>{lacks}{without}<div class="side"><div>{left}</div><aside>{side}</aside></div><p class="rule"><b>Rule behind the decision</b><br>{e(view.rule)}</p>')
+        return Sheet(id="view", title="Our view", html=f'<h1>Our view</h1><p class="call">{e(view.verdict)}</p>{lacks}{without}<div class="side"><div>{left}</div><aside>{side}</aside></div><p class="rule"><b>Rule behind the decision</b><br>{e(view.rule)}</p>{about(self.content.disclosure)}')
 
     def sheets(self) -> list[Sheet]:
         made = [self.cover(), self.view()]
@@ -125,6 +125,20 @@ class _Drawer:
             self.sections += 1
             made.append(Sheet(id=part.key, title=f"{self.sections}. {part.title}", html=f"<h2><span>{self.sections}</span> {e(part.title)}</h2>" + "".join(map(self.item, part.items))))
         return made
+
+
+def about(note: str) -> str:
+    """The disclosure note, once in each report and in every design (A2.7)."""
+    return f'<p class="note"><b>About this report.</b> {e(note)}</p>' if note else ""
+
+
+def with_note(sheets: list[dict[str, Any]], note: str) -> list[dict[str, Any]]:
+    """A person's copy carries the note too, or doesn't, as the settings say. It may have been saved when that was different."""
+    if not note:
+        return [{**sheet, "html": re.sub(r'<p class="note"><b>About this report\.</b> We prepared this report on .*?</p>', "", sheet["html"], flags=re.S)} for sheet in sheets]
+    if any("independent student project" in sheet["html"] for sheet in sheets):
+        return sheets
+    return [{**sheet, "html": sheet["html"] + about(note)} if sheet["id"] == "view" else sheet for sheet in sheets]
 
 
 def draw_sheets(content: Content, codes: dict[str, str] | None = None) -> list[Sheet]:
@@ -143,4 +157,4 @@ def build_sheets(data: "ReportView") -> list[Sheet]:
     return draw_sheets(build_content(data), rule_names(data.ratios))
 
 
-__all__ = ["EDITED", "KINDS", "ORIGINAL", "Sheet", "build_sheets", "draw_sheets", "long_date", "rule_names"]
+__all__ = ["EDITED", "KINDS", "ORIGINAL", "Sheet", "build_sheets", "about", "draw_sheets", "long_date", "rule_names", "with_note"]

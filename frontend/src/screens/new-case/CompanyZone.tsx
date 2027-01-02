@@ -163,6 +163,11 @@ function Answer({ company, coded, notStartup }: { company: CompanySearch; coded:
               Not here? Search companies that aren&apos;t listed
             </button>
           )}
+          {!company.fromList && company.typedName.length > 1 && (
+            <button className="linkish" type="button" onClick={then(company.useAsTyped)}>
+              Not here? Use “{company.typedName}” as typed
+            </button>
+          )}
         </div>
       )}
       {status === "none" && (

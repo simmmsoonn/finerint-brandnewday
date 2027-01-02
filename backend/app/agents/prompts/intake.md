@@ -20,7 +20,7 @@ One JSON object:
    - `assumptions`: one short sentence for each unknown answer that matters. "To be confirmed", "unknown" and "?" are unknown. "None" is an answer: the person says that there is none.
    - `borrower_type`, only for a lender and an unlisted company: `new_business` if it has traded for less than 1 year, `startup` if it spends more than it earns and relies on investors, `sme` or `large`. Leave it out if you don't know.
    - `company_type`: `bank` or `insurer`, only if the company is one.
-   - `questions`: every checklist question by its ID, the one that matters most for the decision first. You may make a question more exact for this company. Add USER-1 or USER-2 only for a concern that the person named.
+   - `questions`: every checklist question by its ID, the one that matters most for the decision first. You may make a question more exact for this company, but only with what the person, the files or `find_company` say. Never add a person, product, deal or event from your own memory. Add USER-1 or USER-2 only for a concern that the person named.
 
 ## What never to do
 

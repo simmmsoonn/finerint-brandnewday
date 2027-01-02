@@ -32,13 +32,21 @@ def find_quote(page_text: str, quote: str) -> tuple[int, int] | None:
     return None if at < 0 else (positions[at], positions[at + len(needle) - 1] + 1)
 
 
+def with_points(text: str) -> str:
+    """Much of Europe writes 0.75 as "0,75". A thousands separator always has three figures after it, so the two can't be mixed up.
+
+    A live run was refused 0.75 for such a page, and then saved "075", which is 75.
+    """
+    return re.sub(r"(?<![\d.,])(?:0,(?=\d)|(\d{1,3}),(?=\d{1,2}(?![\d,])))", lambda found: f"{found[1] or 0}.", text)
+
+
 def number_in_quote(value: str, quote: str) -> bool:
     """True if the digits of the value are printed in the quote, ignoring thousands separators and signs."""
     wanted = value.lstrip("-")
     if "." in wanted:
         wanted = wanted.rstrip("0").rstrip(".")
     wanted = wanted.lstrip("0") or "0"
-    text = unicodedata.normalize("NFKC", quote)
+    text = with_points(unicodedata.normalize("NFKC", quote))
     # A space can be a thousands separator (370 766) or the gap between two columns of a PDF table (370,766 366,946), so both are tried.
     # A live run lost ICBC's profit when only the first reading was used.
     for separators in (r"[,']", r"[,\s']"):

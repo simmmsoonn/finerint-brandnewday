@@ -12,7 +12,7 @@ events:
   "13.25": {severity: critical, words: "wind(ing)?[- ]?up|wound up|receiver|liquidat|bankrupt|insolven|administrat(or|ion)|清盘|清盤|清算|破产|破產|接管", text: "Winding-up petition, receiver or similar for the company, its holding company or a major subsidiary"}
   "13.50": {severity: critical, words: "suspen|halt|停牌", text: "Trading suspended because results are late"}
   13.50A: {severity: critical, words: "adverse|disclaim|否定意见|否定意見|无法表示|無法表示", text: "Disclaimer or adverse audit opinion, not only about going concern"}
-  13.24A: {severity: critical, words: "suspen|halt|停牌", text: "Trading is suspended"}
+  13.24A: {severity: critical, words: "suspen|(?<!短暫)(?<!短暂)停牌", text: "Trading is suspended, and hasn't started again. A trading halt of a day or two before an announcement isn't a suspension"}
   float_significant_shortfall: {severity: critical, words: "float|public hands|公众|公眾", text: "Significant shortfall in the public float (A11.4)"}
   accounts_misstated: {severity: critical, words: "misstat|restat|false|fraud|inflat|虚假|虛假|错报|錯報|造假|舞弊", text: "Regulator or court found that audited accounts were materially misstated"}
   13.49-1: {severity: high, family: rules_governance, text: "Annual results later than 3 months after the year end"}
@@ -28,7 +28,7 @@ events:
   audit_qualified: {severity: high, family: rules_governance, text: "Qualified audit opinion"}
   auditor_resigned: {severity: high, words: "resign|辞任|辭任|离任|離任", family: rules_governance, text: "Auditor resigned"}
   charge_not_registered: {severity: high, family: rules_governance, goals: [lender], text: "Charge registered late or not at all (A3.7)"}
-  founder_deal: {severity: high, family: rules_governance, text: "Deal between the company and a founder or owner, such as a lease or licence, not shown to be fair (A5.4). Not a deal that independent directors or shareholders approved on normal commercial terms, and not money owed to owners"}
+  founder_deal: {severity: high, family: rules_governance, text: "Deal between the company and its own founder or owner, such as a lease or licence, not shown to be fair (A5.4). Not a deal that independent directors or shareholders approved on normal commercial terms, and not money owed to owners. A customer, an investor, or the founder of the listed cash shell it merges with isn't the company's founder"}
   ip_not_assigned: {severity: high, family: rules_governance, goals: [startup, equity], text: "IP owned by a founder or university with no signed assignment (A5.4)"}
   # A2.5, notes on waivers. Code decides if a renewal is routine, and if an ended waiver is only Medium.
   waiver_request: {severity: high, words: "waive|exten|restructur|standstill|豁免|展期|重组|重組", family: recent_events, text: "Asked lenders for a waiver or a restructuring, or for more time because a loan can't be repaid when due. Not over yet"}
@@ -59,7 +59,7 @@ events:
   management_change: {severity: medium, text: "Planned management change"}
   cross_default: {severity: medium, goals: [lender], text: "Another loan can force ours into default"}
   change_of_owner: {severity: medium, goals: [lender], text: "Change of owner triggers early repayment"}
-  business_stopped: {severity: high, family: recent_events, text: "A shutdown means last year can't be repeated. EBITDA is set to zero until there is a current figure (A3.2)"}
+  business_stopped: {severity: high, family: recent_events, words: "shut|clos|suspen|ceas|stopp|halt|lockdown|wound down|停[业業产產工]|[关關][闭閉停]|歇[业業]", text: "The company's main business was shut down, so last year can't be repeated. One project, contract or shop that ends isn't a shutdown. EBITDA is set to zero until there is a current figure (A3.2)"}
 
 # Code looks for these words itself, in the saved facts and the stored pages, in case no agent named the event. A model then confirms or
 # rejects each passage. One that nobody could check is shown as an open point. skip: words that show a risk, a policy or a denial.

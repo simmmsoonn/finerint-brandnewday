@@ -6,6 +6,7 @@ import logging
 import re
 import time
 from dataclasses import dataclass
+from urllib.parse import urlsplit
 from typing import TYPE_CHECKING, Annotated, Any, Callable
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, ValidationError
@@ -180,7 +181,9 @@ def _record_gap(ctx: "Context", agent: str, name: str, given: Any, error: str, i
     """One gap for each source and problem, however often it was tried. True if it is new."""
     question = given.get("question_id") if isinstance(given, dict) else None
     known = [item.id for item in ctx.store.questions(ctx.case_id)]
-    item = item or f"{name} failed"
+    if item is None:  # In words that a reader of the report understands
+        site = urlsplit(str(given.get("url") or "")).hostname if isinstance(given, dict) else None
+        item = f"A page of {site}" if site else f"An answer of {name.replace('_', ' ')}"
     if not known or any(gap.item == item and gap.tried == [error] for gap in ctx.store.gaps(ctx.case_id)):
         return False
     ctx.store.add_gap(ctx.case_id, question_id=question if question in known else known[0], item=item, reason="error", tried=[error], request=request)

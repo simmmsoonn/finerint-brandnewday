@@ -1,7 +1,6 @@
 """The report as an editable document. A person's copy is saved beside the agents' report, which never changes."""
 from __future__ import annotations
 
-import re
 from datetime import datetime
 
 from fastapi import APIRouter, Response
@@ -10,7 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from ..data.sessions import Owner
 from ..export.clean import LONGEST, clean
 from ..export.designs import DesignName
-from ..export.document import EDITED, ORIGINAL, Sheet, draw_sheets, rule_names
+from ..export.document import EDITED, ORIGINAL, Sheet, draw_sheets, rule_names, with_note
 from ..export.record import Chart, Content, content_of
 from .deps import CurrentOwner
 from .errors import ApiError
@@ -18,7 +17,6 @@ from .reports import ReportView, as_file, read_version
 
 router = APIRouter(prefix="/api/cases/{case_id}/report/document", tags=["editor"])
 _ALL_SHEETS = 1_000_000  # Characters in one person's copy
-_LONG_NOTE = re.compile(r"<p>We prepared this report on [^<]* as an independent student project,[^<]*</p>")  # Reports had it until 1 January 2027, so older copies still hold it
 
 
 class ReportDocument(BaseModel):
@@ -51,7 +49,7 @@ def _finished(owner: Owner, case_id: str, version: int | None = None) -> ReportV
 def _document(owner: Owner, data: ReportView, original: bool = False, content: Content | None = None) -> ReportDocument:
     saved, content = None if original else owner.store.report_edit(data.case.id, data.report.id), content or content_of(owner.store, data)
     return ReportDocument(report_id=data.report.id, version=data.report.version, company=content.title, kind=content.type, verdict=data.verdict.headline, date=content.date, edited=saved is not None, updated_at=saved["updated_at"] if saved else None,
-                          footnote=EDITED if saved else ORIGINAL, sheets=[{**sheet, "html": _LONG_NOTE.sub("", sheet["html"])} for sheet in saved["sheets"]] if saved else draw_sheets(content, rule_names(data.ratios)), charts=content.charts)
+                          footnote=EDITED if saved else ORIGINAL, sheets=with_note(saved["sheets"], content.disclosure) if saved else draw_sheets(content, rule_names(data.ratios)), charts=content.charts)
 
 
 @router.get("")

@@ -171,3 +171,47 @@ def test_a_reset_code_ends_after_half_an_hour():
     assert codes.use(first) is None  # Only the newest link counts
     clock[0] = 1801
     assert codes.use(second) is None
+
+
+def test_a_password_that_is_easy_to_guess_is_refused(make):
+    client, sent = make()
+    for weak in ("password123", "1234567890", "qwertyuiop1", "alicealice", "Hongkong2026"):
+        refused = post(client, "register", email="alice@example.com", password=weak, name="Alice")
+        assert refused.status_code == 422 and refused.json()["code"] == "password_too_weak" and weak not in refused.text
+    assert post(client, "register", email="alice@example.com", password="x7" * 100).status_code in (201, 422)  # A very long one never hangs the server
+    assert post(client, "register", email="bob@example.com", password=GOOD).status_code == 201
+    post(client, "forgot", email="bob@example.com")
+    code = sent[0][1].split("#code=")[1]
+    assert post(client, "reset", code=code, password="password123").json()["code"] == "password_too_weak"
+    assert post(client, "reset", code=code, password=OTHER).status_code == 200  # A refused password doesn't use up the link
+
+
+def test_one_computer_cannot_try_many_addresses(make):
+    client, _ = make()
+    post(client, "register", email="alice@example.com", password=GOOD)
+    codes = [post(client, "login", email=f"person{number}@example.com", password=OTHER).status_code for number in range(32)]
+    assert codes == [401] * 30 + [429] * 2
+    assert [post(client, "forgot", email=f"person{number}@example.com").status_code for number in range(11)] == [202] * 10 + [429]
+    assert [post(client, "reset", code="wrong", password=OTHER).status_code for _ in range(11)] == [401] * 10 + [429]
+
+
+def test_the_right_password_clears_the_count(make):
+    client, _ = make()
+    post(client, "register", email="alice@example.com", password=GOOD)
+    for _ in range(3):
+        assert [post(client, "login", email="alice@example.com", password=OTHER).status_code for _ in range(4)] == [401] * 4
+        assert post(client, "login", email="alice@example.com", password=GOOD).status_code == 200
+
+
+def test_another_website_cannot_use_the_cookie(make):
+    client, _ = make()
+    made = post(client, "register", email="alice@example.com", password=GOOD)
+    assert made.headers["cache-control"] == "no-store"
+    body = {"goal": "lender", "company_name": "Example"}
+    for headers in ({"Origin": "https://evil.example"}, {"Origin": "null"}, {"Origin": "http://localhost:5173.evil.example"}, {"Origin": "http://localhost:9999"}, {"Sec-Fetch-Site": "cross-site"}):
+        refused = client.post("/api/cases", json=body, headers=headers)
+        assert refused.status_code == 403 and refused.json()["code"] == "other_website"
+    assert cases(client) == []
+    for headers in ({"Origin": "http://localhost:5173"}, {"Origin": "http://localhost:8000"}, {}):
+        assert client.post("/api/cases", json=body, headers=headers).status_code == 201
+    assert client.get("/api/cases", headers={"Origin": "https://evil.example"}).headers.get("access-control-allow-origin") is None

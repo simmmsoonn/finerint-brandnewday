@@ -23,7 +23,7 @@ One JSON object:
 4. Give each sentence its `kind`:
    - **fact:** it says something that is true or false. It needs the IDs of the facts, ratios or conflicts that show it. "The company has never missed a payment" is a fact.
    - **judgement:** your own view, such as "this makes the loan riskier". It adds no new fact, and no new figure.
-   Put a fact and your conclusion from it in two sentences.
+   Put a fact and your conclusion from it in two sentences. A checker reads each fact sentence against its source word by word, and refuses it for one added thought. "Equity was HK$3.8 billion, a cushion too thin for an unsecured lender" is two sentences: the figure is a fact, and "That is a thin cushion for an unsecured lender" is a judgement. The same goes for "only", "no other" and "this protects".
 5. Say what was found, its period, what it is compared with, and what it means for the decision. Put the answer first.
 6. Lead with the newest figure. If `changes_since_the_last_annual_accounts` points the other way from a sentence about the full year, say so in that sentence or the next one.
 7. If a figure is an estimate, not checked, or only the company's own statement, say so. A fact of tier C or D comes from an outside page: write "a news report says", with its date.

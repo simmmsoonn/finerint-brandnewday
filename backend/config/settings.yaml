@@ -18,33 +18,54 @@ spec_models: {research: Qwen3.8-Flash, check: Qwen3.8-Max, decide: Kimi-K3.1-Pro
 model_fallbacks:
   check: "Qwen3.8-Max returned HTTP 430 'Unauthorized Model' for this key on 2026-12-29. DeepSeek is a different family from the Qwen researchers, so checkers don't share their blind spots."
   decide: "Kimi-K3.1-Pro returned HTTP 430 'Unauthorized Model' for this key on 2026-12-29. DeepSeek answered a test decision in 6 to 9 seconds and stayed inside the limits. Qwen3.8-Flash timed out three times out of three."
-# Extra options for a role. Low effort made Qwen3.8-Flash three times faster on a real GDS filing page, with every figure still right.
-# It also stopped the checker from using up its answer on reasoning. Decisions keep the model's full reasoning.
+# How much each role may think. Tested on 2 January 2027 with 30 sentences that had small mistakes in them, three pages of accounts, and ten runs of the financial researcher.
+# - Qwen (research): low and medium think alike. High thinks about 40% more.
+# - DeepSeek (check, decide, write) thinks the same at every level on this platform, 2,400 to 4,400 tokens on a hard question. High costs no time, and it holds if the platform starts to follow the level.
+# - With thinking off, both models made mistakes that they don't make otherwise. So no step has it off.
+# An answer has room for 32,000 tokens: at 16,000 the cross-checker once used all of it on thinking, lost 71 seconds, and had to answer without thinking.
 model_options:
-  research: {reasoning_effort: low}
-  check: {reasoning_effort: low}
-  write: {reasoning_effort: low}
+  research: {reasoning_effort: low}  # Finding and copying: planning, legal, business and news. Every quote is checked by code
+  check: {reasoning_effort: high, max_tokens: 32000, timeout: 200}  # Comparing sources, events, passages, gaps and citations
+  decide: {reasoning_effort: high, max_tokens: 32000, timeout: 200}
+  write: {reasoning_effort: high, max_tokens: 32000, timeout: 200}
   chat: {reasoning_effort: low, max_tokens: 4000, timeout: 60}  # A person is waiting
   vision: {reasoning_effort: low}
+# Agents that need another level than their role
+agent_options:
+  researcher_financial: {reasoning_effort: high}  # At low it once saved operating profit as EBITDA, and borrowings without notes as all debt. At high it didn't
+  researcher_goal: {reasoning_effort: high}  # Valuation, peers and loan terms
+  updater: {reasoning_effort: high}  # Reads figures from files that a person added
+  supervisor: {reasoning_effort: low}  # Only hands out the questions
+  # A small check takes 3 to 20 seconds. About one in 500 hung at the platform for over two minutes, and the whole step waited for it. After a minute it is asked again
+  passage_checker: {timeout: 60}
+  citation_checker: {timeout: 60}
+  gap_checker: {timeout: 60}
+  event_checker: {timeout: 60}
 # If a model uses its whole answer on reasoning, the second try turns reasoning off.
 out_of_space_options: {enable_thinking: false}
-model_call: {timeout_seconds: 150, retries: 1, max_tokens: 16000, temperature: 0.1, concurrency: 6}
+model_call: {timeout_seconds: 150, retries: 1, max_tokens: 16000, temperature: 0.1, concurrency: 12}  # 24 short calls at once were all answered as fast as 4. At 48, long ones timed out (2 January 2027)
 
 # ---------------------------------------------------------------- limits (PRD 7.5)
 limits:
   research_rounds: 3
   researchers_at_once: 4
   searches_per_researcher: 8
-  researcher_steps: 24
+  researcher_steps: 32  # In ten test runs, 24 steps ran out each time with time left and figures still missing
   follow_up_steps: 10
   valuation_steps: 24  # A later round for the value of the shares. Four peers each need a search, a page and a save
   second_look_steps: 18  # For the figures that the decision turns on. A new report has to be found, opened and read
   round_minutes: 5  # A slow researcher stops here, and its open questions become gaps. Keeps a run near the 15-minute target
   questions_per_assignment: 3
+  questions_to_share_out: 3  # From this many questions on, two researchers of the same kind share them in round 1
+  shared_researcher_steps: 24  # For each of the two. Together that is twice what one had before
+  shared_round_minutes: 4
   supervisor_steps: 8
   update_steps: 16  # For reading files that were added to a finished report
   update_minutes: 3
   cross_checker_steps: 16
+  facts_for_cross_checker: 320  # It saw 140 before, and then spent three turns listing the others
+  missing_pages_per_site: 5  # After so many addresses that don't exist, only links from a page or a search are opened on that site
+  lookups_at_once: 4  # Searches and pages that one agent asks for in one answer
   intake_steps: 14
   decision_runs: 3
   decision_retries: 1
@@ -52,20 +73,32 @@ limits:
   sections_that_may_fail: 0.5  # A report is finished without a section that the writer can't write. If more than this part fails, the service is down
   shortest_section: 3  # A section that loses unsupported sentences is filled up to this many with the next facts
   upload_mb: 50
+  pdf_readers: 4  # Processes that share the pages of a long PDF
+  pdf_pages_to_share: 40
   own_report_seconds: 150  # For code to find and read the company's newest reports on its own website, before the researchers start
   filing_mb: 80  # The largest SEC filing that is read. HSBC's annual report has 65 MB, and takes about half a minute
   max_pages_per_document: 1500
   scanned_pages_per_document: 40
   page_characters: 6000
   conversation_characters: 280000
-  citation_checks_at_once: 6
-  sections_at_once: 6
+  citation_checks_at_once: 12
+  sections_at_once: 10
   news_extract_characters: 1500
   edgar_requests_per_second: 8
   session_hours: 12
   run_minutes: 40
+# How often a sign-in may be tried. address: for one email address. computer: for one computer, whatever addresses it tries. The right password clears the count of its address.
+sign_in_limits:
+  login: {address: 5 per 1 minute, computer: 30 per 5 minutes}
+  register: {computer: 20 per 1 hour}
+  forgot: {address: 3 per 15 minutes, computer: 10 per 15 minutes}
+  reset: {computer: 10 per 15 minutes}
+  google: {computer: 30 per 5 minutes}
 # One question about a case. Characters keep the request small, and so the answer fast.
 chat: {history_messages: 8, corrections: 1, seconds: 120, facts: 110, facts_with_quote: 45, quote_characters: 220, passages: 6, passage_characters: 900, report_sentences: 14, message_characters: 1500, sources_added_by_code: 3}
+
+# Before the report, each gap is compared with this many facts that share its words, whatever question they were saved for.
+gap_check: {facts: 8}
 
 # How old a "latest" figure may be at the cut-off date. A half-yearly bank's newest results can be about six months old.
 fresh_within_days: {latest_quarter_profit: 200, deposits_change_quarter: 200}
@@ -83,6 +116,24 @@ key_figures:
     insurer: [[solvency_ratio, solvency_capital_base], [return_on_equity], [book_value_per_share]]
   startup:
     ordinary: [[cash_balance, cash_unrestricted], [monthly_net_burn, net_burn_period, operating_cash_flow]]
+
+# The figures behind a ratio that every report shows, and for how many dates: 2 is the newest year and the one before. What is missing is searched for by name once more,
+# and the report names it if it stays missing. Only ratios for which a missing figure is normally in the annual report.
+ratio_needs:
+  equity:
+    E2: {receivables: 2, revenue: 2}
+    E4: {earnings_per_share: 1, dividend_per_share: 1}
+    E5: {operating_cash_flow: 1, capital_spending: 1, dividends_paid: 1}
+    E6: {shares_outstanding: 2}
+    E7: {goodwill: 1, total_equity: 1}
+    L6: {current_assets: 1, current_liabilities: 1}
+  lender:
+    L6: {current_assets: 1, current_liabilities: 1}
+    L9: {total_assets: 1, total_liabilities: 1}
+# What the other ratios need. Only to name the exact figure that is missing in the report.
+ratio_inputs: {K8: [bonds_at_cost_book_value, bonds_at_cost_fair_value], K9: [uninsured_deposits], L7: [current_assets, current_liabilities, inventory], L11: [largest_customer_share], L12: [inventory, cost_of_sales, receivables, payables, revenue], L19: [related_party_sales], L14: [unhedged_foreign_debt], L15: [guarantees_given], E8: [controlling_holder_shares, controlling_holder_pledged_shares], E9: [cost_of_equity]}
+# What "Results over time" compares over three full years, and what "Latest results" needs of the newest quarter.
+history_figures: {years: 3, items: [revenue, operating_profit, net_profit, operating_cash_flow, capital_spending], quarter: [revenue, operating_profit, net_profit]}
 
 # Facts that every report has to show, or to say that they weren't found. The first name of a group that is stored is used.
 report_facts:
@@ -102,6 +153,8 @@ search_depth: advanced
 
 # Price sites whose terms forbid automated collection (checked on 1 January 2027). Agents never open them. The price box alone asks Yahoo for a price: see market_data.
 no_automated_reading: [finance.yahoo.com, stockanalysis.com]
+# Pages of search engines are no source. When the search credits ran out, agents opened DuckDuckGo's result pages instead and stored them.
+search_engines: [duckduckgo.com, google.com, google.com.hk, bing.com, baidu.com, search.yahoo.com, search.brave.com, yandex.com, sogou.com, startpage.com, ecosia.org]
 # The share price. Yahoo Finance is asked first. The project owner decided this on 1 January 2027, although Yahoo's terms forbid it. It needs no key, and can stop at any time.
 # The backup is Marketstack, with MARKETSTACK_API_KEY in backend/.env. Its free plan has codes such as 0700.HK and 100 requests a month, for non-commercial use. Without both, the person types the price.
 # keep_new_seconds: how long a price of today, or a failure, is kept. rest_seconds: how long a service isn't asked after "too many requests".
@@ -110,6 +163,9 @@ market_data: {yahoo_url: "https://query1.finance.yahoo.com/v8/finance/chart/", u
 # backend/.env (OPENFIGI_API_KEY) it allows 5 name searches a minute, with a free one 20. rest_seconds: how long it isn't asked after "too many requests".
 # Its list of all companies listed in Hong Kong has about 30 pages. list_days: how long the kept list is used. list_pause_seconds: between two pages, so searches keep some requests.
 openfigi: {url: "https://api.openfigi.com/v3/", timeout_seconds: 8, rest_seconds: 60, list_days: 7, list_retry_seconds: 600, list_pause_seconds: 4.5, list_pause_seconds_without_key: 20}
+# Wikidata gives a company's own website if the web search finds none, or has no credits left. Free, without a key. A match needs the stock code or the LEI.
+# hong_kong_exchange is Wikidata's own number for the exchange.
+wikidata: {url: "https://www.wikidata.org/w/api.php", hong_kong_exchange: Q496672, timeout_seconds: 10}
 # Hong Kong public holidays, when shares aren't traded. Source: www.1823.gov.hk/common/ical/en.json, read on 1 January 2027. Add 2028 when it is published.
 hk_holidays: [2025-01-01, 2025-01-29, 2025-01-30, 2025-01-31, 2025-04-04, 2025-04-18, 2025-04-19, 2025-04-21, 2025-05-01, 2025-05-05, 2025-05-31, 2025-07-01, 2025-10-01, 2025-10-07, 2025-10-29, 2025-12-25, 2025-12-26, 2026-01-01, 2026-02-17, 2026-02-18, 2026-02-19, 2026-04-03, 2026-04-04, 2026-04-06, 2026-04-07, 2026-05-01, 2026-05-25, 2026-06-19, 2026-07-01, 2026-09-26, 2026-10-01, 2026-10-19, 2026-12-25, 2026-12-26, 2027-01-01, 2027-02-06, 2027-02-08, 2027-02-09, 2027-03-26, 2027-03-27, 2027-03-29, 2027-04-05, 2027-05-01, 2027-05-13, 2027-06-09, 2027-07-01, 2027-09-16, 2027-10-01, 2027-10-08, 2027-12-25, 2027-12-27]
 # Exchange rates of the Hong Kong Monetary Authority, an open data service of the government. Currency code -> its column.
@@ -133,6 +189,12 @@ labels:
   export_note: "AI-generated report. Not reviewed by a person"  # At the top of every exported page
   model_result: "Analysis result"  # Before every decision. Hans chose these words on 1 January 2027. A2.7 of the finance reference still says "Model result"
   borrower_only: "covers the borrower only, not a specific loan"  # Beside a lender's decision if no loan was requested
+  # Once in every report, close to the decision (A2.7). {company} is filled in. The last sentence is left out if there is no target price.
+  show_disclosure: false  # Yohan had the note taken out of every report on 2 January 2027. A2.7 asks for it: true brings it back on the web page, in the PDF and in Word
+  disclosure_start: "We prepared this report on {company} with our own AI agent, as an independent student project, using public information and any documents provided."
+  disclosure_loan: "It is not lending or financial advice and is not an offer or approval of a loan. The figures may contain errors. The result rests on the agent's assumptions and should be treated as an illustration."
+  disclosure_security: "It is not investment advice and is not a recommendation to buy or sell any security. Prices are delayed and the figures may contain errors."
+  disclosure_target: "The target range rests on the agent's assumptions and should be treated as an illustration."
 
 # ---------------------------------------------------------------- warning levels (A3.3, A4.3, A4.9, A5.2)
 # better: which direction is healthy. A value exactly on a limit takes the better level (A2.1 #12).

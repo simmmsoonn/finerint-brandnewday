@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import time
 from datetime import date
 from decimal import Decimal
@@ -87,6 +88,11 @@ def create_case(body: NewCase, owner: CurrentOwner) -> CaseView:
     as_of = body.as_of_date or date.today()
     if as_of > date.today():
         raise ApiError(422, "The cut-off date can't be in the future")
+    if as_of.year < 2000:  # A typed "21" becomes the year 21
+        raise ApiError(422, "Check the year of the cut-off date. It can't be before 2000")
+    for money in (body.intake.currency, body.intake.share_price_currency):
+        if money is not None and not re.fullmatch(r"[A-Za-z]{3}", money):
+            raise ApiError(422, "Give a currency as its three letters, such as HKD")
     check_price(body.intake.share_price, body.intake.share_price_date, as_of)
     check_loan(body.intake.amount, body.intake.interest_rate)
     if body.company:  # A stock code that the records don't show is kept, because the user confirmed it with the company
@@ -132,7 +138,7 @@ class Plan(BaseModel):
 class PlanEdit(BaseModel):
     model_config = ConfigDict(extra="forbid")
     company: Company | None = None
-    questions: list[Question] | None = None
+    questions: list[Question] | None = Field(default=None, max_length=30)  # Each one costs research, and a plan has about 12
     borrower_type: BorrowerType | None = None
     company_type: CompanyType | None = None
     price: "SharePrice | None" = Field(default=None, description="The share price that the person looked up")

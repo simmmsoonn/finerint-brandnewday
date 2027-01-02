@@ -8,8 +8,10 @@ figures:
   cost_of_sales: {kind: flow, text: "Cost of sales or cost of revenue"}
   operating_profit: {kind: flow, text: "Profit or loss from operations. A loss is negative"}
   ebit: {kind: flow, text: "Earnings before interest and tax, only if the company states it"}
+  coming_event: {kind: text, rare: true, text: "One event still to come after the as_of_date that can move the share price, such as the next results, a dividend, a ruling or a product: what will happen. period_end = its day, if the source gives one"}
+  segment_revenue: {kind: flow, rare: true, text: "Revenue of one business segment for a full year. scope = segment, text_value = the segment's name as the company prints it. One fact for each segment and year"}
   depreciation_amortisation: {kind: flow, text: "Total depreciation and amortisation"}
-  adjusted_ebitda: {kind: flow, text: "The company's own adjusted EBITDA"}
+  adjusted_ebitda: {kind: flow, named: "ebitda|息[税稅]折", text: "The company's own adjusted EBITDA"}
   ebitda_adjustments_published: {kind: text, text: "yes, if a full reconciliation of adjusted EBITDA is published"}
   accounting_rules: {kind: text, text: "The accounting rules of the accounts: US GAAP, or IFRS / HKFRS / mainland rules"}
   operating_lease_cost_in_ebitda: {kind: flow, rare: true, text: "US GAAP only: operating lease cost still deducted inside EBITDA"}
@@ -127,7 +129,7 @@ figures:
   covenant_waiver: {kind: text, text: "yes, if a signed waiver of a covenant breach exists"}
   # Listed equity
   share_price: {kind: price, text: "Share price at the cut-off date"}
-  shares_outstanding: {kind: count, text: "Ordinary shares outstanding at the period end. Never a number of US receipts (ADS)"}
+  shares_outstanding: {kind: count, text: "Shares outstanding at the period end. Ordinary shares, never a number of US receipts (ADS)"}
   shares_diluted: {kind: count, text: "Diluted ordinary share count. Never a number of US receipts (ADS)"}
   share_split_factor: {kind: count, rare: true, text: "New shares for each old share in a split, bonus issue or share consolidation, such as 2 for a 2-for-1 split or 0.1 for a 10-to-1 consolidation. period_end = the day it took effect"}
   shares_per_receipt: {kind: count, rare: true, text: "Ordinary shares that one US receipt (ADS or ADR) stands for, such as 8, or 0.5 if two receipts are one share"}
@@ -155,8 +157,8 @@ figures:
   industry_unlevered_beta: {kind: rate, rare: true, text: "Public offer only: average unlevered beta of the company's industry, from Damodaran's January table of that year"}
   equity_risk_premium: {kind: rate, highest_as_ratio: 1, text: "Equity risk premium for the country, Damodaran January table"}
   peer_business: {kind: text, text: "What one named peer sells and where, which shows why it is similar. company = the peer. A peer without it isn't used"}
-  peer_pe: {kind: rate, text: "P/E of one named peer. company = the peer"}
-  peer_ev_ebitda: {kind: rate, text: "EV/EBITDA of one named peer. company = the peer"}
+  peer_pe: {kind: rate, text: "P/E of one named peer on its PAST earnings (trailing, TTM or the last full year), never a forward or forecast one. company = the peer, period_end = the day of the ratio"}
+  peer_ev_ebitda: {kind: rate, text: "EV/EBITDA of one named peer on its PAST EBITDA (trailing, TTM or the last full year), never a forward or forecast one. company = the peer, period_end = the day of the ratio"}
   peer_price_to_book: {kind: rate, text: "P/B of one named peer. company = the peer"}
   peer_beta: {kind: rate, rare: true, text: "Unlisted bank only: beta of one named listed local bank. company = the peer"}
   peer_net_profit_growth: {kind: rate, text: "Yearly change in net profit of one named peer, such as -0.6"}
@@ -222,6 +224,7 @@ figures:
   quarter_revenue: {kind: flow, text: "The company's revenue in the latest quarter, not the total value sold on its platform"}
   quarter_revenue_prior_year: {kind: flow, text: "The company's revenue in the same quarter one year earlier"}
   one_off_revenue: {kind: flow, text: "Revenue from an event that won't last, such as a pandemic"}
+  one_off_share: {kind: rate, text: "One-off revenue / all revenue of the same period. Code works it out, so never save it"}
   platform_sales_value: {kind: flow, text: "Marketplace: total value of sales on the platform"}
   requests_total: {kind: count, text: "Marketplace: all requests"}
   requests_matched: {kind: count, text: "Marketplace: requests that found a match"}

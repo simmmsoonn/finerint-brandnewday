@@ -8,21 +8,21 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import Field, field_validator
 
-from ..data.quotes import about_something_else, find_quote, in_cents, in_percentage_row, is_percentage, number_in_quote, prints_nil, years_ahead
+from ..data.quotes import about_something_else, find_quote, in_cents, in_percentage_row, is_percentage, number_in_quote, prints_nil, with_points, years_ahead
 from ..data.store import NotFound, new_id
 from ..data.structure import plain_row, row_of
 from ..rules.checks import is_forecast
 from ..rules.compare import compare, compare_words
 from ..rules.conditions import is_condition
 from ..rules.engine import about_a_loan
-from ..rules.figures import _LOOKS_AHEAD, NET_INVESTING, company_words, fact_amount, same_company
+from ..rules.figures import _LOOKS_AHEAD, NET_INVESTING, SCALES, company_words, fact_amount, forward_multiple, is_trailing, own_label, same_company
 from ..schemas import Action, BorrowerType, Company, CompanyType, Decision, Fact, Judgement, Question, Scale, Section, SectionKey, Sentence
 from ..settings import checklist, config, event_rules, figure_names, figures_for
 from ..rules.claims import bare_claim
 from .base import Arguments, ToolProblem, clipped, tool
 from .companies import fill_in, same_record
 from .services import has_id_number
-from .statements import INTANGIBLES_ROW
+from .statements import INTANGIBLES_ROW, NOT_ISSUED
 
 if TYPE_CHECKING:
     from ..agents.context import Context
@@ -33,13 +33,42 @@ _POSITIVE = {"capital_spending", "maintenance_capex", "impairment_losses", "impa
              "depreciation_amortisation", "short_term_debt", "long_term_debt", "total_debt_reported", "short_term_borrowings", "long_term_borrowings", "total_liabilities", "current_liabilities", "interest_capitalised", "unrealised_bond_losses", "interest_paid", "interest_received", "debt_due_by_year", "principal_due_12m", "debt_repayable_on_demand", "on_demand_due_after_12m", "one_off_gains_after_tax", "latest_quarter_one_off_gains"}
 
 
+_UNITS = {"million": r"(?:HK\$|US\$|RMB|HKD|USD|CNY|人民币|人民幣|港币|港幣|\$)\s*(?:['’]?million|mn?\b)|\bin\s+(?:\w+\s+){0,4}millions?\b|百[万萬]元", "thousand": r"['’]000\b|\bin\s+(?:\w+\s+){0,4}thousands?\b|千元", "billion": r"(?:HK\$|US\$|RMB|HKD|USD|CNY)\s*['’]?billion|\bin\s+(?:\w+\s+){0,4}billions?\b"}
+
+
+_SAYS = {"million": r"million|\dmn?\b|百[万萬]", "thousand": r"thousand|['’]000|千", "billion": r"billion|\dbn\b|十[亿億]"}  # A sentence such as "RMB69.1 billion" names its own unit
+
+
+def _text_of(ctx: "Context", page_id: str) -> str:
+    """The page's words. Nothing for an ID that isn't stored, which the store itself refuses with a clear message."""
+    try:
+        return ctx.store.page(ctx.case_id, page_id).text
+    except NotFound:
+        return ""
+
+
+def page_scales(text: str) -> set[str]:
+    """The units that a page names for its money. A page can name more than one, and then nothing is concluded from it."""
+    return {scale for scale, words in _UNITS.items() if re.search(words, text, re.I)}
+
+
+def _summed_by_code(ctx: "Context", args: "SaveFact", value: str) -> str | None:
+    """What code added up for the same figure and period, if the agent's figure is another one."""
+    months = lambda start, end: round((end - start).days / 30.4) if start and end else 0  # noqa: E731
+    given = Decimal(value) * SCALES[args.scale]
+    for fact in ctx.store.facts(ctx.case_id):
+        if fact.item == args.item and fact.saved_by == "code" and fact.value and fact.period_end == args.period_end and months(fact.period_start, fact.period_end) == months(args.period_start, args.period_end) and abs(abs(given) - fact_amount(fact)) > abs(given) / 100:
+            return f"{fact.currency} {fact.value} {fact.scale}"
+    return None
+
+
 def clean_number(value: Any) -> Any:
     """'11,432.3' and '(55.8)' as printed in accounts become '11432.3' and '-55.8'. Floats are refused later."""
     if isinstance(value, int) and not isinstance(value, bool):
         return str(value)
     if not isinstance(value, str):
         return value
-    text = value.strip().replace(",", "").replace("\u2212", "-").replace(" ", "")
+    text = with_points(value.strip()).replace(",", "").replace("\u2212", "-").replace(" ", "")
     if match := re.fullmatch(r"\((\d+(?:\.\d+)?)\)", text):
         return f"-{match.group(1)}"
     return text.rstrip("%x") or None
@@ -174,7 +203,7 @@ def _check_column(ctx: "Context", args: "SaveFact", kind: str) -> None:
     if unit and not re.search(r"HK\$|US\$|RMB|per share|cents?\b|%|million|billion", plain_row(found["row"]), re.I):
         given = (_CURRENCIES.get((args.currency or "").strip().upper(), (args.currency or "").strip().upper()), args.scale)
         if given[0] and given != (unit["currency"], unit["scale"]):
-            raise ToolProblem(f"This table counts in {unit['currency']} {unit['scale']}, not in {' '.join(given)}. Save the figure with currency {unit['currency']} and scale {unit['scale']}")
+            raise ToolProblem(f"This table counts in {unit['currency']} {unit['scale']}: in {unit['scale']}s, not in {args.scale + 's' if given[0] == unit['currency'] else ' '.join(given)}. Save the figure with currency {unit['currency']} and scale {unit['scale']}")
     fits = lambda period: _fits(period, args.period_start if kind == "flow" else None, args.period_end, [*found["values"]])  # noqa: E731
     if re.search(r"beginning|opening|at 1 |brought forward", found["row"], re.I) or any(fits(period) for period in found["under"]):
         return
@@ -218,7 +247,7 @@ def save_fact(ctx: "Context", agent: str, args: SaveFact) -> dict[str, Any]:
     kinds, value, unit, currency = figure_names(), args.value, args.unit, args.currency
     if args.item not in kinds and args.period_end and (stem := _EARLIER.sub("", _BEFORE.sub("", args.item))) in kinds:
         args = args.model_copy(update={"item": stem})  # An earlier period has the same name (TECH_SPEC 6), and its own date
-    known = kinds.get(args.item)
+    known, kept_as = kinds.get(args.item), None
     if known and known["kind"] != "text" and args.company and not args.item.startswith("peer_") and _is_longer_name(args.company, ctx.case.company.legal_name):
         raise ToolProblem(f"{args.company} seems to be another company or a subsidiary of {ctx.case.company.legal_name}. Save the group's own figure. For a peer use the names that start with peer_, and for anything else save a fact in words")
     if known and known["kind"] != "text" and args.company and not args.item.startswith("peer_") and not same_company(args.company, ctx.case.company.legal_name):
@@ -227,6 +256,8 @@ def save_fact(ctx: "Context", agent: str, args: SaveFact) -> dict[str, Any]:
         raise ToolProblem(f"{args.company} could be {ctx.case.company.legal_name} or its parent. If you mean {ctx.case.company.legal_name}, leave company out. If you mean another company, give its full legal name")
     if args.event_rule and args.event_rule not in event_rules():
         raise ToolProblem(f"Unknown event code {args.event_rule}. Use one of: {', '.join(event_rules())}")
+    if args.item == "shares_outstanding" and NOT_ISSUED.search(args.quote) and not re.search(r"issued\s+and|in\s+issue|total\s+(number\s+of\s+)?issued", args.quote, re.I):
+        raise ToolProblem("These shares may be issued, are held back or were bought back. They aren't all the shares in issue. Save the number in the note on share capital, for every class together")
     if known and args.item.startswith("covenant_m") and args.period_end is None:
         raise ToolProblem("Give period_end, the loan's final repayment date. If the loan has been repaid or its end date isn't known, don't save its covenant as a figure")
     if known and args.item.startswith("covenant_m") and (right := _covenant_named(f"{args.quote} {args.text_value or ''}", args.item)):
@@ -247,6 +278,21 @@ def save_fact(ctx: "Context", agent: str, args: SaveFact) -> dict[str, Any]:
         raise ToolProblem("This isn't a fact yet. Find the right page first, or report a gap")
     if has_id_number(f"{args.text_value or ''} {args.quote}"):
         raise ToolProblem("Identity card numbers aren't stored. Leave them out")
+    if args.item in ("dividends_paid", "dividend_per_share") and re.search(r"non-?\s?controlling|minorit|少[数數]股[东東]|非控[制股]", args.quote, re.I) and not re.search(r"(share|stock)holders of the (company|parent|group)|company[’']s (share|stock)holders|owners of the", args.quote, re.I):
+        raise ToolProblem("This went to the minority shareholders of subsidiaries, not to the company's own shareholders. Save what the company paid to its own shareholders. If it paid none, save 0 with the words that say so")
+    if args.item == "segment_revenue" and (not args.text_value or len(args.text_value) > 80 or re.search(r"\d{3}", args.text_value)):
+        raise ToolProblem("For segment_revenue, text_value is only the segment's name as the company prints it, such as Marketing Services. Set scope to segment")
+    if args.item in ("peer_pe", "peer_ev_ebitda", "peer_price_to_book") and value is not None:
+        text = ctx.store.page(ctx.case_id, args.page_id).text
+        place = find_quote(text, args.quote) or (0, 0)
+        around = f"{text[max(0, place[0] - 260): place[0]]} {text[place[1]: place[1] + 80]}"  # The heading of a column says which earnings it uses
+        named = own_label(args.quote, value)
+        if forward_multiple(args.text_value, args.quote, value=value) or (named is None and not is_trailing(args.quote, args.text_value) and forward_multiple(around)):
+            raise ToolProblem("This multiple rests on forecast earnings. Save only one on past earnings (trailing, TTM or the last full year): the company itself is valued on past earnings, and the two must not be mixed. Look for another source")
+        if args.period_end is None:
+            raise ToolProblem("Give period_end: the day of this multiple, or the day the page was published")
+    if known and known.get("named") and value is not None and not re.search(known["named"], args.quote, re.I):
+        raise ToolProblem(f"The quote doesn't name this figure, so it may be another one, such as operating profit. Quote the row that prints {args.item.replace('_', ' ').replace('ebitda', 'EBITDA')} itself, or use the right item")
     if known and known["kind"] != "text" and value is None:
         raise ToolProblem(f"{args.item} needs a value. " + ("A dash in the row means zero, so send the value 0 for that period" if prints_nil(args.quote, True) or prints_nil(args.quote, False) else "If it can't be found, use report_gap"))
     if value is not None:
@@ -276,6 +322,9 @@ def save_fact(ctx: "Context", agent: str, args: SaveFact) -> dict[str, Any]:
             raise ToolProblem("This row says EBITDA, not adjusted EBITDA, so one-off items can still be in it. Don't save it as adjusted_ebitda. Save operating_profit and depreciation_amortisation, and code works EBITDA out")
         if known is None and not args.text_value and not args.event_rule and (near := _close_names(args.item)):
             raise ToolProblem(f"The calculator doesn't know '{args.item}', so it would leave this number out. If it is one of these figures, use that name: {', '.join(near)}. If it is something else, send it again with a text_value that says in one sentence what it is")
+        if args.item == "capital_spending" and (summed := _summed_by_code(ctx, args, value)):
+            args = args.model_copy(update={"item": "capital_spending_stated", "text_value": args.text_value or "The company's own measure of capital spending"})
+            known, kept_as = None, f"Saved as capital_spending_stated. Code has already added up all cash paid for property, land and intangibles in the cash flow statement ({summed}), and the calculator uses that (A4.7)"
         percentage = not args.parts and is_percentage(value, args.quote)
         if known and known["kind"] == "rate" and (percentage or in_percentage_row(value, args.quote) or abs(Decimal(value)) > known.get("highest_as_ratio", Decimal("Infinity"))):
             unit = "percent"
@@ -315,10 +364,14 @@ def save_fact(ctx: "Context", agent: str, args: SaveFact) -> dict[str, Any]:
         # The question is part of the comparison: one passage can answer two questions.
         if (fact.question_id, fact.item, fact.value, fact.text_value, fact.page_id, fact.period_end, fact.company, fact.event_rule) == (args.question_id, args.item, value, args.text_value, args.page_id, args.period_end, company, args.event_rule):
             return {"fact_id": fact.id, "already_saved": True}
+        if (fact.item, fact.value, fact.page_id, fact.period_end, fact.company, fact.currency) == (args.item, value, args.page_id, args.period_end, company, currency) and value and currency and fact.scale != args.scale:
+            raise ToolProblem(f"The same figure of this page is stored in {fact.currency} {fact.scale}, and now you say {args.scale}. A page has one unit: read it at the top of the table. If {fact.scale} is right, leave this one out")
+    if value and currency and known and known["kind"] in ("flow", "balance") and (units := page_scales(_text_of(ctx, args.page_id))) and args.scale not in units and len(units) == 1 and not re.search(_SAYS.get(args.scale, r"(?!)"), args.quote, re.I):
+        raise ToolProblem(f"This page gives its figures in {next(iter(units))}s, not in {args.scale}{'s' if args.scale != 'one' else ''}. Set scale to {next(iter(units))}")
     fact = ctx.store.add_fact(ctx.case_id, question_id=args.question_id, company=company, scope=args.scope, item=args.item, value=value, text_value=args.text_value, unit=unit, currency=currency, scale=args.scale,
                               period_start=args.period_start, period_end=args.period_end, event_rule=args.event_rule, page_id=args.page_id, quote=args.quote, saved_by=f"researcher_{agent}", restated=args.restated, parts=[part.model_dump() for part in args.parts], status="not_checked" if numeric else None, basis=basis)
     document = ctx.store.document(ctx.case_id, ctx.store.page(ctx.case_id, args.page_id).document_id)
-    saved = {"fact_id": fact.id, "tier": document.tier}
+    saved = {"fact_id": fact.id, "tier": document.tier, **({"hint": kept_as} if kept_as else {})}
     if args.item == "adjusted_ebitda" and _note_reconciliation(ctx, fact):
         saved["also_saved"] = "ebitda_adjustments_published, because this document reconciles adjusted EBITDA to net income"
     if args.parts:
@@ -818,6 +871,9 @@ class SavePlan(Arguments):
     questions: list[PlannedQuestion] = Field(min_length=1, max_length=30, description="Every checklist question, ordered by effect on the decision")
 
 
+NO_RECORD = "No public record has exactly this name"
+
+
 def adopt_match(ctx: "Context", match: Company) -> None:
     """Uses a public record for the user's company, but only if the name is the same. "Prenetics Global" isn't "Prenetics":
     a parent or sister company never replaces the one the user typed. They choose it themselves if they meant it.
@@ -832,7 +888,7 @@ def adopt_match(ctx: "Context", match: Company) -> None:
         ctx.store.update_case(ctx.case_id, company=match.model_copy(update={"stock_code": match.stock_code or case.company.stock_code, "confirmed_by_user": False}))
         return
     place = f", registered in {match.place_of_registration}" if match.place_of_registration else ""
-    note = f"No public record has exactly this name. The closest is {match.legal_name}{place}. Confirm which company you mean."
+    note = f"{NO_RECORD}. The closest is {match.legal_name}{place}. Confirm which company you mean."
     ctx.store.update_case(ctx.case_id, assumptions=list(dict.fromkeys([*case.assumptions, note])))
 
 
@@ -853,6 +909,15 @@ _ABOUT_ONE_LOAN = re.compile(
     r"|\b(provide|confirm|obtain|get|request|ask for|state)\b[^.]{0,40}\b(facility|loan)('s)? (type|amount|terms?|purpose|request)\b", re.I)
 
 
+_EXAMPLES = re.compile(r"\s*\((?:e\.g\.|such as|for example|including)[^()]*\)", re.I)
+
+
+def _without_examples(text: str, known: str) -> str:
+    """A question without examples that come from the model's memory. A live plan asked about "the founders' (e.g. Philip Ching, Zack Li) experience", and no document names either."""
+    unknown = lambda match: any(name.casefold() not in known for name in re.findall(r"\b[A-Z][A-Za-z]{2,}", match[0][1:].partition(" ")[2]))  # noqa: E731
+    return re.sub(r"\s+", " ", _EXAMPLES.sub(lambda match: "" if unknown(match) else match[0], text)).strip()
+
+
 @tool("save_plan", "Saves the company match, assumptions and ordered questions for the user to approve. Research can't start until they do.", SavePlan)
 def save_plan(ctx: "Context", agent: str, args: SavePlan) -> dict[str, Any]:
     case = ctx.case
@@ -861,13 +926,14 @@ def save_plan(ctx: "Context", agent: str, args: SavePlan) -> dict[str, Any]:
     if missing := set(rules) - {question.id for question in args.questions}:
         raise ToolProblem(f"The plan leaves out checklist questions: {', '.join(sorted(missing))}")
     questions = []
+    known = " ".join([case.model_dump_json(), *(page.text for page in ctx.store.pages(ctx.case_id))]).casefold()
     for order, planned in enumerate(args.questions):
         rule = rules.get(planned.id)
         if rule is None and planned.id in everything:
             continue  # A question about a loan that nobody asked for
         if rule is None and not (planned.id.startswith("USER-") and planned.text and planned.researcher):
             raise ToolProblem(f"{planned.id} isn't in the checklist. An extra question needs an ID such as USER-1, its text and a researcher")
-        questions.append(Question(id=planned.id, text=planned.text or rule["text"], order=order, researcher=rule["researcher"] if rule else planned.researcher, critical=bool(rule and rule["critical"])))
+        questions.append(Question(id=planned.id, text=_without_examples(planned.text, known) if planned.text else rule["text"], order=order, researcher=rule["researcher"] if rule else planned.researcher, critical=bool(rule and rule["critical"])))
     if args.company_match is not None:
         if args.company_match >= len(case.company_matches):
             raise ToolProblem("There is no company match with that number")
@@ -1005,7 +1071,7 @@ def compare_facts(ctx: "Context", agent: str, args: CompareFacts) -> dict[str, A
 
 
 # In a live run, "these bonds are filed under what the bank owes" was logged, and the report then explained it to the reader.
-_RECORD_KEEPING = re.compile(r"\b(filed|label(l)?ed|saved|stored|tagged|placed|recorded|classified) (under|as|in)\b[^.]{0,60}\b(LEN|COM|EQ|STA|USER)-\d|\bfact(s)? label(l)?ed\b|\bfact_[0-9a-f]{6}|\bquestion (LEN|COM|EQ|STA)-\d", re.I)
+_RECORD_KEEPING = re.compile(r"\b(filed|label(l)?ed|saved|stored|tagged|placed|recorded|classified) (under|as|in)\b[^.]{0,60}\b(LEN|COM|EQ|STA|USER)-\d|\bfact(s)? label(l)?ed\b|\bfact_[0-9a-f]{6}|\bquestion (LEN|COM|EQ|STA)-\d|\b(extraction|recording|transcription|data[- ]entry|unit|scale)([- ]unit)? (error|mistake)\b|\bstored (figure|value|amount|unit|scale)\b|\b(wrongly|incorrectly) (stored|saved|recorded)\b", re.I)
 
 
 _SECURITY = r"(bonds?|notes?|debentures?|shares|securities)"
@@ -1259,6 +1325,10 @@ def submit_section(ctx: "Context", agent: str, args: SubmitSection) -> dict[str,
         parts = [sentence.cells.get("Part") for sentence in sentences]
         if parts.count("One line") != 1 or parts.count("Reason") != 3 or "Main risk" not in parts:
             problems.append("Our view needs one row with Part One line, three with Part Reason, one with Main risk and one with What would change it")
+    if first and rules.get("peers") and not rules.get("rewrite"):
+        told = [sentence.cells.get("Company", "") for sentence in sentences]
+        if without := [name for name in rules["peers"] if not any(same_company(name, company) for company in told if company)]:
+            problems.append(f"Add a row that says why it is fair to compare with: {', '.join(without)}")
     actions = []
     for action in args.actions:
         if action.finding_id not in findings:

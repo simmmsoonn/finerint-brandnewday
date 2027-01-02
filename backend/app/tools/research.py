@@ -12,7 +12,7 @@ from urllib.parse import unquote, urljoin, urlsplit
 from pydantic import Field
 
 from ..agents.common import looks_like_orders
-from ..data.net import Blocked, ServiceError, blocked_site
+from ..data.net import Blocked, ServiceError, blocked_site, sends_on
 from ..data.reader import UNREAD_SCAN, Unreadable, file_date, html_blocks, html_pages, published_date, read_file
 from ..data.store import DuplicateDocument, NotFound
 from ..data.structure import structured
@@ -252,9 +252,13 @@ def _fetch(ctx: "Context", args: FetchPage) -> dict[str, Any]:
     for document in ctx.store.documents(ctx.case_id):
         if document.url == args.url or (document.kind == "filing" and document.url and _file_key(document.url) == _file_key(args.url)):
             return _stored(ctx, document.id, "This page is already stored")
+    if on_site((urlsplit(args.url).hostname or "").lower(), config()["search_engines"]) and not sends_on(args.url):
+        raise ToolProblem("A search engine's page isn't a source. Use web_search. If its credits are used up, work with the stored documents, open a page whose address you know, or report a gap")
     if by_hand_only(args.url):
         raise ToolProblem("This site doesn't allow automated collection. Use another source. The share price comes from the user")
     site = (urlsplit(args.url).hostname or "").lower()
+    if ctx.missing_pages[site] >= config()["limits"]["missing_pages_per_site"] and hit is None and args.url not in ctx.known_links and urlsplit(args.url).path.strip("/"):
+        raise ToolProblem(f"{ctx.missing_pages[site]} addresses on {site} didn't exist, so don't guess any more there. Open its home page or a link that a page gave you, use another source, or report a gap")
     try:
         if site in ctx.refused_sites:
             raise Blocked("This site has already refused automatic access in this run")
@@ -263,8 +267,13 @@ def _fetch(ctx: "Context", args: FetchPage) -> dict[str, Any]:
     except (Blocked, ServiceError) as error:
         if closed_to_us(error):
             ctx.refused_sites.add(site)
-        if hit and not blocked_site(args.url) and hit.extract:  # The search service's own extract still has a source and a link
-            return _store_web(ctx, args.url, f"{hit.title} (search extract)", hit.extract, hit.published, [hit.extract], note=f"The page itself couldn't be read ({error}), so the search extract was stored. It is a weak source: look for a second one before you rely on a figure from it")
+        if "doesn't exist" in str(error):
+            ctx.missing_pages[site] += 1
+        address = args.url if not sends_on(args.url) else getattr(error, "address", args.url)  # Where a search service's link led, even if that page doesn't let us in
+        if sends_on(address):
+            raise ToolProblem("This is a temporary link of a search service, and the page behind it couldn't be found. Use another source with its own address") from error
+        if hit and not blocked_site(address) and not by_hand_only(address) and hit.extract:  # The search service's own extract still has a source and a link
+            return _store_web(ctx, address, f"{hit.title} (search extract)", hit.extract, hit.published, [hit.extract], note=f"The page itself couldn't be read ({error}), so the search extract was stored. It is a weak source: look for a second one before you rely on a figure from it")
         raise
     kind = _kind_of(ctx, args.url, page.url)
     trusted = kind in ("regulator_record", "company_announcement", "marketing")
@@ -306,6 +315,7 @@ def _fetch(ctx: "Context", args: FetchPage) -> dict[str, Any]:
         if both:
             answer["search_extract_page_id"] = ctx.store.page_ids(ctx.case_id, answer["document_id"])[-1]
             answer["search_extract"] = seen[:1500]
+    ctx.known_links.update(link["url"] for link in links)
     return {**answer, "links_on_this_page": links} if links else answer
 
 
@@ -389,7 +399,8 @@ def is_annual_report(pages: list[str]) -> bool:
     """
     front = " ".join(pages[:12]).casefold()
     announced = re.search(r"(annual|interim|final|quarterly) results(\s+announcement)?", " ".join(pages[:2]).casefold())
-    return "annual report" in front and not announced and any(_AUDIT_REPORT.search(page) for page in pages)
+    cover = len(pages[0]) < 700 and "annual report" in pages[0].casefold() if pages else False  # A calendar behind the cover can name the interim results
+    return "annual report" in front and (cover or not announced) and any(_AUDIT_REPORT.search(page) for page in pages)
 
 
 def _store_file(ctx: "Context", url: str, title: str, content: bytes, result: Any, kind: str, published: date | None) -> dict[str, Any]:
@@ -448,7 +459,7 @@ def edgar_search(ctx: "Context", agent: str, args: EdgarSearch) -> dict[str, Any
         if not filings:
             raise ToolProblem(f"No annual report{f' for {args.year}' if args.year else ''} was filed with the SEC by {as_of}")
         filing = filings[0]
-        return {"stored": [_import_filing(ctx, filing, filing.main_document, "annual_report", f"Form {filing.form} for the year to {filing.period}")]}
+        return {"stored": [import_filing(ctx, filing, filing.main_document, "annual_report", f"Form {filing.form} for the year to {filing.period}")]}
     hits = _find_exhibits(ctx, cik, args)
     if not hits:
         raise ToolProblem("No matching filing was found by the cut-off date. Try other words, or another source")
@@ -456,7 +467,7 @@ def edgar_search(ctx: "Context", agent: str, args: EdgarSearch) -> dict[str, Any
     for hit in hits[:2]:
         filing = Filing(cik, hit["form"], date.fromisoformat(hit["filed"]), None, hit["accession"], hit["file"])
         kind = {"results": "results_announcement", "loan_agreement": "loan_agreement"}.get(args.kind) or _other_type(hit)
-        stored.append(_import_filing(ctx, filing, hit["file"], kind, f"Form {hit['form']} {hit['file_type']}, filed {hit['filed']}"))
+        stored.append(import_filing(ctx, filing, hit["file"], kind, f"Form {hit['form']} {hit['file_type']}, filed {hit['filed']}"))
     return {"stored": stored}
 
 
@@ -530,7 +541,7 @@ def _other_type(hit: dict[str, Any]) -> str:
     return "annual_report" if form in ANNUAL_FORMS and not exhibit.startswith("EX") else "company_announcement"
 
 
-def _import_filing(ctx: "Context", filing: Filing, name: str, document_type: str, title: str) -> dict[str, Any]:
+def import_filing(ctx: "Context", filing: Filing, name: str, document_type: str, title: str) -> dict[str, Any]:
     if not re.fullmatch(r"[\w.\-/]+", name):
         raise ToolProblem("This filing has an unusual file name and wasn't opened")
     url = f"{filing.folder}/{name}"

@@ -4,6 +4,7 @@ from __future__ import annotations
 import re
 from calendar import monthrange
 from collections import defaultdict
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 from decimal import Decimal
@@ -15,6 +16,7 @@ from pydantic import BaseModel, Field
 from ..rules.compare import compare
 from ..rules.engine import has_loan_request, is_secured
 from ..rules.figures import code, fact_amount, is_worked_out, one_row_of, same_company
+from ..rules.lacking import before, has, lacking, words_for, year_ends
 from ..rules.verdict import applies
 from ..data.quotes import find_quote, number_in_quote
 from ..schemas import Fact, Page, Question
@@ -28,15 +30,19 @@ if TYPE_CHECKING:
 
 
 def possible_differences(ctx: "Context") -> list[dict[str, Any]]:
-    """Code compares every pair of figures with the same name, period and scope, and sorts out rounding first."""
+    """Code compares every pair of figures with the same name, period and scope, and sorts out rounding first.
+
+    Two figures on one page are two rows of one table, such as two segments or two kinds of debt, so they never disagree. log_conflict refuses them too.
+    """
     groups: dict[tuple, list[Fact]] = defaultdict(list)
     for fact in ctx.store.facts(ctx.case_id):
         if fact.value is not None and not fact.item.startswith("covenant_") and same_company(fact.company, ctx.case.company.legal_name):
-            groups[(fact.item, fact.period_start, fact.period_end, fact.scope)].append(fact)
+            segment = re.sub(r"\W+", " ", (fact.text_value or "").casefold()).strip() if fact.scope == "segment" else None  # Games and adverts aren't the same figure
+            groups[(fact.item, fact.period_start, fact.period_end, fact.scope, segment)].append(fact)
     rates, found = stored_rates(ctx), []
     for facts in groups.values():
         for one, two in combinations(facts, 2):
-            if (one.page_id == two.page_id and one.quote == two.quote) or one_row_of(one, two) or one_row_of(two, one) or is_worked_out(one) or is_worked_out(two):
+            if one.page_id == two.page_id or one_row_of(one, two) or one_row_of(two, one) or is_worked_out(one) or is_worked_out(two):
                 continue
             result = compare([one], [two], rates)
             if not result.harmless and result.cause != "currency":
@@ -182,8 +188,13 @@ def confirm_events(ctx: "Context") -> None:
 
     Researchers sometimes tag a risk factor, or "no breach was reported", with the event's code.
     """
-    rules = event_rules()
-    tagged = [fact for fact in ctx.store.facts(ctx.case_id) if fact.event_rule and fact.id not in ctx.checked_events]
+    rules, price_day, tagged = event_rules(), ctx.case.intake.share_price_date, []
+    for fact in ctx.store.facts(ctx.case_id):
+        if fact.event_rule in ("13.24A", "13.50") and price_day and fact.period_end and price_day > fact.period_end:  # The shares have a price from after it, so they trade again
+            ctx.store.clear_event(ctx.case_id, fact.id)
+            ctx.say("cross_checker", f"Not counted as an event: {rules[fact.event_rule]['text']}. The shares traded again by {price_day}")
+        elif fact.event_rule and fact.id not in ctx.checked_events:
+            tagged.append(fact)
 
     def check(fact: Fact) -> None:
         answer = _ask_about_event(ctx, rules[fact.event_rule]["text"], fact.page_id, fact.quote)
@@ -211,7 +222,16 @@ def _figures(text: str) -> set[str]:
     return {number.rstrip("0").rstrip(".") if "." in number else number for number in found if float(number) > 31 and not re.fullmatch(r"(19|20)\d\d", number)}
 
 
-def confirm_passages(ctx: "Context") -> None:
+def confirm_early(ctx: "Context", role: str) -> None:
+    """Checks what one researcher saved while the others still work, so that it isn't all left for the end of the round.
+
+    Left for later: warning events, which another check looks at first, and facts from the news, which move to an official document that somebody may still bring.
+    """
+    sources = page_sources(ctx)
+    confirm_passages(ctx, lambda fact: fact.saved_by == f"researcher_{role}" and not fact.event_rule and fact.page_id in sources and sources[fact.page_id][0].tier in ("A", "B"))
+
+
+def confirm_passages(ctx: "Context", wanted: Callable[[Fact], bool] = lambda fact: True) -> None:
     """Checks that the page of each fact in words shows what the fact says, and moves the fact to the passage that does.
 
     In a live run, "no material penalty" cited a page about the audit opinion. The report then quoted the wrong passage, and one sentence
@@ -219,7 +239,7 @@ def confirm_passages(ctx: "Context") -> None:
     it there or on the closest pages. A fact from the news moves to an official document that has the same figures.
     """
     sources = page_sources(ctx)
-    facts = [fact for fact in ctx.store.facts(ctx.case_id) if fact.text_value and fact.id not in ctx.checked_facts and fact.saved_by != "code" and len(fact.text_value) > 12]
+    facts = [fact for fact in ctx.store.facts(ctx.case_id) if fact.text_value and fact.id not in ctx.checked_facts and fact.saved_by != "code" and len(fact.text_value) > 12 and wanted(fact)]
     ctx.checked_facts.update(fact.id for fact in facts)
     official = [(page, _figures(page.text)) for page in ctx.store.pages(ctx.case_id) if page.id in sources and sources[page.id][0].tier in ("A", "B")]
 
@@ -261,12 +281,13 @@ def confirm_passages(ctx: "Context") -> None:
             ctx.store.move_fact(ctx.case_id, fact.id, home.id, quote, words=trimmed(fact, home, first))
             return
         others = [ctx.store.page(ctx.case_id, hit.page_id) for hit in ctx.index.search(fact.text_value[:300], document_id=home.document_id, limit=4) if hit.page_id != home.id][:3]
-        for page in others:
-            answer = ask("check", fact, page)
+        with ThreadPoolExecutor(len(others) + 1, thread_name_prefix="passage") as pool:  # At the same time. The closest page still comes first
+            answers, last = [pool.submit(ask, "check", fact, page) for page in others], pool.submit(ask, "research", fact, home)
+        for page, answer in zip(others, [found.result() for found in answers]):
             if answer and answer.shown.lower().startswith(("all", "part")) and fits(fact, page, answer.better_quote):
                 ctx.store.move_fact(ctx.case_id, fact.id, page.id, answer.better_quote, words=trimmed(fact, page, answer))
                 return
-        second = ask("research", fact, home)
+        second = last.result()
         if second is not None and second.shown.lower().startswith("none") and not fact.event_rule:
             ctx.store.remove_fact(ctx.case_id, fact.id)
             ctx.say("cross_checker", f"Left out, because its source doesn't show it: {fact.text_value[:150]}")
@@ -317,18 +338,47 @@ def loose_ends(ctx: "Context") -> dict[str, list[Fact]]:
     return {"pending": pending[:3], "figures": figures[:6], "original": own[:3], "sale": [sold] if behind else []}
 
 
+def evidence_for(ctx: "Context", differences: list[dict[str, Any]]) -> dict[str, Any]:
+    """Every fact for the cross-checker, each source named once.
+
+    Figures of the company's own reports that code compared and found no difference in take one short line for each name, with all their periods. Everything else
+    comes whole, with its quote. In a live run the long form didn't fit, and the checker spent four turns and three minutes listing and reading it again.
+    """
+    sources, most = page_sources(ctx), config()["limits"]["facts_for_cross_checker"]
+    doubted = {fact_id for difference in differences for fact_id in (difference["first"], difference["second"])}
+    names: dict[str, str] = {}
+    listed: dict[str, dict[str, Any]] = {}
+    agreed: dict[str, dict[str, list[str]]] = defaultdict(lambda: defaultdict(list))
+    whole = []
+
+    def source(fact: Fact) -> str:
+        document, number = sources[fact.page_id]
+        if document.id not in names:
+            names[document.id] = f"S{len(names) + 1}"
+            listed[names[document.id]] = {"document_id": document.id, "title": document.title, "origin": document.origin, "tier": document.tier, "published_on": str(document.published_on)}
+        return f"{names[document.id]}, page {number}"
+
+    for fact in recent(ctx.store.facts(ctx.case_id), ctx.case.as_of_date):
+        own = fact.value is not None and fact.id not in doubted and fact.status != "disagrees" and not fact.event_rule and sources[fact.page_id][0].tier in ("A", "B") and same_company(fact.company, ctx.case.company.legal_name) and (not fact.text_value or fact.scope == "segment" or fact.saved_by == "code")
+        if own:
+            name = f"{fact.item}{f' of {fact.text_value}' if fact.scope == 'segment' else ''}, {' '.join(filter(None, [fact.currency, fact.scale if fact.scale != 'one' else fact.unit]))}"
+            agreed[fact.question_id][name].append(f"{' to '.join(str(day) for day in (fact.period_start, fact.period_end) if day) or 'no date'}: {fact.value} ({fact.id}, {source(fact)})")
+        else:
+            whole.append({name: value for name, value in describe_fact(fact, sources).items() if name not in ("origin", "tier", "published_on", "page_id")} | {"source": source(fact)})
+    return {"sources": listed, "facts": whole[:most], **({"facts_not_shown": len(whole) - most} if len(whole) > most else {}), "figures_that_agree": {question_id: {name: "; ".join(held) for name, held in found.items()} for question_id, found in agreed.items()}}
+
+
 def run_cross_check(ctx: "Context") -> None:
     ctx.say("cross_checker", "Comparing facts from different sources", "started")
     name_warnings(ctx)
     confirm_events(ctx)
     confirm_passages(ctx)
     log_deck_differences(ctx)
-    sources = page_sources(ctx)
     differences = possible_differences(ctx)
     questions = ctx.store.questions(ctx.case_id)
     counted = {question.id: evidence_status(ctx, question.id) for question in questions}
     user = as_json({**case_facts(ctx), "questions": [{"id": question.id, "text": question.text, "critical": question.critical, "facts": counted[question.id][2], "verified_allowed": counted[question.id][0]} for question in questions],
-                    "possible_differences_found_by_code": differences, "facts": [describe_fact(fact, sources) for fact in recent(ctx.store.facts(ctx.case_id), ctx.case.as_of_date)][:140],
+                    "possible_differences_found_by_code": differences, **evidence_for(ctx, differences),
                     "claims": [{"claim_id": claim.id, "question_id": claim.question_id, "text": claim.text, "key": claim.key, "label": claim.label, "quote": claim.quote[:300]} for claim in ctx.store.claims(ctx.case_id)],
                     "gaps": [{"question_id": gap.question_id, "item": gap.item, "reason": gap.reason} for gap in ctx.store.gaps(ctx.case_id)]})
     checked: set[str] = set()
@@ -395,6 +445,7 @@ def settle(ctx: "Context", differences: list[dict[str, Any]]) -> None:
                                settling_action=f"Ask the company to reconcile the two figures for {one.item.replace('_', ' ')}")
     if ctx.round > 1:
         ask_for_key_figures(ctx)
+        note_missing_cash(ctx)
     gaps = {gap.question_id for gap in ctx.store.gaps(ctx.case_id)}
     for question in ctx.store.questions(ctx.case_id):
         may_verify, open_conflict, count = evidence_status(ctx, question.id)
@@ -442,7 +493,7 @@ def worth_another_round(ctx: "Context") -> bool:
     """Search again only while rounds are left and something that decides the case is open."""
     if ctx.round >= config()["limits"]["research_rounds"] or ctx.out_of_time():
         return False
-    if ctx.round == 1 and (missing_key_figures(ctx) or missing_interim(ctx) or any(loose_ends(ctx).values())):
+    if ctx.round == 1 and (missing_key_figures(ctx) or missing_interim(ctx) or missing_history(ctx) or any(loose_ends(ctx).values())):
         return True
     return any(question.critical and question.status not in ("verified", "single_source") for question in relevant_questions(ctx))
 
@@ -526,9 +577,9 @@ def missing_interim(ctx: "Context") -> tuple[str, list[str]] | None:
         end = date(end.year, end.month, monthrange(end.year, end.month)[1])
         if end > case.as_of_date or not any(document.published_on is None or document.published_on > closed for document in papers):
             return None
-    before = [fact for fact in mine if length(fact) and length(fact) < 350 and 350 <= (end - fact.period_end).days <= 380]
+    earlier = [fact for fact in mine if length(fact) and length(fact) < 350 and 350 <= (end - fact.period_end).days <= 380]
     now_missing = [item for item in _HALF if item in have and not any(fact.item == item and fact.period_end == end for fact in parts)]
-    then_missing = [item for item in _HALF if item in have and not any(fact.item == item for fact in before)]
+    then_missing = [item for item in _HALF if item in have and not any(fact.item == item for fact in earlier)]
     at_end = {fact.item for fact in mine if fact.period_end == end}
     sheet = [names[0] for names in _AT_DATE if set(names) & have and not set(names) & at_end]
     if not (now_missing or then_missing or sheet):
@@ -536,6 +587,61 @@ def missing_interim(ctx: "Context") -> tuple[str, list[str]] | None:
     wanted = [*(f"{item} for the months from {closed + timedelta(days=1)} to {end}" for item in now_missing), *(f"{item} for the same months a year earlier" for item in then_missing), *(f"{item} at {end}" for item in sheet)]
     where = "; ".join(f"document_id {document.id} ({document.title[:80]})" for document in papers[:3])
     return f"The ratios need the last 12 months, and these interim figures aren't saved yet. Read them from {where}. An interim statement prints both years side by side: {'; '.join(wanted)}", list(dict.fromkeys([*now_missing, *then_missing, *sheet]))
+
+
+def missing_history(ctx: "Context") -> tuple[str, list[str]] | None:
+    """Figures of the last three full years, of the newest quarter, and of the ratios that every report shows, if they aren't stored (A4.2, E1, A4.7).
+
+    (A brief for the researcher, the figure names), or None. A report prints two years, so the third one comes from a five-year summary or the report before.
+    """
+    case, rule = ctx.case, config()["history_figures"]
+    if case.company_type != "ordinary" or case.goal not in ("lender", "equity"):
+        return None
+    sources = page_sources(ctx)
+    mine = [fact for fact in ctx.store.facts(ctx.case_id) if fact.value is not None and fact.scope == "group" and same_company(fact.company, case.company.legal_name) and sources[fact.page_id][0].tier in ("A", "B")]
+    ends, parts, names = year_ends(mine, case.company.legal_name), [], []
+    if not ends:
+        return None
+    usual = {fact.item for fact in mine if fact.period_end == ends[0]}
+    older = before(ends[0], rule["years"] - 1)
+    filed = bool(case.company.cik)  # Code has read four years of every figure from the SEC's own data, so an agent wouldn't find more
+    if gone := [item for item in rule["items"] if item in usual and not filed and not has(mine, item, older)]:
+        parts.append(f"The third year back is missing: {', '.join(words_for(item, older) for item in gone)}. A five-year or financial summary in the annual report has some of them, and the annual report for {older.year + 1} or {older.year} has the rest")
+        names += gone
+    quarter = [fact for fact in mine if fact.item in rule["quarter"] and fact.period_start and 80 <= (fact.period_end - fact.period_start).days <= 100 and fact.period_end > ends[0]]
+    papers = [document for document in ctx.store.documents(ctx.case_id) if document.document_type == "results_announcement" and document.tier in ("A", "B") and document.published_on and (document.published_on - ends[0]).days > 100]
+    if papers and not filed and (gone := [item for item in rule["quarter"] if not any(fact.item == item for fact in quarter)]):
+        newest = max(papers, key=lambda document: document.published_on)
+        parts.append(f"From document_id {newest.id} ({newest.title[:80]}), the newest quarter with the same quarter a year earlier, each as its own fact with period_start and period_end: {', '.join(gone)}")
+        names += gone
+    found = {pair for needs in lacking(case.goal, case.company_type, case.company.legal_name, mine).values() for pair in needs if pair[1] is None or pair[1] >= before(ends[0], 1)}
+    if found:
+        parts.append(f"These figures are normally in the annual report, and a ratio needs each one: {'; '.join(sorted(words_for(item, end) for item, end in found))}")
+        names += [item for item, _ in found]
+    return (". ".join(parts), list(dict.fromkeys(names))) if parts else None
+
+
+def note_missing_cash(ctx: "Context") -> None:
+    """A change in working capital that no source prints is a gap with its period, never an estimate (A4.7). Without it, the value of the shares is less certain."""
+    case = ctx.case
+    if case.goal != "equity" or case.company_type != "ordinary":
+        return
+    sources = page_sources(ctx)
+    mine = [fact for fact in ctx.store.facts(ctx.case_id) if fact.value is not None and fact.period_start and fact.period_end and fact.scope == "group" and same_company(fact.company, case.company.legal_name) and sources[fact.page_id][0].tier in ("A", "B")]
+    home = next((rule["id"] for rule in checklist(case.goal) if "working_capital_change" in figures_for(rule, case.company_type)), None)
+    if home is None or home not in {question.id for question in ctx.store.questions(ctx.case_id)}:
+        return
+    have = {fact.period_end for fact in mine if fact.item == "working_capital_change"}
+    known = {gap.item for gap in ctx.store.gaps(ctx.case_id)}
+    cash = [fact for fact in mine if fact.item == "operating_cash_flow"]
+    whole = [fact for fact in cash if 350 <= (fact.period_end - fact.period_start).days <= 380]
+    newest = max((fact.period_end for fact in whole), default=None)
+    wanted = [fact for fact in whole if newest and (newest - fact.period_end).days <= 370] + [fact for fact in cash if newest and fact.period_end > newest and abs((fact.period_start - newest).days) <= 3]
+    for fact in sorted({fact.period_end: fact for fact in wanted}.values(), key=lambda fact: fact.period_end, reverse=True):
+        part = fact not in whole
+        item = f"Change in working capital for {'the months' if part else 'the year'} to {fact.period_end.day} {fact.period_end:%B %Y}"
+        if fact.period_end not in have and item not in known:
+            ctx.store.add_gap(ctx.case_id, question_id=home, item=item, reason="not_disclosed" if part else "not_found", tried=["The notes to the accounts"], request="Provide the note that goes from profit to cash generated from operations for this period")
 
 
 def reconciliation_pages(ctx: "Context") -> list[tuple[Page, str]]:

@@ -25,6 +25,11 @@ if TYPE_CHECKING:
     from ..agents.context import Context
 
 log = logging.getLogger("finerint")
+def thinking_of(options: dict[str, Any]) -> str:
+    """How much the model may think on this call, in one word. Without a setting the model chooses itself, and a trace that showed nothing looked like a mistake."""
+    return "off" if options.get("enable_thinking") is False else str(options.get("reasoning_effort") or "model default")
+
+
 KINDS = ("input", "output", "total", "reasoning", "cached")
 READER = "reader"  # Copies scanned uploads into text, so nothing it says may be written down
 
@@ -49,6 +54,7 @@ class Scope:
     span: Any = None
     turns: int = 0
     tools: int = 0
+    wrong: int = 0  # Tool calls that were refused or failed
     tokens: dict[str, int] = field(default_factory=lambda: defaultdict(int))
 
 
@@ -72,6 +78,8 @@ class Trace:
         self._lock, self._began, self._number = threading.Lock(), time.monotonic(), 0
         self._agents: dict[str, dict[str, Any]] = defaultdict(lambda: defaultdict(int))
         self._tools: dict[str, int] = defaultdict(int)
+        self._tool_errors: dict[str, int] = defaultdict(int)
+        self._setups: dict[str, set[tuple[str, str]]] = defaultdict(set)  # The models and thinking levels each agent really used
         self._root: Any = None
         self._node: Scope | None = None
         self._earlier = 0.0  # Seconds of the parts before a pause
@@ -120,6 +128,7 @@ class Trace:
         for line in earlier:
             if line.get("event") in ("llm", "llm_error"):
                 self._count(line.get("agent", ""), line.get("tokens") or {}, line.get("seconds", 0), failed=line["event"] == "llm_error")
+                self._setups[line.get("agent", "")].add((line.get("model", ""), (line.get("settings") or {}).get("reasoning") or thinking_of(line.get("settings") or {})))
             elif line.get("event") in ("tool", "tool_error"):
                 self._count_tool(line.get("agent", ""), line.get("tool", ""), failed=line["event"] == "tool_error")
         self._number = max((line.get("seq", 0) for line in earlier), default=0)
@@ -133,13 +142,14 @@ class Trace:
         part = round(time.monotonic() - self._began, 3)
         with self._lock:
             agents = {name: {key: round(value, 3) if isinstance(value, float) else value for key, value in used.items()} for name, used in sorted(self._agents.items())}
-            tools = dict(sorted(self._tools.items()))
+            tools, wrong = dict(sorted(self._tools.items())), {name: count for name, count in sorted(self._tool_errors.items()) if count}
+            setups = {name: [{"model": model, "reasoning": reasoning} for model, reasoning in sorted(used)] for name, used in sorted(self._setups.items())}
         total = {kind: sum(used.get(kind, 0) for used in agents.values()) for kind in KINDS}
         fields = {"status": status, "reason": self.clean.text(reason) if reason else None, "error_type": error_type, "seconds": round(self._earlier + part, 3), "part_seconds": part, "tokens": total, "tokens_by_agent": agents, "llm_calls": sum(used.get("llm_calls", 0) for used in agents.values()),
-                  "llm_errors": sum(used.get("llm_errors", 0) for used in agents.values()), "tool_calls": sum(tools.values()), "tool_errors": sum(used.get("tool_errors", 0) for used in agents.values()), "tool_calls_by_name": tools}
+                  "llm_errors": sum(used.get("llm_errors", 0) for used in agents.values()), "tool_calls": sum(tools.values()), "tool_errors": sum(used.get("tool_errors", 0) for used in agents.values()), "tool_calls_by_name": tools, "tool_errors_by_name": wrong, "models_by_agent": setups}
         self._write("run_pause" if status == "paused" else "run_end", **fields)
         bad = status == "failed"
-        self._end_span(self._root, output={name: fields[name] for name in ("status", "seconds", "llm_calls", "llm_errors", "tool_calls", "tool_errors")}, metadata={"tokens": total, "tool_calls_by_name": tools}, level="ERROR" if bad else None, status_message=(error_type or "failed") if bad else None)
+        self._end_span(self._root, output={name: fields[name] for name in ("status", "seconds", "llm_calls", "llm_errors", "tool_calls", "tool_errors")}, metadata={"tokens": total, "tool_calls_by_name": tools, "tool_errors_by_name": wrong, "models_by_agent": setups, "used_by_agent": agents}, level="ERROR" if bad else None, status_message=(error_type or "failed") if bad else None)
         if self._file:
             self._file.close()
         if self._langfuse:
@@ -178,9 +188,9 @@ class Trace:
             raise
         finally:
             _scope.reset(token)
-            used = {"steps": scope.turns, "tool_calls": scope.tools, "tokens": dict(scope.tokens)}
+            used = {"steps": scope.turns, "tool_calls": scope.tools, "tool_errors": scope.wrong, "tokens": dict(scope.tokens)}
             self._write("agent_end", agent=name, role=role, seconds=round(time.monotonic() - began, 3), ok=wrong is None, ended_because=None if wrong else outcome["ended_because"], error_type=wrong, **used)
-            self._end_span(scope.span, output=used, level="ERROR" if wrong else None, status_message=wrong)
+            self._end_span(scope.span, output={**used, "seconds": round(time.monotonic() - began, 3), "ended_because": None if wrong else outcome["ended_because"]}, level="ERROR" if wrong else None, status_message=wrong)
 
     def note(self, agent: str, message: str, kind: str | None) -> None:
         """What an agent or a check reported on its way: findings of critics, routing and decisions."""
@@ -194,11 +204,11 @@ class Trace:
             scope.turns += 1
         size = sum(len(str(message.get("content") or "")) for message in messages)
         summary = {"messages": len(messages), "characters": size, "tools_offered": len(options.get("tools") or [])}
-        settings = {name: value for name, value in options.items() if name in ("reasoning_effort", "enable_thinking", "max_tokens", "temperature")}
+        settings = {"reasoning": thinking_of(options), "max_tokens": options.get("max_tokens", config()["model_call"]["max_tokens"]), **{name: value for name, value in options.items() if name in ("reasoning_effort", "enable_thinking", "temperature")}}
         hidden = agent == READER
         prompt = {**summary, **({"content": UPLOADED} if hidden else {"content": self._safe(messages)} if self._settings.log_full else {"last": self._safe({"role": messages[-1].get("role"), "content": messages[-1].get("content")}, most=400)} if messages else {})}
-        line = {"agent": agent, "role": role, "model": model, "step": scope.turns if scope else None, "attempt": attempt, "settings": settings or None, "prompt": prompt}
-        span = self._start_span(f"{agent} model call", "generation", model=model, metadata={**summary, "role": role, "attempt": attempt}, model_parameters={name: str(value) for name, value in settings.items()} or None, input=None if hidden else self._words(messages[-4:]) or summary)
+        line = {"agent": agent, "role": role, "model": model, "step": scope.turns if scope else None, "attempt": attempt, "settings": settings, "prompt": prompt}
+        span = self._start_span(f"{agent} model call", "generation", model=model, metadata={**summary, "role": role, "attempt": attempt}, model_parameters={name: str(value) for name, value in settings.items()}, input=None if hidden else self._words(messages[-4:]) or summary)
         return Open(self, line, span, scope)
 
     def llm_end(self, call: Open, reply: Any) -> None:
@@ -206,12 +216,12 @@ class Trace:
         asked = [{"tool": item.name, "arguments": self._arguments(item.arguments)} for item in reply.calls]
         if reply.reasoning and not hidden:
             self._write("thinking", agent=agent, role=call.line["role"], step=call.line["step"], characters=len(reply.reasoning), text=self._safe(reply.reasoning, most=4000))
-        self._write("llm", **call.line, seconds=call.seconds, tokens=tokens, finish_reason=reply.finish, reply={"characters": len(reply.text), "text": UPLOADED if hidden else self._safe(reply.text, most=1500), "tool_calls": asked})
+        self._write("llm", **call.line, seconds=call.seconds, waited_seconds=reply.waited, tokens=tokens, finish_reason=reply.finish, reply={"characters": len(reply.text), "text": UPLOADED if hidden else self._safe(reply.text, most=1500), "tool_calls": asked})
         self._used(call, tokens)
         output = {"characters": len(reply.text), "tool_calls": [item.name for item in reply.calls]}
         if self._settings.langfuse_content and not hidden:
             output |= {"text": self._words(reply.text), "tool_calls": self._words(asked)}
-        self._end_span(call.span, output=output, usage_details=usage_details(tokens), metadata={"finish_reason": reply.finish, "seconds": call.seconds})
+        self._end_span(call.span, output=output, usage_details=usage_details(tokens), metadata={"finish_reason": reply.finish, "seconds": call.seconds, "waited_seconds": reply.waited})
 
     def llm_error(self, call: Open, error: BaseException, usage: Any = None) -> None:
         tokens, code = tokens_of(usage), getattr(error, "status_code", None)
@@ -220,6 +230,8 @@ class Trace:
         self._end_span(call.span, level="ERROR", status_message=self._words(str(error)) or f"{type(error).__name__}{f' {code}' if code else ''}", usage_details=usage_details(tokens))
 
     def _used(self, call: Open, tokens: dict[str, int], failed: bool = False) -> None:
+        with self._lock:
+            self._setups[call.line["agent"]].add((call.line["model"], call.line["settings"]["reasoning"]))
         self._count(call.line["agent"], tokens, call.seconds, failed)
         if call.scope:
             for kind, count in tokens.items():
@@ -259,6 +271,8 @@ class Trace:
         self._count_tool(call.line["agent"], call.line["tool"], failed=problem is not None)
         links = cited(given if isinstance(given, dict) else {}, result)
         if problem is not None:
+            if call.scope:
+                call.scope.wrong += 1
             code = getattr(problem, "status_code", None)
             self._write("tool_error", **call.line, seconds=call.seconds, result={"ok": False, "data": None, "citations": links, "error": self.clean.text(str(result.get("error") or problem))[:4000]}, error=self.clean.text(str(problem))[:4000], error_type=type(problem).__name__, status_code=code, tokens={"input": 0, "output": 0, "total": 0})
             self._end_span(call.span, level="ERROR", status_message=self._words(str(problem)) or type(problem).__name__, output={"ok": False})
@@ -271,6 +285,7 @@ class Trace:
             self._tools[name] += 1
             self._agents[agent]["tool_calls"] += 1
             self._agents[agent]["tool_errors"] += failed
+            self._tool_errors[name] += failed
 
 
 class _Quiet:
@@ -326,7 +341,7 @@ def start_of(ctx: "Context") -> dict[str, Any]:
     words = {"lender": "Check this borrower before we lend", "equity": "Check this listed share before we buy", "startup": "Check this start-up before we invest"}[case.goal]
     uploads = [{"document_id": document.id, "title": document.title, "type": document.document_type, "tier": document.tier, "pages": document.page_count, "published_on": document.published_on} for document in ctx.store.documents(ctx.case_id) if document.kind == "upload"]
     return {"request": {"text": f"{words}: {case.company.legal_name}", "as_of_date": str(case.as_of_date), "stage": case.stage, "answers": case.intake.model_dump(exclude_none=True)}, "uploaded_documents": uploads, "rule_version": rules["rule_version"],
-            "models": dict(rules["models"]), "model_options": rules.get("model_options"), "model_call": {name: str(value) for name, value in rules["model_call"].items()}, "limits": {name: str(value) for name, value in rules["limits"].items()}}
+            "models": dict(rules["models"]), "model_options": rules.get("model_options"), "agent_options": rules.get("agent_options"), "model_call": {name: str(value) for name, value in rules["model_call"].items()}, "limits": {name: str(value) for name, value in rules["limits"].items()}}
 
 
 @contextmanager

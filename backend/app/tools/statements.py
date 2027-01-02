@@ -15,11 +15,11 @@ from decimal import Decimal
 from ..data.structure import money_of, plain_row, without_sidebar
 
 _MONTHS = ("january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december")
-_DAY = rf"(?:(?P<m1>{'|'.join(_MONTHS)})\s+(?P<d1>\d{{1,2}})|(?P<d2>\d{{1,2}})\s+(?P<m2>{'|'.join(_MONTHS)}))"
+_DAY = rf"(?:(?P<m1>{'|'.join(_MONTHS)})\s+(?P<d1>\d{{1,2}})|(?<!\d)(?P<d2>\d{{1,2}})\s+(?P<m2>{'|'.join(_MONTHS)}))"
 _KINDS = (("income", r"statements?\s+of\s+(?:profit\s+(?:or|and)\s+loss|comprehensive\s+income|income|operations)|income\s+statements?"), ("balance", r"statements?\s+of\s+financial\s+position|balance\s+sheets?"), ("cash", r"statements?\s+of\s+cash\s+flows?|cash\s+flow\s+statements?"))
 _MONEY = re.compile(r"(?P<currency>HK\$|US\$|RMB|HKD|USD|CNY)\s*(?:[’'‘`]\s*000|[’'‘`(]?\s*(?P<word>thousands?|millions?|billions?|m\b|mn\b)|in\s+(?P<later>thousands?|millions?))", re.I)
 _CURRENCY = {"HK$": "HKD", "US$": "USD", "CNY": "RMB"}
-_NUMBER = r"\(?\d{1,3}(?:,\d{3})+\)?|\(?\d+(?:\.\d+)?\)?|[–—-]"
+_NUMBER = r"\(?\d{1,3}(?:,\d{3})+(?:\.\d+)?\)?|\(?\d+(?:\.\d+)?\)?|[–—-]"
 _ROW = re.compile(rf"^(?P<label>[^\d]*?[A-Za-z)][^\d]*?)\s+(?:(?:\d{{1,2}}(?:\([a-z]+\))?(?:\s*(?:,|and|&)\s*\d{{1,2}})?)\s+)?(?P<now>{_NUMBER})\s+(?P<before>{_NUMBER})$")
 
 # What the business wrote off on its assets. Writing off the costs of a loan is interest, and a grant or a discount is income
@@ -37,20 +37,20 @@ _LINES: tuple[tuple[str, str | None, str, str], ...] = (
     ("income", None, r"(bank )?interest income|finance income", "_interest_income"),
     ("income", None, r"(?!.*comprehensive)share of .*(associat.*joint venture|joint venture.*associat).*", "_share_of_both"),
     ("income", None, r"(?!.*comprehensive)share of .*associat.*", "_share_of_associates"), ("income", None, r"(?!.*comprehensive)share of .*joint venture.*", "_share_of_ventures"),
-    ("income", None, r"finance (costs?|expenses?)|interest expenses?", "interest_expense"),
+    ("income", None, r"financ(e|ing) (costs?|expenses?)|interest expenses?", "interest_expense"),
     ("income", None, r"(profit|loss|\(loss\)/profit|profit/\(loss\)) before (income )?tax(ation)?", "pre_tax_profit"),
     ("income", None, r"(income tax( expense| charge)?|taxation( charge)?|tax (expense|charge))", "income_tax_expense"),
     ("income", None, r"(net )?(profit|loss|\(loss\)/profit|profit/\(loss\)) for the (year|period)", "net_profit"),
     ("income", None, r"(net )?(profit|loss) for the (year|period) attributable to (owners|equity (share)?holders|(equity )?shareholders) of the company", "net_profit_attributable"),
     ("balance", None, r"total assets", "total_assets"), ("balance", None, r"total current assets", "current_assets"), ("balance", None, r"total non-current assets", "_noncurrent_assets"), ("balance", None, r"total non-current liabilities", "_noncurrent_liabilities"), ("balance", None, r"total current liabilities", "current_liabilities"),
-    ("balance", None, r"total liabilities", "total_liabilities"), ("balance", None, r"total equity|net assets|equity attributable to (owners|shareholders) of the company and total equity", "total_equity"), ("balance", None, r"inventories", "inventory"), ("balance", None, r"trade receivables(, net)?", "receivables"),
+    ("balance", None, r"total liabilities", "total_liabilities"), ("balance", None, r"total equity|net assets|equity attributable to (owners|shareholders) of the company and total equity", "total_equity"), ("balance", None, r"inventories", "inventory"), ("balance", None, r"(trade|accounts) receivables?(, net)?", "receivables"),
     ("balance", None, r"trade payables", "payables"), ("balance", None, r"goodwill", "goodwill"),
     ("balance", None, r"(bank balances and cash|cash and cash equivalents|cash and bank balances|bank and cash balances|bank balances, deposits and cash)", "cash_unrestricted"),
-    ("balance", "current liabilities", r"((bank|interest-bearing|bank and other|other|unsecured|secured)?\s*borrowings?|bank loans( and other borrowings)?|interest-bearing bank (and other )?borrowings)", "short_term_borrowings"),
-    ("balance", "non-current liabilities", r"((bank|interest-bearing|bank and other|other|unsecured|secured)?\s*borrowings?|bank loans( and other borrowings)?|interest-bearing bank (and other )?borrowings)", "long_term_borrowings"),
+    ("balance", "current liabilities", r"((bank|interest-bearing|bank and other|other|unsecured|secured)?\s*borrowings?|bank loans( and other borrowings)?|interest-bearing bank (and other )?borrowings|short[- ]term (bank )?borrowings)", "short_term_borrowings"),
+    ("balance", "non-current liabilities", r"((bank|interest-bearing|bank and other|other|unsecured|secured)?\s*borrowings?|bank loans( and other borrowings)?|interest-bearing bank (and other )?borrowings|long[- ]term (bank )?borrowings)", "long_term_borrowings"),
     ("balance", None, r"(un)?secured (bank )?(borrowings|loans)\W+due within one year", "short_term_borrowings"), ("balance", None, r"(un)?secured (bank )?(borrowings|loans)\W+due after one year", "long_term_borrowings"),
     ("balance", "current liabilities", r"lease liabilities", "lease_liabilities_due_12m"), ("balance", "non-current liabilities", r"lease liabilities", "lease_liabilities_noncurrent"),
-    ("cash", None, r"net cash (generated |inflow |provided )?(from|by) operating activities|net cash (generated from|from)/\(used in\) operating activities|net cash (in)?flows? (generated |provided )?(from|by) operating activities", "operating_cash_flow"),
+    ("cash", None, r"net cash (generated |inflow |provided )?(from|by) operating activities|net cash (used in|\(used in\)/(generated )?from) operating activities|net cash (generated from|from)/\(used in\) operating activities|net cash (in)?flows? (generated |provided )?(from|by) operating activities", "operating_cash_flow"),
     ("cash", "operating activities", r"(finance costs?|interest expenses?)", "interest_expense"),
     ("cash", None, r"(income |profits )?tax(es)? paid|income tax paid.*", "cash_tax"), ("cash", None, r"dividends? paid( to (?!.*(non.?controlling|minority|holders? of perpetual)).*)?", "dividends_paid"),
     ("cash", None, r"dividends? received from (associates|joint ventures|an associate|a joint venture|associates and joint ventures).*", "associate_dividends_received"),
@@ -61,14 +61,14 @@ _LINES: tuple[tuple[str, str | None, str, str], ...] = (
 _PARTS: tuple[tuple[str, str, str], ...] = (
     ("financing activities", r"(interim |final |special )?(dividends?|distributions?) (paid|made)?.*(?<!received)", "dividends_and_distributions"),
     ("operating activities", _WRITTEN_OFF_ROW, "depreciation_amortisation"), ("operating activities", INTANGIBLES_ROW, "impairment_of_intangibles"),
-    ("investing activities", r"((purchases?|additions?|payments?|acquisitions?|prepayments?) (of|to|for|on)( the)?( (purchases?|acquisitions?|additions?) (of|to))?( obtaining)? (?!.*(subsidiar|associate|joint venture|business|financial|investments?\b))(.*(property|plant|equipment|construction[- ]in[- ]progress|intangible|land use|leasehold land|right-of-use|software|investment propert)).*|capital expenditures?( paid)?)", "capital_spending"),
+    ("investing activities", r"((refunds? (of|from)\s*/\s*)?\(?(purchases?|additions?|payments?|acquisitions?|prepayments?) (of|to|for|on)(\s*(/|and)\s*\(?(purchases?|additions?|payments?|acquisitions?|prepayments?|deposits?) (of|to|for|on))*\)?( the)?( (purchases?|acquisitions?|additions?) (of|to))?( obtaining)? (?!.*(subsidiar|associate|joint venture|business|financial|investments?\b(?! propert)))(.*(property|plant|equipment|construction[- ]in[- ]progress|intangible|land use|leasehold land|right-of-use|software|investment propert)).*|capital expenditures?( paid)?)", "capital_spending"),
 )
 # Money that customers paid in advance stands among the current and among the non-current liabilities. Only both together are the figure
 _ADVANCES = re.compile(r"contract liabilities|deferred (revenue|income from customers)|(receipts?|payments? received|deposits? received|advances? received) in advance( from customers)?|(advances?|deposits?|receipts? in advance)( received)? from customers|customers?[’']? (deposits|advances)|advance payments from customers", re.I)
 _CLOSING = re.compile(r"(?:total )?(non-current assets|current assets|non-current liabilities|current liabilities)", re.I)
 _OF_SECTION = {"current assets": "current_assets", "current liabilities": "current_liabilities", "non-current assets": "_noncurrent_assets", "non-current liabilities": "_noncurrent_liabilities"}
 # Debt that stands in several rows of a balance sheet: bank loans, and bonds or notes beside them. Together they are the company's short-term or long-term debt.
-_LOANS = r"(((bank|interest-bearing|bank and other|other|unsecured|secured)?\s*borrowings?)|bank loans( and other borrowings)?|interest-bearing bank (and other )?borrowings)"
+_LOANS = r"(((bank|interest-bearing|bank and other|other|unsecured|secured)?\s*borrowings?)|bank loans( and other borrowings)?|interest-bearing bank (and other )?borrowings|(current (portion|maturities|part) of )?(long|short)[- ]term (bank )?(borrowings|loans))"
 # Some companies print a name or a year before it, such as "2025 ABC Convertible Bonds"
 _BONDS = r"(?!.*\b(component|derivatives?|interest|options?|fair value|of)\b)([\w&.'’-]+\s+){0,3}(convertible|exchangeable|senior|guaranteed)\s+(notes|bonds|debentures)( payable)?|((senior|medium[- ]term|convertible|exchangeable|guaranteed|unsecured|corporate)\s+)*(notes|bonds|debentures)( payable)?|bonds and notes( payable)?|notes and bonds( payable)?|debt securities( issued)?"
 _POSITIVE = {"cost_of_sales", "interest_expense", "depreciation_amortisation", "capital_spending", "cash_tax", "dividends_paid", "interest_paid", "interest_received", "lease_payments", "associate_dividends_received"}
@@ -149,8 +149,13 @@ def _kind(head: str) -> str | None:
 
 
 def _money(text: str) -> tuple[str, str] | None:
-    found = money_of(text)
-    return (found["currency"], found["scale"]) if found else None
+    if found := money_of(text):
+        return found["currency"], found["scale"]
+    if re.search(r"thousand|million|billion|\b000\b", text, re.I):
+        return None  # A scale that can't be read isn't whole dollars
+    # "(Expressed in United States dollars unless otherwise indicated)": whole dollars
+    whole = re.search(r"expressed in (United States|US|U\.S\.|Hong Kong) dollars|expressed in (renminbi)", text, re.I)
+    return ("RMB" if whole[2] else "HKD" if whole[1].lower().startswith("hong") else "USD", "one") if whole else None
 
 
 # An interim income statement often has four columns: the newest quarter of both years, then the half-year or the nine months of both years. The longer one is used
@@ -160,8 +165,8 @@ _FOUR = re.compile(rf"^(?P<label>.*?)\s+(?P<shorter>(?:{_NUMBER})\s+(?:{_NUMBER}
 _EACH = re.compile(rf"^(?P<label>.*?)\s+(?P<a>{_NUMBER})\s+(?P<b>{_NUMBER})\s+(?P<c>{_NUMBER})\s+(?P<d>{_NUMBER})$")
 
 
-def _every_other(rows: list[str]) -> list[str] | None:
-    """Columns printed as quarter, half-year, quarter, half-year, under the years 2026 2026 2025 2025. Keeps the longer period of both years."""
+def _every_other(rows: list[str], *, quarter: bool = False) -> list[str] | None:
+    """Columns printed as quarter, half-year, quarter, half-year, under the years 2026 2026 2025 2025. Keeps the longer period of both years, or only the quarter."""
     years = next((place for place, row in enumerate(rows[:30]) if len(found := re.findall(r"\b(20\d\d)\b", row)) == 4 and found[0] == found[1] and found[2] == found[3] and int(found[0]) == int(found[2]) + 1), None)
     if years is None:
         return None
@@ -170,24 +175,26 @@ def _every_other(rows: list[str]) -> list[str] | None:
     last = [size[span] for span in spans[-4:]]
     if len(last) < 4 or last[:2] != last[2:] or last[0] == last[1]:
         return None
-    kept = ("a", "c") if last[0] > last[1] else ("b", "d")
-    longer, short = max(last), []
+    if quarter and 3 not in last:
+        return None
+    kept = ("a", "c") if (last[0] > last[1]) != quarter else ("b", "d")
+    length, short = min(last) if quarter else max(last), []
     for place, row in enumerate(rows):
         found = _EACH.match(row)
         if place == years:
             numbers = re.findall(r"\b20\d\d\b", row)
             short.append(f"{numbers[0]} {numbers[2]}")
         elif place < years and re.search(r"months?\s+ended", row, re.I) and len(re.findall(r"months?\s+ended", row, re.I)) > 1:
-            short.append(f"{longer} months ended")
+            short.append(f"{length} months ended")
         else:
             short.append(f"{found['label']} {found[kept[0]]} {found[kept[1]]}" if found and place > years else row)
     return short
 
 
-def _two_columns(rows: list[str]) -> list[str] | None:
-    """The rows with only the last two of four columns. None if the page doesn't have four."""
+def _two_columns(rows: list[str], *, quarter: bool = False) -> list[str] | None:
+    """The rows with only the longer period of four columns, or only the quarter. None if the page doesn't have four."""
     head = "\n".join(rows[:30])
-    if mixed := _every_other(rows):
+    if mixed := _every_other(rows, quarter=quarter):
         return mixed
     years = next((place for place, row in enumerate(rows[:30]) if len(found := re.findall(r"\b(20\d\d)\b", row)) == 4 and found[:2] == found[2:] and int(found[0]) == int(found[1]) + 1), None)
     if years is None or not re.search(r"three\s+months\s+ended", head, re.I) or not re.search(r"(six|nine)\s+months\s+ended", head, re.I):
@@ -196,13 +203,19 @@ def _two_columns(rows: list[str]) -> list[str] | None:
     # Only the words right above the columns count: a title can say "for the three and six months ended" in any order
     above = "\n".join(rows[:years])
     place_of = lambda words: max((match.start() for match in re.finditer(words, above, re.I)), default=-1)  # noqa: E731
-    last = place_of(r"three\s+months\s+ended") < place_of(r"(six|nine)\s+months\s+ended")
+    last = (place_of(r"three\s+months\s+ended") < place_of(r"(six|nine)\s+months\s+ended")) != quarter
     short = []
     for place, row in enumerate(rows):
         found = _FOUR.match(row)
         numbers = re.findall(r"\b20\d\d\b", row)
         short.append(" ".join(numbers[2:] if last else numbers[:2]) if place == years else f"{found['label']} {found['longer' if last else 'shorter']}" if found and place > years else row)
     return short
+
+
+def _as_sum(printed: list[str]) -> str:
+    """Such as "87,482 + 25,399 - 6": a figure on the other side of zero comes off."""
+    whole = sum(_amount(text) for text in printed)
+    return "".join(f"{'' if not place else ' + ' if (_amount(text) < 0) == (whole < 0) else ' - '}{text.strip('()')}" for place, text in enumerate(printed))
 
 
 def _read(page_id: str, text: str, carried: tuple | None) -> tuple[list[Line], tuple | None]:
@@ -262,7 +275,7 @@ def _read(page_id: str, text: str, carried: tuple | None) -> tuple[list[Line], t
             longer.append((above[-count], " ".join([*(rows[line] for line in above[-count:]), match["label"] if not alone else ""]).strip(" -–—:").casefold()))
         if not header and kind == "balance" and section in ("current liabilities", "non-current liabilities") and (re.fullmatch(_LOANS, label) or re.fullmatch(_BONDS, label)):
             debt.setdefault(section, []).append((label, printed_rows[place], (match["now"], match["before"])))
-        if kind == "balance" and section in ("current liabilities", "non-current liabilities") and _ADVANCES.fullmatch(label):
+        if kind == "balance" and "assets" not in (section or "") and _ADVANCES.fullmatch(label):  # A short balance sheet has no headings
             parts.setdefault("customer_advances", []).append((place, label, (match["now"], match["before"]), place))
         if kind == "cash":
             first_line, full, part = next(((start, words, name) for start, words in longer for where, pattern, name in _PARTS if where == section and re.fullmatch(pattern, words) and not re.search(r"received from|^(proceeds|repayment|receipt)", words)), (place, label, None))
@@ -296,10 +309,13 @@ def _read(page_id: str, text: str, carried: tuple | None) -> tuple[list[Line], t
         for column, (start, end) in enumerate(columns):
             printed = [entry[2][column] for entry in used if _amount(entry[2][column]) is not None]
             if printed:
-                total = sum(abs(_amount(text)) for text in printed)
+                whole_sum = sum(_amount(text) for text in printed)
+                total = abs(whole_sum)  # A refund among the payments comes off
                 check = f"Every row of {where} was read: together they give its printed total" if where in whole_sections else "It is the printed total of its rows" if whole and len(held) > 2 else None
-                pieces = tuple(Piece(entry[1], entry[2][column].strip("()"), page_id, "\n".join(printed_rows[entry[3]: entry[0] + 1])) for entry in used if _amount(entry[2][column]) is not None)
-                made.append(Line(item, printed[0] if len(printed) == 1 else str(total), total, *money, start, end, page_id, "\n".join(printed_rows[used[0][3]: used[-1][0] + 1]), " + ".join(text.strip("()") for text in printed) if len(printed) > 1 else None, pieces if len(pieces) > 1 else (), check))
+                pieces = tuple(Piece(entry[1], ("" if (amount < 0) == (whole_sum < 0) else "-") + entry[2][column].strip("()"), page_id, "\n".join(printed_rows[entry[3]: entry[0] + 1])) for entry in used if (amount := _amount(entry[2][column])) is not None)
+                made.append(Line(item, printed[0] if len(printed) == 1 else str(total), total, *money, start, end, page_id, "\n".join(printed_rows[used[0][3]: used[-1][0] + 1]), _as_sum(printed) if len(printed) > 1 else None, pieces if len(pieces) > 1 else (), check))
+                if item == "customer_advances":  # The start-up rules know the same money by this name (S1)
+                    made.append(replace(made[-1], item="customer_prepayments"))
     return made, (kind, columns, money, section, long_notes, sums)
 
 
@@ -310,14 +326,14 @@ def _total_of(held: list[tuple]) -> list[tuple]:
 
 
 def _debt_totals(debt: dict[str, list[tuple[str, str, tuple[str, str]]]], columns: list, money: tuple[str, str], page_id: str, long_notes: bool) -> list[Line]:
-    """Loans and bonds of one section added up, for both dates, so that no year leaves its bonds out. Nothing if there are only loans: those have their own line.
+    """Loans and bonds of one section added up, for both dates, so that no year leaves its bonds out. Nothing for a single row of loans, which has its own line.
 
     "Notes payable" among the current liabilities can also be a trade bill. It counts as debt only if the company has long-term notes too (long_notes), which can stand on the page before.
     """
     made = []
     for section, item in (("current liabilities", "short_term_debt"), ("non-current liabilities", "long_term_debt")):
         held = [entry for entry in debt.get(section, []) if re.fullmatch(_LOANS, entry[0]) or entry[0] not in ("notes payable", "notes") or long_notes]
-        if not any(re.fullmatch(_BONDS, label) for label, _, _ in held):
+        if len(held) < 2 and not any(re.fullmatch(_BONDS, label) for label, _, _ in held):
             continue
         for column, (start, end) in enumerate(columns):
             printed = [entry[2][column] for entry in held if _amount(entry[2][column]) is not None]
@@ -367,7 +383,7 @@ def _adds_up(lines: list[Line]) -> bool:
     return True
 
 
-def statement_figures(pages: list[tuple[str, str]]) -> list[Line]:
+def statement_figures(pages: list[tuple[str, str]], least: int = 3) -> list[Line]:
     """Every standard figure of one document, once for each period. pages: (page ID, text), in order. Only consolidated statements count."""
     found: dict[tuple[str, date], Line] = {}
     carried, gap, groups = None, 0, []
@@ -387,7 +403,7 @@ def statement_figures(pages: list[tuple[str, str]]) -> list[Line]:
             gap += 1
         carried = carried_now if gap < 1 else None
     for lines in groups:
-        if len({line.item for line in lines}) < 3 or not _adds_up(lines):
+        if len({line.item for line in lines}) < least or not _adds_up(lines):
             continue  # One or two lines can come from any table
         for line in lines:
             found.setdefault((line.item, line.end), line)
@@ -526,6 +542,428 @@ def depreciation_in_notes(pages: list[tuple[str, str]], lines: list[Line]) -> li
             made[item, end] = Line(item, pieces[0].value if len(pieces) == 1 else str(total), total, *money, begin, end, pieces[0].page_id, pieces[0].row, " + ".join(piece.value for piece in pieces) if len(pieces) > 1 else None,
                              pieces if len(pieces) > 1 else (), "Every row of the note was read: together they lead from the profit to the cash from operations" if done else None)
     return list(made.values())
+
+
+# ------------------------------------------------------------------ rows of a note that the company doesn't add up itself
+_WORN = re.compile(next(pattern for _, pattern, name in _PARTS if name == "depreciation_amortisation"))
+_CAPITAL = re.compile(r"(changes?|movements?) in (operating assets and liabilities|working capital)", re.I)
+_BEFORE_CAPITAL = re.compile(r"before (changes?|movements?|working capital)", re.I)
+_START = re.compile(r"(net )?\(?(profit|loss)\)?(/\(?(profit|loss)\)?)?( for the (year|period)|.{0,20}before .{0,20}tax(ation)?)", re.I)
+_MADE = re.compile(r"(net )?cash (flows? )?(generated|provided|used|inflow|outflow|\(used in\)|from)\b.{0,40}\b(operations|operating activities)\b.*", re.I)
+_NOTE_REF = re.compile(r"\(\s*notes?\b[^()]*(?:\([a-z0-9]+\)[^()]*)*\)\s*", re.I)  # "(Note (c) and Note 14)" has a digit, and would hide the figures after it
+_BARE = re.compile(rf"^(?P<now>{_NUMBER})\s+(?P<before>{_NUMBER})$")
+
+
+@dataclass(frozen=True)
+class _Entry:
+    """A row with its whole label, also if the label runs over several lines."""
+    label: str
+    printed: tuple[str, str]
+    page_id: str
+    first: int  # The lines of the page that it stands on
+    last: int
+
+    def amount(self, column: int) -> Decimal:
+        return _amount(self.printed[column]) or Decimal(0)  # A dash is nothing
+
+
+def _entries(page_id: str, rows: list[str], start: int = 0) -> list[_Entry]:
+    """Every row with two figures. Lines without a figure belong to the label of the next row, unless they are a heading."""
+    made, waiting, since = [], [], start
+    for place, row in enumerate(rows[start:], start):
+        row = _NOTE_REF.sub("", row).strip("· ")
+        match, bare = _ROW.match(row), _BARE.match(row)
+        if match or (bare and waiting):
+            label = " ".join([*waiting, match["label"] if match else ""]).strip(" -–—:•·").casefold()
+            found = match or bare
+            made.append(_Entry(label, (found["now"], found["before"]), page_id, since if waiting else place, place))
+            waiting = []
+        elif re.search(r"\d", re.sub(r"\([a-z0-9]{1,3}\)|\b(note|notes) \d+", "", row, flags=re.I)) or row.endswith(":") or len(row) > 110 or _MONEY.search(row) or _SECTION.match(row):
+            waiting = []  # A heading, a sentence or a page foot
+            if row.endswith(":"):
+                made.append(_Entry(row.strip(" :").casefold(), ("", ""), page_id, place, place))
+        else:
+            if not waiting:
+                since = place
+            waiting = [*waiting, row][-3:]
+            since = max(since, place - 2)
+    return made
+
+
+def _total(item: str, entries: list[_Entry], column: int, period: tuple[date | None, date], money: tuple[str, str], lines: dict[str, list[str]]) -> Line | None:
+    """The rows added up, with all of them as the quote. None if they stand on two pages, because a quote is from one."""
+    if not entries or len({entry.page_id for entry in entries}) != 1:
+        return None
+    printed = [entry for entry in entries if re.search(r"\d", entry.printed[column])]
+    total = sum((abs(entry.amount(column)) if item in _POSITIVE else entry.amount(column) for entry in printed), Decimal(0))
+    page_id = entries[0].page_id
+    said = " + ".join(f"{entry.label} {entry.printed[column]}" for entry in printed)
+    return Line(item, str(total), total, *money, *period, page_id, "\n".join(lines[page_id][entries[0].first: entries[-1].last + 1]), said) if printed else None
+
+
+_FIRST_CAPITAL = re.compile(r"\(?(increase|decrease)\)?(\s*/\s*\(?(increase|decrease)\)?)? in (inventor|trade|receivable|deposit|prepayment|contract|properties)", re.I)
+
+
+def _year_columns(head: str, periods: dict[int, tuple[date | None, date]]) -> list[tuple[date | None, date]] | None:
+    """The periods of a note that prints only "2026" and "2025" above its columns, from the statement it explains."""
+    years = [int(year) for year in re.findall(r"(?<![\d/])(20\d\d)(?![\d/])", "\n".join(row for row in head.split("\n") if not re.search(r"[a-z]{4,}", re.sub(r"\bnotes?\b", "", row, flags=re.I), re.I)))]
+    return [periods[year] for year in years] if len(years) == 2 and years[0] == years[1] + 1 and all(year in periods for year in years) else None
+
+
+def lease_notes(pages: list[tuple[str, str]], printed: list[Line]) -> list[Line]:
+    """Lease debt from the note on financing liabilities, for a company whose balance sheet has no row for it. Lenovo keeps it inside "other payables"."""
+    days = {line.end.year: (None, line.end) for line in printed if line.item == "total_assets"}
+    for page_id, text in pages:
+        if not re.search(r"reconciliation of (financing )?liabilities|financing liabilities", text[:1200], re.I):
+            continue
+        rows = [" ".join(row.split()) for row in text.split("\n") if row.strip()]
+        held = [(match, row) for row in rows if (match := _ROW.match(row)) and re.match(r"lease liabilities\W+(non-?\W?)?current$", match["label"].strip(), re.I)]
+        if len(held) != 2:
+            continue
+        head = "\n".join(rows[: rows.index(held[0][1])][:16])
+        columns, money = _year_columns("\n".join(row for row in head.split("\n") if not _ROW.match(row)), days), _money(head)
+        if columns and money:
+            return [Line("lease_liabilities_noncurrent" if "non" in match["label"].lower() else "lease_liabilities_due_12m", value, amount, *money, *period, page_id, row)
+                    for match, row in held for value, period in zip((match["now"], match["before"]), columns) if (amount := _amount(value)) is not None]
+    return []
+
+
+def filing_figures(pages: list[tuple[str, str]]) -> list[Line]:
+    """The standard lines of the consolidated statements in an SEC filing. Its pages hold several statements, with " | " between the cells.
+
+    A merger prospectus also has the statements of the other company, such as a listed cash shell. They aren't consolidated, so the heading leaves them out.
+    """
+    parts, printed = [], {}
+    for page_id, text in pages:
+        if "|" not in text or not _CONSOLIDATED.search(text):
+            continue
+        part: list[str] | None = None
+        for row in text.split("\n"):
+            if _CONSOLIDATED.match(row.strip()) and len(row) < 220 and not re.search(r"pro forma|changes in|notes to", row, re.I):
+                part = []
+                parts.append((page_id, part))
+            elif re.match(r"\s*(TABLE OF CONTENTS|F-\d+|.{0,40}accompanying notes)", row):
+                part = None
+            if part is not None:
+                plain = " ".join(re.sub(r"\s*\|\s*|\$", " ", row).split())
+                printed[page_id, plain] = row
+                part.append(plain)
+    made = []
+    for page_id, rows in parts:
+        for line in statement_figures([(page_id, "\n".join(rows))], least=2):
+            rows_of = [printed.get((page_id, row), row) for row in line.row.split("\n")]
+            pieces = tuple(replace(piece, row="\n".join(printed.get((page_id, row), row) for row in piece.row.split("\n"))) for piece in line.pieces)
+            made.append(replace(line, row="\n".join(rows_of), pieces=pieces))
+    found: dict[tuple[str, date, date | None], Line] = {}
+    for line in made:
+        found.setdefault((line.item, line.end, line.start), line)
+    return list(found.values())
+
+
+_CONSOLIDATED = re.compile(r"^(unaudited |interim |condensed )*consolidated (interim )?(statements?|balance sheets?|income statements?|cash flow statements?)\b", re.I | re.M)
+
+
+def cash_notes(pages: list[tuple[str, str]], printed: list[Line] = ()) -> list[Line]:
+    """Depreciation and the change in working capital, from the table that goes from profit to cash from operations (A3.2, A4.7).
+
+    Many companies print the parts without a total, so an agent can't save one. A live run on Tencent valued the shares without either.
+    Every row of the table has to add up to the cash that the company prints. If one was missed or misread, nothing is saved.
+    """
+    found: dict[tuple[str, date], Line] = {}
+    periods = {line.end.year: (line.start, line.end) for line in printed if line.item == "operating_cash_flow" and line.start and 350 <= (line.end - line.start).days <= 380}
+    texts = [(page_id, [" ".join(row.split()) for row in text.split("\n") if row.strip()]) for page_id, text in pages]
+    for index, (page_id, rows) in enumerate(texts):
+        listed = any(_FIRST_CAPITAL.match(row) for row in rows) and any(re.search(r"reconciliation of (profit|loss|\()", row, re.I) for row in rows[:12])  # Lenovo prints no heading above the changes
+        if not listed and not any(_CAPITAL.search(row) for row in rows) and not (index + 1 < len(texts) and any(_CAPITAL.search(row) for row in texts[index + 1][1][:40])):
+            continue
+        entries, lines = _entries(page_id, rows), {page_id: rows}
+        begin = next((place for place, entry in enumerate(entries) if _START.search(entry.label) and entry.printed[0] and not all(re.fullmatch(r"20\d\d", text) for text in entry.printed)), None)
+        if begin is None:
+            continue
+        if index + 1 < len(texts) and not any(_MADE.match(entry.label) and entry.printed[0] for entry in entries[begin + 1:]):  # It goes on over the page
+            lines[texts[index + 1][0]] = texts[index + 1][1]
+            entries += _entries(*texts[index + 1])
+        end = next((place for place, entry in enumerate(entries[begin + 1:], begin + 1) if _MADE.match(entry.label) and entry.printed[0]), None)
+        head = "\n".join(rows[max(0, entries[begin].first - 12): entries[begin].first])
+        columns, money = _columns("cash", head) or _year_columns(head, periods), _money(head)
+        if end is None or columns is None or money is None:
+            continue
+        turn = next((place for place in range(begin, end) if _CAPITAL.search(entries[place].label)), None)
+        first = None if turn is not None else next((place for place in range(begin, end) if _FIRST_CAPITAL.match(entries[place].label)), None)
+        if turn is None and first is None:
+            continue
+        above, below = (entries[begin:first], entries[first:end]) if turn is None else (entries[begin:turn], entries[turn + 1: end])
+        if turn is not None and entries[turn].printed[0] and not _BEFORE_CAPITAL.search(entries[turn].label):
+            below = [entries[turn], *below]  # "Changes in working capital" as one row with its own figure
+        worn = [entry for entry in above if _WORN.fullmatch(entry.label)]
+        for column, period in enumerate(columns):
+            rest = sum((entry.amount(column) for entry in (*above, *below)), Decimal(0))
+            if abs(rest - entries[end].amount(column)) > _ROUNDED_ROWS or len(above) < 3 or not below:
+                continue
+            if turn is not None and entries[turn].printed[0] and _BEFORE_CAPITAL.search(entries[turn].label) and abs(sum((entry.amount(column) for entry in above), Decimal(0)) - entries[turn].amount(column)) > _ROUNDED_ROWS:
+                continue
+            for item, held in (("working_capital_change", below), ("depreciation_amortisation", worn)):
+                if (line := _total(item, held, column, period, money, lines)) is not None:
+                    found.setdefault((item, line.end), replace(line, check="Every row of the table was read: together they give the printed cash from operations"))
+    return list(found.values())
+
+
+_ROUNDED_ROWS = 4  # Each row of a table is rounded by itself, so the sum of thirty can be a little off
+
+
+def expense_notes(pages: list[tuple[str, str]]) -> list[Line]:
+    """Depreciation and amortisation of a part-year, from the note "Expenses by nature". An interim report often has no other place for it."""
+    found: dict[tuple[str, date], Line] = {}
+    for page_id, text in pages:
+        printed = [" ".join(row.split()) for row in text.split("\n") if row.strip()]
+        title = next((place for place, row in enumerate(printed) if re.search(r"expenses? by nature", row, re.I) and len(row) < 80), None)
+        if title is None:
+            continue
+        clean = [_NOTE_REF.sub("· ", row).strip() or row for row in printed[title:]]  # The dot keeps a place for the label of a row that only has its figures left
+        rows = _two_columns(clean) or clean
+        entries = [entry for entry in _entries(page_id, rows) if entry.printed[0]]
+        if not entries:
+            continue
+        head = "\n".join([*printed[max(0, title - 4): title], *rows[: entries[0].first]])
+        columns, money = _columns("income", head), _money(head)
+        worn = [entry for entry in entries if _WORN.fullmatch(entry.label)]
+        whole = [entry for entry in worn if entry.label.startswith("depreciation and amorti")]
+        if columns is None or money is None or not (whole or (any(entry.label.startswith("depreciation") for entry in worn) and any(entry.label.startswith("amorti") for entry in worn))):
+            continue  # One of the two alone would pass for both
+        for column, period in enumerate(columns):
+            chosen = whole[:1] or worn
+            if (line := _total("depreciation_amortisation", chosen, column, period, money, {page_id: printed[title:]})) is None:
+                continue
+            narrow = any("intangible" in entry.label and "land use" not in entry.label for entry in chosen) and not any("land use" in entry.label for entry in chosen)
+            found.setdefault((line.item, line.end), replace(line, sum=f"{line.sum}{'. The amortisation row covers intangible assets only, without land use rights' if narrow else ''}"))
+    return list(found.values())
+
+
+_SUMMARY = {"revenue", "operating_profit", "pre_tax_profit", "net_profit", "net_profit_attributable", "total_assets", "total_liabilities", "total_equity", "current_assets", "current_liabilities"}
+
+
+def summary_years(pages: list[tuple[str, str]]) -> list[Line]:
+    """The older years from a company's own summary of three to ten years. Its statements print only two, so a third year was never found (A4.2, E1, A4.7).
+
+    The caller compares the newest year with the statements before it uses any of this.
+    """
+    found: dict[tuple[str, date], Line] = {}
+    for page_id, text in pages:
+        rows = [" ".join(row.split()) for row in text.split("\n") if row.strip()]
+        kind, years, money, days = None, [], None, []
+        for place, row in enumerate(rows):
+            listed = re.findall(r"\b(?:FY)?(20\d\d)\b", row)
+            if 3 <= len(listed) <= 10 and not re.search(r"[a-z]{6,}", row, re.I) and [int(year) for year in listed] in (sorted(map(int, listed)), sorted(map(int, listed), reverse=True)):
+                above = "\n".join(line for line in rows[max(0, place - 4): place] if not re.search(r"\d,\d{3}", line))  # Never a row of the table before
+                near = "\n".join(rows[place: place + 3])
+                years, money, days = [int(year) for year in listed], _money(f"{near}\n{above}"), _days(above) or days
+                kind = "income" if re.search(r"years?\s+ended|for the year", above, re.I) else "balance" if re.search(r"\b(as )?at\b", above, re.I) else None
+                continue
+            if not (kind and years and money and days):
+                continue
+            figures = re.search(rf"((?:\s+{_NUMBER}){{{len(years)}}})$", row)
+            if not figures or "," not in figures[1] or "%" in row:
+                continue
+            label = row[: figures.start()].strip(" -–—:•·").casefold()
+            item = next((name for where, part, pattern, name in _LINES if where == kind and part is None and name in _SUMMARY and re.fullmatch(pattern, label)), None)
+            if kind == "balance" and item is None and label in ("current assets", "current liabilities"):
+                item = label.replace(" ", "_")
+            if item is None:
+                continue
+            for year, printed in zip(years, re.findall(_NUMBER, figures[1])):
+                end, amount = _last_day(year, *days[0]), _amount(printed)
+                if end and amount is not None:
+                    start = (end + timedelta(days=1)).replace(year=(end + timedelta(days=1)).year - 1) if kind == "income" else None
+                    found.setdefault((item, end), Line(item, printed, amount, *money, start, end, page_id, row))
+    return list(found.values())
+
+
+_QUARTER_HEAD = re.compile(r"\b([1-4])Q\s?(20\d\d)\b")
+_OF_QUARTER = {"revenue", "cost_of_sales", "operating_profit", "pre_tax_profit", "income_tax_expense", "net_profit", "net_profit_attributable", "interest_expense", "operating_cash_flow"}
+
+
+def quarter_results(pages: list[tuple[str, str]]) -> list[Line]:
+    """The newest quarter beside the same quarter a year before, from an income statement with a column for each. Only for a financial year that ends in December.
+
+    Tencent's release heads its columns "3Q2026 3Q2025 2Q2026", and an interim report has the quarter beside the half-year.
+    """
+    made: list[Line] = []
+    for page_id, text in pages:
+        rows = [" ".join(row.split()) for row in text.split("\n") if row.strip()]
+        columns: list[tuple[date, date]] | None = None
+        place = next((index for index, row in enumerate(rows[:16]) if len(_QUARTER_HEAD.findall(row)) >= 2 and not re.search(r"[a-z]{4,}", row)), None)
+        used = rows
+        if place is not None:
+            quarters = [(int(number), int(year)) for number, year in _QUARTER_HEAD.findall(rows[place])]
+            if quarters[0][0] != quarters[1][0] or quarters[0][1] != quarters[1][1] + 1:
+                continue
+            columns = [(date(year, number * 3 - 2, 1), date(year, number * 3, monthrange(year, number * 3)[1])) for number, year in quarters[:2]]
+            tail = rf"(?:\s+(?:{_NUMBER}|\d+%)){{{len(quarters) - 2}}}$"
+            used = [re.sub(tail, "", row) if index > place and len(re.findall(rf"(?<=\s)(?:{_NUMBER})(?=\s|$)", row)) >= len(quarters) else row for index, row in enumerate(rows)]
+        elif short := _two_columns(rows, quarter=True):
+            used = short
+            place = next((index for index, row in enumerate(used[:16]) if len(re.findall(r"\b20\d\d\b", row)) == 2 and not re.search(r"[a-z]{4,}", row)), None)
+            days, years = _days("\n".join(rows[: (place or 0) + 1])), [int(year) for year in re.findall(r"\b20\d\d\b", used[place])] if place is not None else []
+            if len(years) != 2 or not days or days[0][0] % 3:
+                continue
+            columns = [(date(year, days[0][0] - 2, 1), _last_day(year, *days[0])) for year in years]
+        head = "\n".join(rows[: (place or 0) + 3])
+        money = _money(head) or next(((_CURRENCY.get(match[1].upper(), match[1].upper()), match[2].lower()) for match in [re.search(r"(HK\$|US\$|RMB|HKD|USD)\s+in\s+(million|thousand|billion)", head, re.I)] if match), None)
+        if not columns or not money or _kind(head) != "income":
+            continue
+        lines = []
+        for entry in _entries(page_id, used, (place or 0) + 1):
+            item = next((name for where, part, pattern, name in _LINES if where == "income" and part is None and name in _OF_QUARTER and re.fullmatch(pattern, entry.label)), None)
+            if item is None and re.fullmatch(r"(attributable to:?\s*)?((equity )?(share)?holders|owners) of the (company|parent)", entry.label):
+                item = "net_profit_attributable"  # The first one. The same words stand again under comprehensive income
+            for column, (start, end) in enumerate(columns) if item else ():
+                if (amount := _amount(entry.printed[column])) is not None and not any(line.item == item and line.end == end for line in lines):
+                    lines.append(Line(item, entry.printed[column], abs(amount) if item in _POSITIVE else amount, *money, start, end, page_id, "\n".join(rows[entry.first: entry.last + 1])))
+        if len({line.item for line in lines}) >= 3 and _adds_up(lines):
+            made += lines
+    newest = max((line.end for line in made), default=None)
+    found: dict[tuple[str, date], Line] = {}
+    for line in made:
+        if line.end == newest or 350 <= (newest - line.end).days <= 380:
+            found.setdefault((line.item, line.end), line)
+    return list(found.values())
+
+
+_PER_SHARE = re.compile(r"(RMB|HK\$|HKD|US\$|USD|CNY)\s*(?:yuan)?\)?\s+per\s+(?:ordinary\s+)?share", re.I)
+
+
+def share_earnings(pages: list[tuple[str, str]], known: list[Line]) -> list[Line]:
+    """Diluted earnings per share under an income statement. known: the lines already read, whose columns say which period each figure is for.
+
+    With four columns the quarter stands before the longer period, and a release can have the quarter before as a third one.
+    """
+    made: dict[tuple[date, date], Line] = {}
+    for page_id, text in pages:
+        mine = {(line.start, line.end) for line in known if line.page_id == page_id and line.start and line.item in ("net_profit", "operating_profit", "pre_tax_profit", "revenue")}
+        if not mine:
+            continue
+        by_length: dict[int, list[tuple[date, date]]] = {}
+        for start, end in sorted(mine, key=lambda period: period[1], reverse=True):
+            by_length.setdefault(round((end - start).days / 30.4), []).append((start, end))
+        columns = [period for _, periods in sorted(by_length.items()) if len(periods) == 2 for period in periods]  # The quarter first
+        rows = [" ".join(row.split()) for row in text.split("\n") if row.strip()]
+        for place, row in enumerate(rows):
+            heading = " ".join(rows[max(0, place - 4): place + 1])
+            if not re.match(r"[-–—•·]?\s*diluted\b", row, re.I) or re.search(r"non-?\s?(ifrs|gaap|hkfrs)|adjusted", heading, re.I) or not (money := _PER_SHARE.search(heading)):
+                continue
+            values = re.findall(r"(?<![\w.])\(?\d+\.\d{2,4}\)?(?![\w%.])", row)
+            if len(values) not in (len(columns), 3) or (len(values) == 3 and (len(columns) != 2 or not all(80 <= (end - start).days <= 95 for start, end in columns))):
+                break
+            for (start, end), value in zip(columns, values):
+                made.setdefault((start, end), Line("earnings_per_share", value, _amount(value) or Decimal(0), _CURRENCY.get(money[1].upper(), money[1].upper()), "one", start, end, page_id, row))
+            break
+    return list(made.values())
+
+
+def current_totals(pages: list[tuple[str, str]]) -> list[Line]:
+    """Total current assets and liabilities that stand under their rows without any label. Each has to be the sum of the rows above it (L6)."""
+    found: dict[tuple[str, date], Line] = {}
+    carried: tuple[list, tuple[str, str]] | None = None
+    for page_id, text in pages:
+        rows = [" ".join(row.split()) for row in text.split("\n") if row.strip()]
+        first = next((index for index, row in enumerate(rows) if (match := _ROW.match(row)) and "," in match["now"]), len(rows))
+        head = "\n".join(rows[:min(first, 16)])
+        if _kind(head) == "balance" and not re.search(r"statement\s+of\s+financial\s+position\s+of\s+the\s+company|notes\s+to\s+the", head, re.I) and (columns := _columns("balance", head)) and (money := _money(head)):
+            carried = (columns, money)
+        elif carried is None or _kind(head) not in (None, "balance"):
+            carried = None
+            continue
+        section, sums, last = "", [Decimal(0), Decimal(0)], None
+        for row in rows:
+            if heading := _SECTION.match(row.rstrip(":").strip()):
+                section, sums, last = heading[1].lower(), [Decimal(0), Decimal(0)], row
+                continue
+            bare, match = _BARE.match(row), _ROW.match(row)
+            if bare and section in ("current assets", "current liabilities"):
+                values = [_amount(bare["now"]), _amount(bare["before"])]
+                if None not in values and all(abs(value - total) <= _ROUNDED_ROWS for value, total in zip(values, sums)):
+                    for (start, end), printed, value in zip(carried[0], (bare["now"], bare["before"]), values):
+                        found.setdefault((section.replace(" ", "_"), end), Line(section.replace(" ", "_"), printed, value, *carried[1], start, end, page_id, row, check="The rows above add up to it"))
+                section = ""
+            elif match and section:
+                sums = [total + (_amount(match[name]) or 0) for total, name in zip(sums, ("now", "before"))]
+    return list(found.values())
+
+
+_PLACES_NAMED = re.compile(r"\b(mainland|hong kong|macau|macao|prc|china|asia|europe|america|africa|oceania|overseas|domestic|international|united states|united kingdom|japan|singapore|others? countries|geograph\w*)\b", re.I)
+
+
+def revenue_parts(pages: list[tuple[str, str]], totals: dict[date, Decimal], scale: str) -> list[tuple[str, Line]]:
+    """(segment, its revenue) for each period, from the rows that stand right above the company's total revenue and add up to it (O6).
+
+    totals: the revenue of each year as the accounts print it, in `scale`. Only rows that add up in both years count, so a list of something else is never taken for it.
+    """
+    best: tuple[tuple, list[tuple[str, Line]]] | None = None
+    for page_id, text in pages:
+        rows = [" ".join(row.split()) for row in text.split("\n") if row.strip()]
+        entries: list[_Entry] = []
+        for place, row in enumerate(rows):
+            match, bare = _ROW.match(row), re.match(rf"^(?:\d{{1,2}}(?:\([a-z]\))?\s+)?(?P<now>{_NUMBER})\s+(?P<before>{_NUMBER})$", row)
+            if not (match or bare):
+                if re.search(r"\d", row) or row.endswith(":"):
+                    entries = []
+                continue
+            found = bare or match
+            values = (_amount(found["now"]), _amount(found["before"]))
+            pair = next(((now, before) for now in totals for before in totals if now > before and values == (totals[now], totals[before]) and 350 <= (now - before).days <= 380), None)
+            if pair and len(entries) >= 2:
+                for size in range(2, min(len(entries), 12) + 1):
+                    parts = entries[-size:]
+                    if all(abs(sum((part.amount(column) for part in parts), Decimal(0)) - values[column]) <= _ROUNDED_ROWS for column in (0, 1)) and all(part.amount(0) > 0 for part in parts):
+                        head = "\n".join(rows[:16])
+                        rank = (bool(_PLACES_NAMED.search(" ".join(part.label for part in parts))), _kind(head) != "income", not re.search(r"segment", text, re.I), size)
+                        money = _money(head)
+                        if money is None or money[1] != scale:
+                            break
+                        made = [(part.label[:1].upper() + part.label[1:], Line("segment_revenue", part.printed[column], part.amount(column), *money, (end + timedelta(days=1)).replace(year=(end + timedelta(days=1)).year - 1), end, page_id, rows[part.last])) for part in parts for column, end in enumerate(pair)]
+                        if best is None or rank < best[0]:
+                            best = (rank, made)
+                        break
+            if match and not bare:
+                entries.append(_Entry(match["label"].strip(" -–—:•·"), (match["now"], match["before"]), page_id, place, place))
+    return best[1] if best and not best[0][0] else []
+
+
+_COUNTED = re.compile(r"^(?:\d{1,2}\.\s+)?(?:balance\s+)?(?:as\s+)?at\s+(?P<day>\d{1,2}\s+\w+\s+20\d\d|\w+\s+\d{1,2},?\s+20\d\d)\b(?P<between>.*?)\s(?P<count>\d{1,3}(?:,\d{3}){2,})\b", re.I)
+
+
+# Shares that may be issued, or that somebody holds. Xiaomi's "2,467,437,966 new Shares were available for issue" was read as all its shares, and gave a dilution of 945%
+NOT_ISSUED = re.compile(r"available\s+for\s+(issue|(future\s+)?grants?)|may\s+be\s+(issued|granted)|to\s+be\s+(issued|granted)|scheme\s+mandate|(underlying|outstanding|unvested|unexercised)\s+(share\s+)?(options?|awards?|RSUs?)|repurchased|bought\s+back|treasury\s+shares", re.I)
+
+
+def share_counts(pages: list[tuple[str, str]]) -> list[Line]:
+    """Ordinary shares in issue at each date, from the note on share capital or the sentence on "the total number of issued shares" (E6).
+
+    The opening count of a year is the closing count of the year before. The authorised number is never used: for Tencent it is five times as large.
+    """
+    found: dict[date, Line] = {}
+    for page_id, text in pages:
+        if not re.search(r"(number\s+of|no\.\s+of)\s+(\w+\s+){0,5}shares", text, re.I):
+            continue
+        note, permitted = bool(re.search(r"share\s+capital", text[:2500], re.I)), False
+        for row in (" ".join(row.split()) for row in text.split("\n")):
+            if re.search(r"^authori[sz]ed\b", row, re.I):
+                permitted = True
+            elif re.search(r"^issued\b|fully paid", row, re.I):
+                permitted = False
+            match = _COUNTED.match(row)
+            if not match or permitted or re.search(r"authori[sz]ed", row, re.I) or NOT_ISSUED.search(row) or not (days := _days(match["day"])):
+                continue
+            said = re.search(r"total\s+number\s+of\s+(issued\s+)?shares|shares\s+in\s+issue", match["between"], re.I)
+            if not said and (not note or re.search(r"[a-z]{4,}", re.sub(r"\b(and|january|february|march|april|may|june|july|august|september|october|november|december|audited|unaudited)\b", "", match["between"], flags=re.I), re.I)):
+                continue
+            day = _last_day(int(re.search(r"20\d\d", match["day"])[0]), *days[0])
+            if day is None:
+                continue
+            day = day - timedelta(days=1) if day.day == 1 else day
+            found.setdefault(day, Line("shares_outstanding", match["count"], Decimal(match["count"].replace(",", "")), "", "one", None, day, page_id, row))
+    counts = [line.amount for line in found.values()]
+    return list(found.values()) if counts and max(counts) < Decimal("1.5") * min(counts) else []  # Two kinds of shares, or a split
 
 
 _QUARTERS = {"first": 1, "second": 2, "third": 3, "fourth": 4}

@@ -386,7 +386,7 @@ def test_a_researcher_who_only_reads_is_told_to_save_halfway(store):
     ctx = whole_run(store, models)
     assert ctx.case.stage == "finished", ctx.case.stage_reason
     notes = [message["content"] for turn in models.seen["researcher_legal"] for message in turn if message["role"] == "user" and "Half of your time" in str(message["content"])]
-    assert notes and "COM-1" in notes[0]
+    assert any("COM-1" in str(note) for note in notes)
     assert next(question for question in store.questions(ctx.case_id) if question.id == "COM-1").status == "verified"
 
 
@@ -610,7 +610,7 @@ def test_the_model_client_retries_once_logs_and_checks_the_format(store, monkeyp
     # An answer that is all reasoning is asked for again with reasoning turned off.
     platform = Platform(("", "length"), ("done", "stop"))
     assert Models(platform).ask(ctx, "cross_checker", "check", []).text == "done"
-    assert platform.sent[0]["extra_body"] == {"reasoning_effort": "low"} and platform.sent[1]["extra_body"] == {"enable_thinking": False}
+    assert platform.sent[0]["extra_body"] == {"reasoning_effort": "high"} and platform.sent[1]["extra_body"] == {"enable_thinking": False}
     log = store.calls(case.id)
     assert log[0]["error"] == "APIConnectionError" and log[1]["result"]["model"] == "the-exact-version" and "hi" not in json.dumps([entry["input"] for entry in log])
 

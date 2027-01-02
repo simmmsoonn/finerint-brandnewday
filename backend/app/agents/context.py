@@ -4,7 +4,7 @@ from __future__ import annotations
 import copy
 import threading
 import time
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -19,7 +19,7 @@ from ..schemas import Case
 from ..settings import config
 from ..tools.market import MarketData
 from ..tools.openfigi import OpenFigi
-from ..tools.services import Edgar, Gleif, SearchHit, Tavily
+from ..tools.services import Edgar, Gleif, SearchHit, Tavily, Wikidata
 
 
 class Stopped(Exception):
@@ -78,6 +78,7 @@ class Services:
     web: Any = field(default_factory=WebReader)
     market: Any = field(default_factory=MarketData)
     figi: Any = field(default_factory=OpenFigi)
+    wikidata: Any = field(default_factory=Wikidata)
     models: Any = None
 
     def __post_init__(self) -> None:
@@ -92,6 +93,7 @@ class Assignment:
     question_ids: list[str]
     focus: str = ""
     second_look: bool = False  # Sent after figures that the decision turns on
+    shared: bool = False  # One of two researchers who share the questions of one
 
 
 class Context:
@@ -109,6 +111,8 @@ class Context:
         self.inbox: dict[str, Any] = {}  # Results handed in by submit_decision, for one agent at a time
         self.working_on: list[str] = []  # The questions of the researcher who has this context
         self.search_hits: dict[str, SearchHit] = {}
+        self.missing_pages: Counter[str] = Counter()  # Addresses that didn't exist, by site. Agents guess them, and one live run tried 85
+        self.known_links: set[str] = set()  # Links that a page of the company gave
         self.refused_sites: set[str] = set()  # Sites that turned the app away. They aren't tried again in this run
         self.own_files: set[str] = set()  # Addresses outside the company's site that its own site sent us to, such as its investor relations file server
         self.ready_files: dict[str, tuple[Any, Any]] = {}  # Reports that code has just downloaded and read, so that they aren't fetched twice

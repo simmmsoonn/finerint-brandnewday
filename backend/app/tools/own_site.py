@@ -64,10 +64,14 @@ def _names(text: str, name: str) -> bool:
     return bool(re.search(_full_name(name), _plain(text), re.I))
 
 
+_TECHNICAL = re.compile(r"(^|[.-])(api|cdn\d*|static|media|files?|doc|docs|download|downloads|assets?|img|images?|upload|uploads|storage|oss|cos|s3|fds)[.-]", re.I)  # Places that hold files, not a site for people
+
+
 def find_website(ctx: "Context") -> str | None:
     """The company's own site, if a search finds one that carries its name, and a page of it that names the company or its stock code.
 
     Searches are made with its name and with its stock code, because a name in Chinese finds other pages than one in English.
+    If the search finds none, or has no credits left, Wikidata is asked, and then addresses that the company would choose are tried.
     """
     company = ctx.case.company
     if company.website or not (company.stock_code or company.legal_name):
@@ -99,13 +103,17 @@ def find_website(ctx: "Context") -> str | None:
                 ranked[host] = max(ranked.get(host, 0), score + (0.1 if code and re.search(rf"(?<!\d)0*{code}\s*\.?\s*HK|(stock|share)\s+code\W+0*{code}(?!\d)", said, re.I) else 0))
         if max(ranked.values(), default=0) >= 0.6:
             break
-    for best in sorted(ranked, key=ranked.get, reverse=True):
+    for best in sorted(ranked, key=lambda host: (ranked[host] >= 0.6 and not _TECHNICAL.search(host), ranked[host]), reverse=True):  # A site for people before a file server
         if ranked[best] < 0.6:
             break
-        found = f"www.{home_of(best)}" if best.split(".")[0] in ("static", "media", "cdn", "files", "doc", "download") else best
+        found = best
+        if _TECHNICAL.search(best):  # The reports of Xiaomi lie on cnbj1.fds.api.xiaomi.com, which has no page that lists them
+            labels = best.split(".")
+            plain = [".".join(labels[place:]) for place in range(len(labels)) if site_score(".".join(labels[place:]), company.legal_name) >= 0.5]
+            found = _from_wikidata(ctx) or f"www.{plain[-1]}"
         if not _of_another(ctx, found, company.legal_name):
             return found
-    return next((f"www.{home}" for home in dict.fromkeys([*unlike[:4], *_likely_homes(company.legal_name)]) if _calls_itself(ctx, home, company.legal_name, code)), None)
+    return _from_wikidata(ctx) or next((f"www.{home}" for home in dict.fromkeys([*unlike[:4], *_likely_homes(company.legal_name)]) if _calls_itself(ctx, home, company.legal_name, code)), None)
 
 
 _OWNER_LINE = re.compile(r"(?:©|copyright)[\s©()c]*(?:20\d\d)?(?:\s*[-–]\s*20\d\d)?[\s,.]*(?:by\s+)?([A-Z][\w&.,'’ -]{3,90}?\b(?:Limited|Ltd|Inc|plc|Corporation|Company(?!,?\s+(?:Limited|Ltd))))\b", re.I)
@@ -122,6 +130,21 @@ def _of_another(ctx: "Context", host: str, name: str) -> bool:
         return False
     owner = _OWNER_LINE.search(re.sub(r"\s+", " ", _plain(text)))
     return bool(owner) and not re.search(r"[\u3400-\u9fff]", name) and not same_company(owner[1], name)
+
+
+def _from_wikidata(ctx: "Context") -> str | None:
+    """Anyone can edit Wikidata. So its website counts only if its address carries the company's name, or its own front page says that it is this company."""
+    company = ctx.case.company
+    try:
+        sites = ctx.services.wikidata.websites(company.legal_name, company.stock_code, company.lei)
+    except ServiceError:
+        return None
+    for site in sites[:3]:
+        host = (urlsplit(site).hostname or "").lower()
+        if host and not blocked_site(site) and (site_score(host, company.legal_name) >= 0.5 or _calls_itself(ctx, home_of(host), company.legal_name, (company.stock_code or "").split(".")[0].lstrip("0"))):
+            if not _of_another(ctx, host, company.legal_name):
+                return host
+    return None
 
 
 def _likely_homes(name: str) -> list[str]:
@@ -338,6 +361,7 @@ def find_reports(ctx: "Context") -> Found:
     start = company.website if "//" in company.website else f"https://{company.website}"
     waiting, seen, refused = [(0, 0, start)], set(), []  # waiting: (what comes first, clicks from the start, address)
     code = (company.stock_code or "").split(".")[0].lstrip("0")
+    guessed: set[str] = set()  # Addresses that nobody linked to, such as ir.example.com
     of_tab: dict[str, int] = {}  # The year of a tab such as 2025/26, by its address
     of_link: dict[str, tuple[tuple[str, int], str]] = {}  # A link that says "Annual Report 2025" but doesn't end in .pdf: it can be the file, a page about it, or a flipbook
     rooms: list[str] = []  # The company's pages on another site, such as its investor relations service
@@ -351,7 +375,7 @@ def find_reports(ctx: "Context") -> Found:
         named = label  # The year in the file's own name is the one in which the financial year ends
         if label and tab and label[1] - 1 == tab:  # ar2026.pdf behind 2025/26. As 2026 it would look newer than the interim report of September 2026
             label = (label[0], tab)
-        if label and not blocked_site(address) and as_of.year - label[1] <= 2:
+        if label and not blocked_site(address) and as_of.year - label[1] <= (3 if label[0] == "annual" else 2):
             if not _published_by(label, as_of) or (label[0] in ("annual", "results") and not _published_by(named, as_of)):
                 found.early.add(label)  # Such as the 2025 annual report for a case fixed at December 2025, unless its year ends in June
             found.add(label, rank + version_rank(words, address, company.stock_code), address, words)
@@ -369,9 +393,11 @@ def find_reports(ctx: "Context") -> Found:
             try:
                 page = read_site(web, address)
             except (Blocked, ServiceError) as error:
+                if address in guessed:
+                    continue  # Most companies have only one of these addresses
                 refused.append(address)
                 ctx.site_problem = ctx.site_problem or str(error)
-                if len(refused) == len(seen) >= 2:
+                if len(refused) == len(seen - guessed) >= 2:
                     return  # The site doesn't want automatic visitors
                 continue
             if page.content[:5] == b"%PDF-":
@@ -393,7 +419,7 @@ def find_reports(ctx: "Context") -> Found:
                 waiting.append((-1, depth + 1, tab))
                 if year:
                     of_tab[tab] = year
-            files = [link for link in links if re.search(r"\.pdf($|\?)", link[0], re.I) or "/download/" in link[0]]
+            files = [link for link in links if re.search(r"\.pdf($|\?)", link[0], re.I) or re.search(r"/(download|static-files)/", link[0])]
             captions = [words for _, words in files]
             for target, words in files:
                 shared = words and captions.count(words) > 1 and _NOT_ONE.search(words)
@@ -420,6 +446,10 @@ def find_reports(ctx: "Context") -> Found:
                     waiting.append((depth + 0.5, depth + 1, target))
 
     crawl(12)
+    if found.newest("annual") < wanted and len(refused) < 2 and not re.match(r"(ir|investors?)\.", urlsplit(start).hostname or ""):  # Many companies keep their reports on a site of their own, without a link on the main one: ir.mi.com
+        guessed.update(f"https://{name}.{home}" for name in ("ir", "investor", "investors", "en"))
+        waiting[:0] = [(0, 0, address) for address in sorted(guessed - seen)]
+        crawl(len(seen) + 10)
     held = {kind for kind, _ in found.files}
     # Annual results aren't enough: only the whole report has the notes, such as when the debt is due
     asked = [f"annual report {wanted}"] * (found.newest("annual") < wanted) + [f"interim report {as_of.year}"] * ("interim" not in held)
@@ -466,10 +496,17 @@ def _newer(found: Found, year: int, as_of: date, *, same_year: bool = False) -> 
     return [(kind, newest) for kind in ("interim", "quarter") if (newest := found.newest(kind)) >= recent and (newest > year or (same_year and newest == year))]
 
 
+def _year_before(ctx: "Context", found: Found, chosen: list[tuple[str, int]]) -> list[tuple[str, int]]:
+    """The annual report before the newest one. A report prints two years, and the rules compare and average three (E1, A4.7)."""
+    newest = next((year for kind, year in chosen if kind == "annual"), None)
+    return [("annual", newest - 1)] if newest and ctx.case.goal != "startup" and ("annual", newest - 1) in found.files else []
+
+
 def own_reports(ctx: "Context") -> list[tuple[str, int, str, str]]:
     """The newest annual, interim and quarterly report on the company's own site: (kind, year, address, words)."""
     found = find_reports(ctx)
-    return [(*label, *found.files[label][0][2:]) for label in _choose(found, ctx.case.as_of_date)]
+    chosen = _choose(found, ctx.case.as_of_date)
+    return [(*label, *found.files[label][0][2:]) for label in [*chosen, *_year_before(ctx, found, chosen)]]
 
 
 _REPORT_NAMES = {"annual": "annual report", "results": "annual results", "interim": "interim report", "quarter": "quarterly report"}
@@ -519,8 +556,8 @@ def import_own_reports(ctx: "Context") -> tuple[list[Any], list[dict[str, Any]]]
         except Exception:  # noqa: S110  The same error comes again below, where it is explained
             pass
 
-    with ThreadPoolExecutor(3, thread_name_prefix="reports") as pool:  # Side by side, so a slow annual report never costs the interim report
-        list(pool.map(ahead, chosen))
+    with ThreadPoolExecutor(4, thread_name_prefix="reports") as pool:  # Side by side, so a slow annual report never costs the interim report
+        list(pool.map(ahead, [*chosen, *_year_before(ctx, found, chosen)]))
 
     def judged(kind: str, pages: list[str], after: date | None) -> tuple[int, str | None, date | None]:
         """(how good: 0 is best, why it can't be used, the last day of its period)"""
@@ -584,6 +621,11 @@ def import_own_reports(ctx: "Context") -> tuple[list[Any], list[dict[str, Any]]]
         year = year or newest
     for label in _newer(found, year, as_of, same_year=bool(end and end.month != 12)):
         bring(*label, after=end)
+    count = len(unread)
+    for label in _year_before(ctx, found, chosen) if any(document.document_type == "annual_report" for document in stored) and time.monotonic() < until else ():
+        if found.files[label][0][2] not in ctx.search_hits:  # Not if it already took the place of a newer one
+            bring(*label)
+    del unread[count:]  # Only a help. Nobody has to be asked for it
     if not any(document.document_type == "annual_report" for document in stored) and not any(entry["kind"] == "annual" for entry in unread):
         if book := max((label for label in found.flipbooks if label[0] == "annual"), default=None):
             unread.append({"kind": "annual", "year": book[1], "url": found.flipbooks[book], "words": f"the annual report for {book[1]}", "reason": why_unread("flipbook")})

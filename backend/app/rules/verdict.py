@@ -362,6 +362,27 @@ def headline(goal: str, verdict: str, *, loan_request: bool) -> str:
     return f"{words['model_result']}: {label(goal, verdict)}" + ("" if goal != "lender" or loan_request else f" ({words['borrower_only']})")
 
 
+def without_decision(text: str, goal: str) -> str:
+    """A sentence that stands after the decision doesn't say it again. A live report read "Hold. Hold: the proof is too thin"."""
+    names = sorted({str(name) for name in config()["decision_labels"][goal].values()}, key=len, reverse=True)
+    words = re.sub(rf"^(?:(?:analysis|model) result:\s*)?(?:{'|'.join(map(re.escape, names))})\s*[:.,;–—-]+\s*", "", text.strip(), flags=re.I)
+    return words[:1].upper() + words[1:] if words else text
+
+
+def missing_reason(reasons: list[str]) -> str:
+    """What was missing, as the reason in one line. Such as "The cost of equity wasn't found, so the return can't be shown to be high enough"."""
+    first = next((reason.strip().rstrip(".") for reason in reasons if reason.strip() and reason != "No row above applies"), "")
+    return first if not first or re.search(r"\b(is|are|was|were|wasn['’]t|weren['’]t|isn['’]t|aren['’]t|can['’]t|has|have|open|missing|found)\b", first) else f"{first} wasn't found"
+
+
+def disclosure(goal: str, company: str, *, target: bool = False) -> str:
+    """The note that stands close to the decision in every report (A2.7), or nothing if the settings leave it out. target: whether the report shows a target price."""
+    words = config()["labels"]
+    if not words["show_disclosure"]:
+        return ""
+    return " ".join([words["disclosure_start"].format(company=company), words["disclosure_loan"] if goal == "lender" else words["disclosure_security"], *([words["disclosure_target"]] if target and goal != "lender" else [])])
+
+
 def step(goal: str, verdict: str, missing: bool = False) -> str:
     """The step of A2.4 behind a decision. A Hold for missing information isn't the same step as "Watch"."""
     return config()["step_if_information_is_missing"][goal] if missing else config()["steps"][goal][verdict]

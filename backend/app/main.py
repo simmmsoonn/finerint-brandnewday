@@ -4,13 +4,15 @@ from __future__ import annotations
 from contextlib import asynccontextmanager
 from typing import Callable
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.datastructures import MutableHeaders
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from .agents.context import Services
 from .agents.jobs import Jobs
 from .api import auth, cases, chat, companies, documents, editor, reports, runs
-from .api.errors import add_error_handlers
+from .api.errors import add_error_handlers, reply
 from .data.accounts import AccountStore
 from .data.google import GoogleUser, Nonces, verify_google
 from .data.mail import ResetCodes, send_reset
@@ -38,6 +40,7 @@ def create_app(keys: Secrets | None = None, services: Services | None = None, ve
     app.state.throttle, app.state.resets, app.state.send_reset = auth.Throttle(), ResetCodes(), send
     app.state.jobs = Jobs(app.state.sessions, services)
     app.add_middleware(CORSMiddleware, allow_origins=[keys.frontend_origin], allow_credentials=True, allow_methods=["*"], allow_headers=["*"], expose_headers=["Content-Disposition"])
+    app.add_middleware(OnlyOurOwnPages, web_app=keys.frontend_origin)
     add_error_handlers(app)
     for part in (auth, companies, cases, documents, runs, reports, editor, chat):
         app.include_router(part.router)
@@ -48,6 +51,29 @@ def create_app(keys: Secrets | None = None, services: Services | None = None, ve
         return {"status": "ok"}
 
     return app
+
+
+class OnlyOurOwnPages:
+    """The login cookie goes along with every request that a browser sends, also one that another website starts. So a request that changes something is refused
+    if the browser says it comes from a page that isn't ours. Programs without a browser name no page, and have no cookie that another site could use."""
+
+    def __init__(self, app: ASGIApp, web_app: str):
+        self._app, self._web_app = app, web_app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            return await self._app(scope, receive, send)
+        request = Request(scope)
+        origin, site = request.headers.get("origin"), request.headers.get("sec-fetch-site")
+        ours = origin in (self._web_app, f"{request.url.scheme}://{request.url.netloc}") if origin is not None else site not in ("cross-site", "same-site")
+        if request.method not in ("GET", "HEAD", "OPTIONS") and not ours:
+            return await reply(403, "This request came from another website, so it was refused", "other_website")(scope, receive, send)
+
+        async def kept_private(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                MutableHeaders(scope=message)["Cache-Control"] = "no-store"
+            await send(message)
+        await self._app(scope, receive, kept_private if scope["path"].startswith("/api/auth/") else send)
 
 
 def __getattr__(name: str):

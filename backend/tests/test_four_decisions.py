@@ -146,7 +146,8 @@ def test_the_report_names_the_impairment_and_ebitda_without_it():
 
     history, _ = base_of(impairment_of_intangibles=INTANGIBLES)
     builder = Builder.__new__(Builder)
-    builder.data = SimpleNamespace(ratios=lender_ratios(history)[0], left_out=[], levels={})
+    builder.data = SimpleNamespace(ratios=lender_ratios(history)[0], left_out=[], levels={}, facts=[])
+    builder.goal, builder.kind, builder.case = "lender", "ordinary", SimpleNamespace(company=SimpleNamespace(legal_name="Example Limited"))
     builder.verdict, builder.words, builder._currency = SimpleNamespace(review_status="Not reviewed"), lambda sentence: "", lambda ratio: "RMB"
     builder._meaning = builder._as_at = lambda ratio: ""
     text = " ".join(str(item) for item in builder._table_checks(None, []))

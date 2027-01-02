@@ -8,7 +8,10 @@ One JSON object:
 
 {{case}}
 - `questions`: each with `facts` (how many it has) and `verified_allowed` (whether the evidence is enough for verified).
-- `facts`: each with its `value` or `words`, period, `quote`, `source`, `tier` (A is the best, D the weakest) and date. `status` is **checked**, **not checked** or **doesn't agree**, and `check` says why. `basis` shows a forecast or a pro forma figure.
+- `facts`: those with a quote to read. Each has its `value` or `words`, period, `quote` and `source`. `status` is **checked**, **not checked** or **doesn't agree**, and `check` says why. `basis` shows a forecast or a pro forma figure.
+- `figures_that_agree`: the company's own figures that code has compared with each other, without a difference. Don't compare them again. Use them to test whether a story fits the numbers.
+- `sources`: each source by its short name, with its title, `tier` (A is the best, D the weakest), date and `document_id`. To read a page, give that `document_id` and the page number.
+- `facts_not_shown`: how many facts are left out, if any. Only then do you need `list_facts`.
 - `possible_differences_found_by_code`: pairs of figures with the same name and period, but not the same value.
 - `claims`: statements to test. `gaps`: what is missing already.
 

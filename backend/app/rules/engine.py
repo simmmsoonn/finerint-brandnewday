@@ -147,7 +147,7 @@ def gather_history(evidence: Evidence, prefer: tuple[str, ...] = ()) -> History:
 def _usable_peers_only(history: History, facts: list[Fact], documents: dict[str, Document], as_of: date) -> None:
     """A similar company counts only with a saved reason why it is similar, and with a multiple of the last 13 months (A4.4)."""
     by_id, oldest = {fact.id: fact for fact in facts}, as_of - timedelta(days=config()["equity"]["peer_figures_days"])
-    similar = [fact.company for fact in facts if fact.item == "peer_business" and len(fact.text_value or "") > 12]
+    similar = [fact.company for fact in facts if fact.item in ("peer_business", "peer_reason") and len(fact.text_value or "") > 12]
     old, unexplained = [], []
     for peer, values in list(history.peers.items()):
         for item, figure in list(values.items()):
@@ -292,8 +292,8 @@ def _calculate(evidence: Evidence, prefer: tuple[str, ...] = ()) -> Results:
             return found, base
         ratios, base = work_out(history)
         # "In one year" compares two full years, not the last 12 months with a year that ended 18 months before
-        last_year = work_out(History(history.full_year, history.earlier, history.words))[0] if history.full_year and history.current.balance_date else ratios
-        yearly = [last_year] + [work_out(History(earlier, history.earlier[index + 1:], history.words))[0] for index, earlier in enumerate(history.earlier)]
+        last_year = work_out(history.of_year(history.full_year, history.earlier))[0] if history.full_year and history.current.balance_date else ratios
+        yearly = [last_year] + [work_out(history.of_year(earlier, history.earlier[index + 1:]))[0] for index, earlier in enumerate(history.earlier)]
         full = history.full_years
         if history.newer:
             ratios += [ratio.model_copy(update={"variant": f"at {history.newer.period_end}", "sets_level": False, "level": None, "notes": [*ratio.notes, "From a newer balance sheet. It is shown beside the main result and isn't included in it"]})

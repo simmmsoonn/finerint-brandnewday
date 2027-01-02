@@ -15,6 +15,7 @@ from app.schemas import Case, Company, Intake, Question
 from app.settings import Secrets, checklist
 from app.tools.market import MarketData
 from app.tools.openfigi import OpenFigi
+from app.tools.services import Wikidata
 
 from . import google_double
 
@@ -40,6 +41,7 @@ def quiet_observation(tmp_path, monkeypatch):
     monkeypatch.setenv("LANGFUSE_ENABLED", "false")
     monkeypatch.setattr(MarketData, "yahoo", False)  # Nor asks a real price service
     monkeypatch.setattr(OpenFigi, "on", False)  # Nor a real service for stock codes
+    monkeypatch.setattr(Wikidata, "on", False)  # Nor for websites
     langfuse_sink.shutdown()
     yield
     langfuse_sink.shutdown()

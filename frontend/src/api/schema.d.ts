@@ -1889,6 +1889,11 @@ export interface components {
             gaps: components["schemas"]["Gap"][];
             /** Coverage */
             coverage: components["schemas"]["Question"][];
+            /**
+             * Partly Open
+             * @default []
+             */
+            partly_open: string[];
             /** Facts */
             facts: components["schemas"]["FactView"][];
             /** Sources */
@@ -2253,6 +2258,8 @@ export interface components {
             target?: components["schemas"]["TwelveMonthTarget"] | null;
             /** Yearly */
             yearly?: components["schemas"]["YearlyTable"][];
+            /** Explained */
+            explained?: string[];
             /** Second Look */
             second_look?: string | null;
             /** Missing */
@@ -2270,6 +2277,8 @@ export interface components {
             label: string;
             /** Headline */
             headline: string;
+            /** Disclosure */
+            disclosure: string;
             /** Step */
             step: string;
             /** Missing Information */

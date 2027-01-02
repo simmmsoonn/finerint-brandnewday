@@ -18,6 +18,7 @@ from ..rules.figures import code as currency_code
 from ..rules.figures import SourceInfo, company_words
 from ..rules.prices import price_problem, say
 from ..rules.shares import priced_count
+from ..rules.sources import home_of
 from ..schemas import Case
 from ..settings import config
 from ..tools.market import NoPrice
@@ -200,6 +201,24 @@ def _whole_count(text: str, match: re.Match, number: str) -> int:
     return size * 1000 if mine else size
 
 
+# The note on earnings per share: "Weighted average number of outstanding ordinary shares (thousand shares) 25,656,635"
+_AVERAGE = re.compile(r"weighted\s+average\s+number\s+of\s+(?P<words>[^\d]{0,140}?)(?P<number>\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d{2,6}(?:\.\d+)?)(?![\d,])", re.I)
+
+
+def _average_count(pages: list[Any]) -> tuple[int, int] | None:
+    """(shares, page) of the average number in issue, which the company prints beside its earnings per share. It counts every class of ordinary shares."""
+    found = []
+    for page in pages:
+        for match in _AVERAGE.finditer(page.text):
+            near = f"{page.text[max(0, match.start() - 400): match.start()]} {match['words']}"
+            units = 1_000_000 if re.search(r"\(?in\s+millions?|million\s+shares|[’']?m\s+shares", match["words"], re.I) else 1000 if re.search(r"thousand|[’'‘`]\s*000", match["words"], re.I) else 1
+            if units == 1 and len(match["number"].split(".")[0].replace(",", "")) < 9:  # The unit stands above the table, as in New World's "Number of shares (million)"
+                units = 1000 if re.search(r"thousand\s+shares|number\s+of\s+shares\s*\(?[’'‘`]\s*000", near, re.I) else 1_000_000 if re.search(r"number\s+of\s+shares\s*\(?\s*(in\s+)?millions?|million\s+shares", near, re.I) else 0
+            if units:
+                found.append((int(Decimal(match["number"].replace(",", "")) * units), page.number))
+    return found[0] if found else None
+
+
 class ShareCount(BaseModel):
     """How many shares the company has, as its own newest report says. Price x shares stands beside the price box, so a typing mistake is easy to see (A1.2)."""
     count: str
@@ -250,6 +269,12 @@ def share_count(store: OwnerStore, case: Case) -> ShareCount | None:
         # Of several sentences the largest number is the whole: the others are holdings, grants or limits
         said = [(_whole_count(page.text, match, match[1] or match[2]), page.number) for page in pages for match in _WHOLE.finditer(page.text) if not re.search(r"authori[sz]ed", match[0], re.I)]
         found = [entry for entry in note if entry[0] >= max((number for number, _ in said), default=0) / 2] or said
+        # A company with two classes of shares names each class by itself. Xiaomi's 4.4 billion Class A shares were taken for all its 25.8 billion, and its value was 6 times too low
+        average = _average_count(pages)
+        fits = lambda number: average is None or Decimal("0.6") <= Decimal(number) / average[0] <= Decimal("1.7")  # noqa: E731
+        if average and not any(fits(number) for number, _ in found):
+            return ShareCount(count=str(average[0]), source=f"{document.title}, page {average[1]}, the average number of shares", printed_on=document.published_on, per_receipt=shares_per_receipt([page.text for page in pages]))
+        found = [entry for entry in found if fits(entry[0])]
         if found:
             number, place = max(found, key=lambda entry: entry[0])
             if (every := all_classes([page.text for page in pages])) and every > number:
@@ -365,6 +390,9 @@ def look_early(ctx: "Context") -> None:
     bring_own_reports(ctx)
 
 
+NO_PRICE_GIVEN = "The share price wasn't given, so no return or target price can be worked out."
+
+
 def fetch_price(ctx: "Context") -> None:
     """The share price from Yahoo Finance or the backup, if the person gave none. They see it on the plan page with its date and source, and can change it."""
     case = ctx.case
@@ -376,7 +404,7 @@ def fetch_price(ctx: "Context") -> None:
         ctx.say("intake", f"{problem}, so we'll ask you for the share price")
         return
     intake = case.intake.model_copy(update={"share_price": quote.price, "share_price_currency": quote.currency, "share_price_date": quote.day, "share_price_source": quote.source})
-    ctx.store.update_case(ctx.case_id, intake=intake)
+    ctx.store.update_case(ctx.case_id, intake=intake, assumptions=[text for text in case.assumptions if text != NO_PRICE_GIVEN])
     ctx.say("intake", f"Found the share price of {quote.day}: {quote.currency} {quote.price}")
 
 
@@ -388,7 +416,11 @@ def tried_before(store: OwnerStore, case: Case) -> dict[str, Any] | None:
     """What the early look found out, if it was for the company that the case is about now."""
     run = store.latest_run(case.id)
     tried = (run or {}).get("state", {}).get("own_reports") if run else None
-    return tried if tried and tried.get("company") == company_key(case) else None
+    if not tried or tried.get("company") != company_key(case):
+        return None
+    # The website can be new: without search credits nobody finds it, and the person gives it on the approval screen. Then the reports are looked for again
+    fresh_site = "website" in tried and not tried.get("stored") and home_of(case.company.website) and home_of(case.company.website) != home_of(tried["website"])
+    return None if fresh_site else tried
 
 
 def started_without(store: OwnerStore, case: Case, *, looked: bool = True) -> list[str]:
