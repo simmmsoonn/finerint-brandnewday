@@ -58,6 +58,16 @@ To let only some people in, list their addresses in `ALLOWED_EMAILS`. They then 
 
 The link in the email opens `/reset-password` on the web app (`FRONTEND_ORIGIN`).
 
+**What keeps the login safe.** Well-known libraries do the sensitive parts, and the limits are in `config/settings.yaml` under `sign_in_limits`:
+
+- **Passwords** are stored only as Argon2id hashes (`argon2-cffi`). A new one needs 10 characters or more, and `zxcvbn` refuses one that is easy to guess, such as "password123" or the person's own name.
+- **Guessing** is slowed down by `limits`, for each email address and for each computer.
+- **Google's** signed token is checked by Google's own library (`google-auth`), and works once.
+- **The cookie** can't be read by scripts, and holds a random code of 256 bits. The server keeps only its fingerprint. A new password ends every other session.
+- **Another website** can't use the cookie: a request that changes something is refused if the browser says it comes from a page that isn't ours.
+
+**Why not Better Auth?** It runs only on a JavaScript server. Here the Python server checks the login, and only then unlocks that person's own encryption key. With Better Auth, a second server would decide who gets in, with a second database that holds names and email addresses in readable text (see [its docs](https://www.better-auth.com/docs/concepts/database)). PRD 7.7 says that these are encrypted. FastAPI Users, the usual choice for FastAPI, is [in maintenance mode](https://github.com/fastapi-users/fastapi-users).
+
 Accounts from the Google-only build carry over. Accounts from the first builds, with a username, can't be opened any more, and their files are left alone.
 
 ## Test it
@@ -201,7 +211,7 @@ Real models on real filings made mistakes that no offline test had shown. Code n
 
 - **Debt** is added up from its parts and checked against the company's stated totals. A line for "borrowings" alone can't hide leases or bonds, and the part of a long loan that is due this year is never counted twice.
 - **Standard figures** that the researchers missed are filled in from the company's XBRL data at the SEC, each with its page and quote.
-- **A company that doesn't file with the SEC** has its reports on its own website. Intake finds that site by the company's name and shows it on the approval screen. Before the first research round, code stores the newest annual, interim and quarterly reports from it (`app/tools/own_site.py`) and reads the standard lines of the statements (`app/tools/statements.py`). A statement counts only if its heading, currency, scale and both dates are clear, and if it adds up. A file that the company's own site forwards or links to counts as the company's own.
+- **A company that doesn't file with the SEC** has its reports on its own website. Intake finds that site by the company's name and shows it on the approval screen. If the web search finds none or has no credits left, Wikidata is asked by stock code or LEI, and usual addresses such as `ir.` are tried. Before the first research round, code stores the newest annual, interim and quarterly reports from it (`app/tools/own_site.py`) and reads the standard lines of the statements (`app/tools/statements.py`). A statement counts only if its heading, currency, scale and both dates are clear, and if it adds up. A file that the company's own site forwards or links to counts as the company's own.
 - **Adjusted EBITDA**, which sets L3, L4 and the core tests when a company publishes it, is read by code from the company's own reconciliation table if the researchers miss it. The column is found by the year's depreciation and net profit.
 - **One date for the balance sheet.** Figures from two dates are never mixed, and one stray figure can't change which year the accounts are for. A start-up's runway uses its newest cash, with the prepaid money and the burn of the same date.
 - **Covenants** count only while their loan is shown to be outstanding.

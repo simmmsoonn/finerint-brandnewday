@@ -2,15 +2,17 @@
 from __future__ import annotations
 
 from datetime import date
+from types import SimpleNamespace
 
 import httpx
 import pytest
 
-from app.agents.intake import _look_in_the_group, _said_once
+from app.agents.crucial import fetch_price
+from app.agents.intake import ASSUMPTIONS, _look_in_the_group, _said_once
 from app.agents.scope import in_scope
 from app.data.net import QuotaUsed
 from app.schemas import Company
-from app.tools.own_site import find_website
+from app.tools.own_site import find_website, own_reports
 from app.tools.services import Wikidata
 
 from .conftest import make_case
@@ -105,5 +107,38 @@ def test_nothing_else_makes_a_start_up_a_hong_kong_company(store, changes):
 
 
 def test_an_unknown_answer_is_stated_once():
-    first = "The facility type isn't known, so a general loan is assumed if an amount is given."
-    assert _said_once([first, "No guarantor was named.", "The facility type isn't known, so a general loan is assumed given the HKD 800 million amount."]) == [first, "No guarantor was named."]
+    """The start-up's plan said five things twice, once in the agent's own words."""
+    code = list(ASSUMPTIONS["startup"].values())
+    agent = ["The stage of the funding round is not known.", "The proposed raise amount is not known.", "The valuation is not known.", "No must-have conditions were given by the user."]
+    new = ["The Hong Kong listing check could not be completed because the search service has no credits.", "No pitch materials were uploaded, so no founder claims are available to verify against documents."]
+    assert _said_once([*code, *agent, *new], code) == [*code, *new]
+    lender = list(ASSUMPTIONS["lender"].values())
+    assert _said_once([*lender, "The facility type isn't known, so a general loan is assumed given the HKD 800 million amount."], lender) == lender  # And nothing that code says is lost
+
+
+def investor_site(store, **pages):
+    company = Company(legal_name="Xiaomi Corporation", stock_code="1810.HK", website="www.mi.com", listed_on_hkex=True, confirmed_by_user=True)
+    return own_reports(make_context(store, store.add_case(make_case(company=company)), search=NoCredits(), web=web({"https://www.mi.com": httpx.Response(200, html="<a href='/phones'>Phones</a>"), **pages})))
+
+
+def test_reports_are_found_on_an_investor_site_that_the_main_site_does_not_link_to(store):
+    site = "https://ir.mi.com"
+    front = "<a href='/financial-information/annual-interim-reports'>Annual &amp; Interim Reports</a>"
+    tabs = "<a href='?year=2026'>2026</a><a href='?year=2025'>2025</a>"
+    page = f"{site}/financial-information/annual-interim-reports"
+    found = investor_site(store, **{site: httpx.Response(200, html=front), page: httpx.Response(200, html=f"{tabs}<p><a href='/static-files/b903a881'>2026 Interim Report</a></p>"), f"{page}?year=2026": httpx.Response(200, html=tabs),
+                                    f"{page}?year=2025": httpx.Response(200, html=f"{tabs}<p><a href='https://files.example.com/Xiaomi%202025%20AR_EN.pdf'>2025 Annual Report</a></p>")})
+    assert [(kind, year, address) for kind, year, address, _ in found] == [("annual", 2025, "https://files.example.com/Xiaomi%202025%20AR_EN.pdf"), ("interim", 2026, f"{site}/static-files/b903a881")]
+    assert investor_site(store) == []  # None of the usual addresses exists
+
+
+def test_a_price_that_was_found_is_not_called_unknown(store):
+    case = store.add_case(make_case("equity", company=LENOVO))
+    store.update_case(case.id, assumptions=list(ASSUMPTIONS["equity"].values()))
+
+    class Market:
+        ready = staticmethod(lambda: True)
+        closing_price = staticmethod(lambda *_: SimpleNamespace(price="10.5", currency="HKD", day=date(2026, 12, 29), source="Yahoo Finance"))
+    ctx = make_context(store, store.get_case(case.id), market=Market())
+    fetch_price(ctx)
+    assert ctx.case.intake.share_price == "10.5" and not any("share price" in text for text in ctx.case.assumptions) and len(ctx.case.assumptions) == len(ASSUMPTIONS["equity"]) - 1

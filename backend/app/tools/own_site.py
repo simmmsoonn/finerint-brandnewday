@@ -206,6 +206,7 @@ def own_reports(ctx: "Context") -> list[tuple[str, int, str, str]]:
     waiting, seen, reports, refused = [(0, 0, start)], set(), {}, []  # waiting: (what comes first, clicks from the start, address)
     newest = lambda kind: max((year for found, year in reports if found == kind), default=0)  # noqa: E731
 
+    guessed: set[str] = set()
     of_tab: dict[str, int] = {}  # The year of a tab such as 2025/26, by its address
 
     def take(address: str, words: str, tab: int | None = None) -> None:
@@ -227,8 +228,10 @@ def own_reports(ctx: "Context") -> list[tuple[str, int, str, str]]:
             try:
                 page = web.fetch(address)
             except (Blocked, ServiceError):
+                if address in guessed:
+                    continue  # Most companies have only one of these addresses
                 refused.append(address)
-                if len(refused) == len(seen) >= 2:
+                if len(refused) == len(seen - guessed) >= 2:
                     return  # The site doesn't want automatic visitors
                 continue
             if page.content[:5] == b"%PDF-":
@@ -241,7 +244,7 @@ def own_reports(ctx: "Context") -> list[tuple[str, int, str, str]]:
                 if year:
                     of_tab[tab] = year
             for target, words in found:
-                if re.search(r"\.pdf($|\?)", target, re.I) or "/download/" in target:
+                if re.search(r"\.pdf($|\?)", target, re.I) or re.search(r"/(download|static-files)/", target):
                     take(target, words, of_tab.get(address))
                     if not on_site(urlsplit(target).hostname or "", [home]):
                         ctx.own_files.add(target)
@@ -251,6 +254,10 @@ def own_reports(ctx: "Context") -> list[tuple[str, int, str, str]]:
                     waiting.append((later - 0.5 if _LIST.search(words) else later, later, target))
 
     crawl(12)
+    if newest("annual") < wanted and len(refused) < 2 and not re.match(r"(ir|investors?)\.", urlsplit(start).hostname or ""):  # Many companies keep their reports on a site of their own, without a link on the main one: ir.mi.com
+        guessed.update(f"https://{name}.{home}" for name in ("ir", "investor", "investors", "en"))
+        waiting[:0] = [(0, 0, address) for address in sorted(guessed - seen)]
+        crawl(len(seen) + 10)
     held = {kind for kind, _ in reports}
     # Annual results aren't enough: only the whole report has the notes, such as when the debt is due
     asked = [f"annual report {wanted}"] * (newest("annual") < wanted) + [f"interim report {as_of.year}"] * ("interim" not in held)

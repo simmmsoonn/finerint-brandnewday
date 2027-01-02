@@ -274,6 +274,9 @@ def look_early(ctx: "Context") -> None:
     bring_own_reports(ctx)
 
 
+NO_PRICE_GIVEN = "The share price wasn't given, so no return or target price can be worked out."
+
+
 def fetch_price(ctx: "Context") -> None:
     """The share price from Yahoo Finance or the backup, if the person gave none. They see it on the plan page with its date and source, and can change it."""
     case = ctx.case
@@ -285,7 +288,7 @@ def fetch_price(ctx: "Context") -> None:
         ctx.say("intake", f"{problem}, so we'll ask you for the share price")
         return
     intake = case.intake.model_copy(update={"share_price": quote.price, "share_price_currency": quote.currency, "share_price_date": quote.day, "share_price_source": quote.source})
-    ctx.store.update_case(ctx.case_id, intake=intake)
+    ctx.store.update_case(ctx.case_id, intake=intake, assumptions=[text for text in case.assumptions if text != NO_PRICE_GIVEN])
     ctx.say("intake", f"Found the share price of {quote.day}: {quote.currency} {quote.price}")
 
 

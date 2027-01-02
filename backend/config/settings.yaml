@@ -86,6 +86,13 @@ limits:
   edgar_requests_per_second: 8
   session_hours: 12
   run_minutes: 40
+# How often a sign-in may be tried. address: for one email address. computer: for one computer, whatever addresses it tries. The right password clears the count of its address.
+sign_in_limits:
+  login: {address: 5 per 1 minute, computer: 30 per 5 minutes}
+  register: {computer: 20 per 1 hour}
+  forgot: {address: 3 per 15 minutes, computer: 10 per 15 minutes}
+  reset: {computer: 10 per 15 minutes}
+  google: {computer: 30 per 5 minutes}
 # One question about a case. Characters keep the request small, and so the answer fast.
 chat: {history_messages: 8, corrections: 1, seconds: 120, facts: 110, facts_with_quote: 45, quote_characters: 220, passages: 6, passage_characters: 900, report_sentences: 14, message_characters: 1500, sources_added_by_code: 3}
 
