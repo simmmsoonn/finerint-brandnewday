@@ -9,7 +9,7 @@ from app.schemas import Gap
 
 from .conftest import make_case, make_questions, register
 from .fakes import pdf_file
-from .scripted import Reply, ScriptedModels, call
+from .scripted import ALL_WRITERS, Reply, ScriptedModels, call
 from .test_m4_api import approved_run, make_client, until, upload
 
 LOAN = {"amount": "50000000", "currency": "HKD", "tenor_months": 36}
@@ -133,7 +133,7 @@ def test_when_an_update_is_refused(finished):
 def test_an_update_that_failed_goes_on_with_what_was_told(finished):
     client, alice, case_id, models = finished
     store = owner_store(client, alice)
-    models.broken = {f"writer_{key}" for key in ("borrower",)}
+    models.broken = ALL_WRITERS
     send(client, alice, case_id, details={"purpose": "Buy slot machines"})
     until(client, alice, case_id, "failed")
     models.broken = set()

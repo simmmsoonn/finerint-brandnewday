@@ -18,53 +18,87 @@ spec_models: {research: Qwen3.8-Flash, check: Qwen3.8-Max, decide: Kimi-K3.1-Pro
 model_fallbacks:
   check: "Qwen3.8-Max returned HTTP 430 'Unauthorized Model' for this key on 2026-12-29. DeepSeek is a different family from the Qwen researchers, so checkers don't share their blind spots."
   decide: "Kimi-K3.1-Pro returned HTTP 430 'Unauthorized Model' for this key on 2026-12-29. DeepSeek answered a test decision in 6 to 9 seconds and stayed inside the limits. Qwen3.8-Flash timed out three times out of three."
-# Extra options for a role. Low effort made Qwen3.8-Flash three times faster on a real GDS filing page, with every figure still right.
-# It also stopped the checker from using up its answer on reasoning. Decisions keep the model's full reasoning.
+# How much each role may think. Tested on 2 January 2027 with 30 sentences that had small mistakes in them, three pages of accounts, and ten runs of the financial researcher.
+# - Qwen (research): low and medium think alike. High thinks about 40% more.
+# - DeepSeek (check, decide, write) thinks the same at every level on this platform, 2,400 to 4,400 tokens on a hard question. High costs no time, and it holds if the platform starts to follow the level.
+# - With thinking off, both models made mistakes that they don't make otherwise. So no step has it off.
+# An answer has room for 32,000 tokens: at 16,000 the cross-checker once used all of it on thinking, lost 71 seconds, and had to answer without thinking.
 model_options:
-  research: {reasoning_effort: low}
-  check: {reasoning_effort: low}
-  write: {reasoning_effort: low}
+  research: {reasoning_effort: low}  # Finding and copying: planning, legal, business and news. Every quote is checked by code
+  check: {reasoning_effort: high, max_tokens: 32000, timeout: 200}  # Comparing sources, events, passages, gaps and citations
+  decide: {reasoning_effort: high, max_tokens: 32000, timeout: 200}
+  write: {reasoning_effort: high, max_tokens: 32000, timeout: 200}
   chat: {reasoning_effort: low, max_tokens: 4000, timeout: 60}  # A person is waiting
   vision: {reasoning_effort: low}
+# Agents that need another level than their role
+agent_options:
+  researcher_financial: {reasoning_effort: high}  # At low it once saved operating profit as EBITDA, and borrowings without notes as all debt. At high it didn't
+  researcher_goal: {reasoning_effort: high}  # Valuation, peers and loan terms
+  updater: {reasoning_effort: high}  # Reads figures from files that a person added
+  supervisor: {reasoning_effort: low}  # Only hands out the questions
+  # A small check takes 3 to 20 seconds. About one in 500 hung at the platform for over two minutes, and the whole step waited for it. After a minute it is asked again
+  passage_checker: {timeout: 60}
+  citation_checker: {timeout: 60}
+  gap_checker: {timeout: 60}
+  event_checker: {timeout: 60}
 # If a model uses its whole answer on reasoning, the second try turns reasoning off.
 out_of_space_options: {enable_thinking: false}
-model_call: {timeout_seconds: 150, retries: 1, max_tokens: 16000, temperature: 0.1, concurrency: 6}
+model_call: {timeout_seconds: 150, retries: 1, max_tokens: 16000, temperature: 0.1, concurrency: 12}  # 24 short calls at once were all answered as fast as 4. At 48, long ones timed out (2 January 2027)
 
 # ---------------------------------------------------------------- limits (PRD 7.5)
 limits:
   research_rounds: 3
   researchers_at_once: 4
   searches_per_researcher: 8
-  researcher_steps: 24
+  researcher_steps: 32  # In ten test runs, 24 steps ran out each time with time left and figures still missing
   follow_up_steps: 10
   valuation_steps: 24  # A later round for the value of the shares. Four peers each need a search, a page and a save
   second_look_steps: 18  # For the figures that the decision turns on. A new report has to be found, opened and read
   round_minutes: 5  # A slow researcher stops here, and its open questions become gaps. Keeps a run near the 15-minute target
   questions_per_assignment: 3
+  questions_to_share_out: 3  # From this many questions on, two researchers of the same kind share them in round 1
+  shared_researcher_steps: 24  # For each of the two. Together that is twice what one had before
+  shared_round_minutes: 4
   supervisor_steps: 8
   update_steps: 16  # For reading files that were added to a finished report
   update_minutes: 3
   cross_checker_steps: 16
+  facts_for_cross_checker: 320  # It saw 140 before, and then spent three turns listing the others
+  missing_pages_per_site: 5  # After so many addresses that don't exist, only links from a page or a search are opened on that site
+  lookups_at_once: 4  # Searches and pages that one agent asks for in one answer
   intake_steps: 14
   decision_runs: 3
   decision_retries: 1
   report_rewrites: 1
+  sections_that_may_fail: 0.5  # A report is finished without a section that the writer can't write. If more than this part fails, the service is down
   shortest_section: 3  # A section that loses unsupported sentences is filled up to this many with the next facts
   upload_mb: 50
+  pdf_readers: 4  # Processes that share the pages of a long PDF
+  pdf_pages_to_share: 40
   own_report_seconds: 150  # For code to find and read the company's newest reports on its own website, before the researchers start
   filing_mb: 80  # The largest SEC filing that is read. HSBC's annual report has 65 MB, and takes about half a minute
   max_pages_per_document: 1500
   scanned_pages_per_document: 40
   page_characters: 6000
   conversation_characters: 280000
-  citation_checks_at_once: 6
-  sections_at_once: 6
+  citation_checks_at_once: 12
+  sections_at_once: 10
   news_extract_characters: 1500
   edgar_requests_per_second: 8
   session_hours: 12
   run_minutes: 40
+# How often a sign-in may be tried. address: for one email address. computer: for one computer, whatever addresses it tries. The right password clears the count of its address.
+sign_in_limits:
+  login: {address: 5 per 1 minute, computer: 30 per 5 minutes}
+  register: {computer: 20 per 1 hour}
+  forgot: {address: 3 per 15 minutes, computer: 10 per 15 minutes}
+  reset: {computer: 10 per 15 minutes}
+  google: {computer: 30 per 5 minutes}
 # One question about a case. Characters keep the request small, and so the answer fast.
 chat: {history_messages: 8, corrections: 1, seconds: 120, facts: 110, facts_with_quote: 45, quote_characters: 220, passages: 6, passage_characters: 900, report_sentences: 14, message_characters: 1500, sources_added_by_code: 3}
+
+# Before the report, each gap is compared with this many facts that share its words, whatever question they were saved for.
+gap_check: {facts: 8}
 
 # How old a "latest" figure may be at the cut-off date. A half-yearly bank's newest results can be about six months old.
 fresh_within_days: {latest_quarter_profit: 200, deposits_change_quarter: 200}
@@ -82,6 +116,24 @@ key_figures:
     insurer: [[solvency_ratio, solvency_capital_base], [return_on_equity], [book_value_per_share]]
   startup:
     ordinary: [[cash_balance, cash_unrestricted], [monthly_net_burn, net_burn_period, operating_cash_flow]]
+
+# The figures behind a ratio that every report shows, and for how many dates: 2 is the newest year and the one before. What is missing is searched for by name once more,
+# and the report names it if it stays missing. Only ratios for which a missing figure is normally in the annual report.
+ratio_needs:
+  equity:
+    E2: {receivables: 2, revenue: 2}
+    E4: {earnings_per_share: 1, dividend_per_share: 1}
+    E5: {operating_cash_flow: 1, capital_spending: 1, dividends_paid: 1}
+    E6: {shares_outstanding: 2}
+    E7: {goodwill: 1, total_equity: 1}
+    L6: {current_assets: 1, current_liabilities: 1}
+  lender:
+    L6: {current_assets: 1, current_liabilities: 1}
+    L9: {total_assets: 1, total_liabilities: 1}
+# What the other ratios need. Only to name the exact figure that is missing in the report.
+ratio_inputs: {K8: [bonds_at_cost_book_value, bonds_at_cost_fair_value], K9: [uninsured_deposits], L7: [current_assets, current_liabilities, inventory], L11: [largest_customer_share], L12: [inventory, cost_of_sales, receivables, payables, revenue], L19: [related_party_sales], L14: [unhedged_foreign_debt], L15: [guarantees_given], E8: [controlling_holder_shares, controlling_holder_pledged_shares], E9: [cost_of_equity]}
+# What "Results over time" compares over three full years, and what "Latest results" needs of the newest quarter.
+history_figures: {years: 3, items: [revenue, operating_profit, net_profit, operating_cash_flow, capital_spending], quarter: [revenue, operating_profit, net_profit]}
 
 # Facts that every report has to show, or to say that they weren't found. The first name of a group that is stored is used.
 report_facts:
@@ -101,6 +153,8 @@ search_depth: advanced
 
 # Price sites whose terms forbid automated collection (checked on 1 January 2027). Agents never open them. The price box alone asks Yahoo for a price: see market_data.
 no_automated_reading: [finance.yahoo.com, stockanalysis.com]
+# Pages of search engines are no source. When the search credits ran out, agents opened DuckDuckGo's result pages instead and stored them.
+search_engines: [duckduckgo.com, google.com, google.com.hk, bing.com, baidu.com, search.yahoo.com, search.brave.com, yandex.com, sogou.com, startpage.com, ecosia.org]
 # The share price. Yahoo Finance is asked first. The project owner decided this on 1 January 2027, although Yahoo's terms forbid it. It needs no key, and can stop at any time.
 # The backup is Marketstack, with MARKETSTACK_API_KEY in backend/.env. Its free plan has codes such as 0700.HK and 100 requests a month, for non-commercial use. Without both, the person types the price.
 # keep_new_seconds: how long a price of today, or a failure, is kept. rest_seconds: how long a service isn't asked after "too many requests".
@@ -109,6 +163,9 @@ market_data: {yahoo_url: "https://query1.finance.yahoo.com/v8/finance/chart/", u
 # backend/.env (OPENFIGI_API_KEY) it allows 5 name searches a minute, with a free one 20. rest_seconds: how long it isn't asked after "too many requests".
 # Its list of all companies listed in Hong Kong has about 30 pages. list_days: how long the kept list is used. list_pause_seconds: between two pages, so searches keep some requests.
 openfigi: {url: "https://api.openfigi.com/v3/", timeout_seconds: 8, rest_seconds: 60, list_days: 7, list_retry_seconds: 600, list_pause_seconds: 4.5, list_pause_seconds_without_key: 20}
+# Wikidata gives a company's own website if the web search finds none, or has no credits left. Free, without a key. A match needs the stock code or the LEI.
+# hong_kong_exchange is Wikidata's own number for the exchange.
+wikidata: {url: "https://www.wikidata.org/w/api.php", hong_kong_exchange: Q496672, timeout_seconds: 10}
 # Hong Kong public holidays, when shares aren't traded. Source: www.1823.gov.hk/common/ical/en.json, read on 1 January 2027. Add 2028 when it is published.
 hk_holidays: [2025-01-01, 2025-01-29, 2025-01-30, 2025-01-31, 2025-04-04, 2025-04-18, 2025-04-19, 2025-04-21, 2025-05-01, 2025-05-05, 2025-05-31, 2025-07-01, 2025-10-01, 2025-10-07, 2025-10-29, 2025-12-25, 2025-12-26, 2026-01-01, 2026-02-17, 2026-02-18, 2026-02-19, 2026-04-03, 2026-04-04, 2026-04-06, 2026-04-07, 2026-05-01, 2026-05-25, 2026-06-19, 2026-07-01, 2026-09-26, 2026-10-01, 2026-10-19, 2026-12-25, 2026-12-26, 2027-01-01, 2027-02-06, 2027-02-08, 2027-02-09, 2027-03-26, 2027-03-27, 2027-03-29, 2027-04-05, 2027-05-01, 2027-05-13, 2027-06-09, 2027-07-01, 2027-09-16, 2027-10-01, 2027-10-08, 2027-12-25, 2027-12-27]
 # Exchange rates of the Hong Kong Monetary Authority, an open data service of the government. Currency code -> its column.
@@ -132,6 +189,12 @@ labels:
   export_note: "AI-generated report. Not reviewed by a person"  # At the top of every exported page
   model_result: "Analysis result"  # Before every decision. Hans chose these words on 1 January 2027. A2.7 of the finance reference still says "Model result"
   borrower_only: "covers the borrower only, not a specific loan"  # Beside a lender's decision if no loan was requested
+  # Once in every report, close to the decision (A2.7). {company} is filled in. The last sentence is left out if there is no target price.
+  show_disclosure: false  # Yohan had the note taken out of every report on 2 January 2027. A2.7 asks for it: true brings it back on the web page, in the PDF and in Word
+  disclosure_start: "We prepared this report on {company} with our own AI agent, as an independent student project, using public information and any documents provided."
+  disclosure_loan: "It is not lending or financial advice and is not an offer or approval of a loan. The figures may contain errors. The result rests on the agent's assumptions and should be treated as an illustration."
+  disclosure_security: "It is not investment advice and is not a recommendation to buy or sell any security. Prices are delayed and the figures may contain errors."
+  disclosure_target: "The target range rests on the agent's assumptions and should be treated as an illustration."
 
 # ---------------------------------------------------------------- warning levels (A3.3, A4.3, A4.9, A5.2)
 # better: which direction is healthy. A value exactly on a limit takes the better level (A2.1 #12).
@@ -204,6 +267,22 @@ levels:
 
 # A3.4. If a stored document shows that the sector case applies, the sector level decides and the general one is shown beside it.
 # Otherwise the general level decides. The sector that a user typed isn't proof.
+# What a company does decides its sector, not one word in its description. Makers and sellers of things for a sector don't belong to it.
+sector_words:
+  long_contract_infrastructure:
+    words: 'data cent(re|er)s?|\butilit(y|ies)\b|infrastructure|toll road|\bpower (plants?|stations?|generat\w+|grids?|produc\w+|distribution|transmission|supply)\b|\b(electricity|water|gas) (supply|distribution|transmission|networks?|grids?)\b|供電|供电|基建|數據中心|数据中心'
+    runs_it: '\b(own(s|ed|ing)?|operat(es?|ed|ing|or of)|runs?|running|manag(es?|ed|ing)|suppl(y|ies|ied|ying)|distribut(es?|ed|ing)|generat(es?|ed|ing))\s+([\w-]+\s+){0,6}(data cent|utilit|infrastructure|toll road|power (plant|station|grid)|electricity|water|gas)'
+  restaurants_supermarkets:
+    words: '\brestaurants?\b|\bsupermarkets?\b|\bcatering\b|餐廳|餐厅|超市'
+    runs_it: '\b(own|operat|run|manag|open)\w*\s+([\w-]+\s+){0,6}(restaurant|supermarket)'
+  property_developer:
+    words: '\b(property|real estate) develop(er|ers|ment)\b|地產發展|房地产开发|物業發展'
+    runs_it: '\b(own|is|as) a (property|real estate) developer'
+  retailer:
+    words: '\bretail(er|ers|ing)?\b|\be-?commerce\b|\b(online|web) (shop|store)s?\b|\b(chain of|convenience|department) (shops|stores?)\b|零售|網店|网店'
+    runs_it: '\b(own|operat|run|manag|open)\w*\s+([\w-]+\s+){0,4}(shops|stores)'
+  serves_it: '\b(tools?|tooling|power banks?|batter(y|ies)|chargers?|equipment|components?|semiconductors?|chips?|hardware|appliances?|software|saas|apps?|platforms?|marketplaces?|payments?|analytics|advertising|consult\w*|banking|manufactur\w+|(makers?|suppliers?|sellers?) (of|to)|for (retailers|restaurants|utilities|supermarkets|developers|shops))\b'
+
 sector_levels:
   long_contract_infrastructure:
     applies_to: "Data centres, utilities and infrastructure with long contracts"
@@ -218,30 +297,33 @@ sector_levels:
     lead_ratios: [L16, L17, L8, L3, L13]
 
 # ---------------------------------------------------------------- severity (A2.2)
+ask_why_above_sales_multiple: 100  # A start-up's valuation divided by its yearly sales. Above it, the investor asks for a written reason (approved on 2 January 2027)
+
+# about: the words that a fact must hold to be about the same risk. A High finding can be lowered only with such a fact (A2.2).
 families:
-  repayment: {name: Repayment, ratios: [L1]}
-  interest_cover: {name: Interest cover, ratios: [L2, L13, L16]}
-  debt_load: {name: Debt load, ratios: [L3, L4, L8, L9]}
-  short_term_cash: {name: Short-term cash, ratios: [L5, L6, L7, L17]}
-  security: {name: Security, ratios: [L10]}
-  customer_reliance: {name: Customer reliance, ratios: [L11, L19, S5, S7]}
-  working_capital: {name: Working capital, ratios: [L12, L18]}
-  currency: {name: Currency, ratios: [L14]}
-  hidden_debt: {name: Hidden debt, ratios: [L15]}
-  earnings_quality: {name: Earnings quality, ratios: [E1, E2, E3]}
-  dividends: {name: Dividends, ratios: [E4, E5]}
-  dilution_control: {name: Dilution and control, ratios: [E6, E8]}
-  use_of_capital: {name: Use of capital, ratios: [E7, E9]}
-  capital: {name: Capital, ratios: [K1, K8]}
-  funding: {name: Funding, ratios: [K2, K3, LMR, CFR, K9]}
-  loan_quality: {name: Loan quality, ratios: [K4]}
-  bank_profitability: {name: Profitability, ratios: [K5, K6]}
-  stability: {name: Stability, ratios: [K7]}
-  solvency: {name: Solvency, ratios: [N1]}
-  insurer_profitability: {name: Profitability, ratios: [N2, N3]}
-  startup_cash: {name: Cash, ratios: [S1, S2, S6]}
-  unit_economics: {name: Unit economics, ratios: [S3, S4, M4]}
-  growth: {name: Growth, ratios: [S8, S9]}
+  repayment: {name: Repayment, about: 'repay|debt|loan|borrow|refinanc|maturit|facilit|bond|cash|principal|covenant', ratios: [L1]}
+  interest_cover: {name: Interest cover, about: 'interest|ebit|operating profit|operating loss|finance cost|borrowing cost|impairment|one-?off|non-?recurring|earnings', ratios: [L2, L13, L16]}
+  debt_load: {name: Debt load, about: 'debt|loan|borrow|leverage|gearing|liabilit|equity|capital raised|rights issue|deleverag|lease|bond|refinanc|advance|deposit|payable', ratios: [L3, L4, L8, L9]}
+  short_term_cash: {name: Short-term cash, about: 'cash|liquid|facilit|undrawn|refinanc|due|matur|debt|loan|receivable|inventor|current asset|current liabilit|funds raised', ratios: [L5, L6, L7, L17]}
+  security: {name: Security, about: 'secur|collateral|charge|pledg|mortgag|guarant|valuation|insur', ratios: [L10]}
+  customer_reliance: {name: Customer reliance, about: 'customer|client|contract|concentrat|related part|sales to', ratios: [L11, L19, S5, S7]}
+  working_capital: {name: Working capital, about: 'inventor|receivable|payable|working capital|collect|credit term|customer|cash', ratios: [L12, L18]}
+  currency: {name: Currency, about: 'currenc|exchange|hedg|foreign|forward|dollar|rmb|renminbi|hkd|usd|euro|peg', ratios: [L14]}
+  hidden_debt: {name: Hidden debt, about: 'guarant|advance|loan|off.balance|affiliat|contingent|associate|joint venture', ratios: [L15]}
+  earnings_quality: {name: Earnings quality, about: 'cash flow|receivable|profit|one-?off|accrual|impairment|disposal|gain|revenue|collect', ratios: [E1, E2, E3]}
+  dividends: {name: Dividends, about: 'dividend|payout|cash|earnings|distribut', ratios: [E4, E5]}
+  dilution_control: {name: Dilution and control, about: 'share|pledg|dilut|placement|rights issue|option|convertible|control', ratios: [E6, E8]}
+  use_of_capital: {name: Use of capital, about: 'goodwill|impairment|return|acqui|capital|invest|equity', ratios: [E7, E9]}
+  capital: {name: Capital, about: 'capital|cet1|tier 1|buffer|risk.weighted|dividend|share|profit', ratios: [K1, K8]}
+  funding: {name: Funding, about: 'deposit|fund|liquid|lcr|nsfr|insured|wholesale', ratios: [K2, K3, LMR, CFR, K9]}
+  loan_quality: {name: Loan quality, about: 'loan|npl|stage 3|impair|provision|collateral|property|write.?off|recover', ratios: [K4]}
+  bank_profitability: {name: Profitability, about: 'cost|income|profit|return|roe|margin|provision', ratios: [K5, K6]}
+  stability: {name: Stability, about: 'deposit|loss|share price|rating|profit|bond|withdraw', ratios: [K7]}
+  solvency: {name: Solvency, about: 'solvency|capital', ratios: [N1]}
+  insurer_profitability: {name: Profitability, about: 'combined|claims|premium|return|roe|underwrit|profit', ratios: [N2, N3]}
+  startup_cash: {name: Cash, about: 'cash|burn|runway|fund|rais|revenue|cost|invest', ratios: [S1, S2, S6]}
+  unit_economics: {name: Unit economics, about: 'customer|churn|margin|acquisition|cost|price|revenue|lifetime', ratios: [S3, S4, M4]}
+  growth: {name: Growth, about: 'revenue|growth|contract|sales|customer|order', ratios: [S8, S9]}
   recent_events: {name: Recent events, ratios: []}
   rules_governance: {name: Rules and governance, ratios: []}
   conflicts: {name: Open conflicts, ratios: []}
@@ -285,6 +367,7 @@ equity:
   sell_below: 0.0
   minimum_methods: 2
   minimum_peers: 4
+  peer_figures_days: 400  # About 13 months. An older multiple of a similar company isn't used (A4.4)
   above_price_by: 0.05  # A value supports a Buy only if it is more than 5% above the price, after trading costs (A4.7)
   collapsed_profit_fall: 0.50
   dcf:
@@ -324,6 +407,31 @@ awaiting_confirmation: {}
 news: {fine_share_at_most: 0.05, waiver_counts_days: 365}
 # A condition that no rule names gets a figure and a date of our own (A2.7).
 own_condition_days: 90
+# A ratio that is further than this from its limit can't get there in that time. The condition then asks for a plan with dates.
+own_condition_far: 0.25
+# How each condition of the rules can be checked, and who does it. The first entry whose words fit is used.
+condition_checks:
+  - {words: "guarantee", check: "Read the signed guarantee, and the guarantor's own papers", who: "The guarantor signs, our lawyer checks"}
+  - {words: "waiver|negative pledge", check: "Read the signed waiver of the other lender", who: "The borrower gets it, our lawyer checks"}
+  - {words: "ranks? the owner|owner won't sign|owner's loan", check: "Read the signed agreement on which loan is repaid first", who: "The owner signs, our lawyer checks"}
+  - {words: "credit agency|consent", check: "Get the signed consent, then the agency's report", who: "The borrower signs, the lender orders it"}
+  - {words: "audited accounts", check: "Read the signed audit report and the accounts", who: "The borrower sends them, the lender reads them"}
+  - {words: "dividends? from|associate|joint venture", check: "Compare the list with the cash flow statement and the bank records", who: "The borrower sends it, the lender checks"}
+  - {words: "tax", check: "Read the tax authority's receipt or the agreed payment plan", who: "The borrower sends it, the lender checks"}
+  - {words: "bank lines?|undrawn|facilit", check: "Read the signed bank letters: amount, end date and whether the bank can cancel", who: "The borrower sends them, the lender checks"}
+  - {words: "refinanc|lender, amount and date|repay\\w* plan|signed plan|how .* moves from", check: "Read the signed plan, and check its first step against the company's newest figures", who: "The borrower's finance head signs, the lender checks"}
+  - {words: "shorten the loan|useful life|longest|months or less", check: "Read the period in the loan agreement", who: "The lender writes it, both sign"}
+  - {words: "stock|invoices|imports|receivables|trade loan|loan list", check: "Match the list with invoices, customs papers and bank statements", who: "The borrower sends it, the lender checks a sample"}
+  - {words: "valuation|price of the round|price", check: "Compare the written reason with the accounts and with similar deals", who: "The company writes it, the investor checks"}
+  - {words: "key claim|independent source|prove", check: "Read the signed document, or ask the other side directly", who: "The company sends it, we check with the other side"}
+  - {words: "patent|source code|intellectual|\\bIP\\b|assign", check: "Read the signed assignment and search the official register", who: "The founder signs, our lawyer checks"}
+  - {words: "security|collateral|charge|mortgage|insur", check: "Search the official register, and read the valuation and the insurance papers", who: "Our lawyer"}
+  - {words: "^show |in the company's own figures", check: "Work the ratio out again from the company's newest signed accounts", who: "The borrower sends them, the lender works it out"}
+  - {words: ".", check: "Read the signed document that shows it", who: "The company sends it, the lender checks"}
+# Main risks that code adds if the writer left them out.
+large_debt_share: 0.10  # Debt due in one year, as a part of all debt
+risk_months_without_loan: 36
+serious_event_days: 730
 
 # ---------------------------------------------------------------- cross-check (A2.1, TECH_SPEC 7.4)
 # debt_parts_tolerance: parts of debt that add up to less than the stated total by more than this are incomplete.

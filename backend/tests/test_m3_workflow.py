@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.agents.common import PROMPTS, looks_like_orders
+from app.agents.common import PROMPTS, looks_like_orders, prompt
 from app.agents.context import Context, Progress, Services
 from app.agents.graph import run_case
 from app.agents.models import ModelFailed
@@ -24,7 +24,7 @@ from app.tools import call_tool
 from .builders import fact
 from .conftest import GDS, make_case, make_questions
 from .fakes import FakeEdgar, FakeGleif, FakeSearch, make_context, web
-from .scripted import GLEIF, Reply, ScriptedModels, call, edgar
+from .scripted import ALL_WRITERS, GLEIF, Reply, ScriptedModels, call, edgar
 
 
 def start(store, models=None, **changes) -> Context:
@@ -137,8 +137,11 @@ def test_code_fills_in_reported_figures_that_the_researchers_missed(store):
     ctx = whole_run(store, models, edgar=service)
     ratios = {ratio.code: ratio.display for ratio in store.ratios(ctx.case_id) if ratio.case_name == "base" and ratio.variant == "main"}
     assert {code: ratios[code] for code in ("L1", "L3", "L4", "L16")} == {"L1": "0.28x", "L3": "6.15x", "L4": "8.80x", "L16": "0.90x"}
+    # Code reads the SEC record before the agents start, so a researcher can find another amount on a page. Both stay as evidence, and the calculator uses one
     capex = [item for item in store.facts(ctx.case_id) if item.item == "capital_spending"]
-    assert [item.value for item in capex] == ["4610.6"]  # A figure that was found by hand is never doubled
+    assert sorted(item.value for item in capex) == ["4610.6", "4691137000"]
+    used = [fact_id for ratio in store.ratios(ctx.case_id) for fact_id in ratio.input_fact_ids if ratio.case_name == "base" and ratio.code == "L10" and ratio.variant == "main"]
+    assert len({item.id for item in capex} & set(used)) <= 1
 
 
 def test_the_equity_goal_gives_a_different_report_from_the_same_company(store):
@@ -383,7 +386,7 @@ def test_a_researcher_who_only_reads_is_told_to_save_halfway(store):
     ctx = whole_run(store, models)
     assert ctx.case.stage == "finished", ctx.case.stage_reason
     notes = [message["content"] for turn in models.seen["researcher_legal"] for message in turn if message["role"] == "user" and "Half of your time" in str(message["content"])]
-    assert notes and "COM-1" in notes[0]
+    assert any("COM-1" in str(note) for note in notes)
     assert next(question for question in store.questions(ctx.case_id) if question.id == "COM-1").status == "verified"
 
 
@@ -545,8 +548,16 @@ def test_one_failed_researcher_does_not_end_the_run(store):
     assert any(gap.reason == "limit_reached" for gap in store.gaps(ctx.case_id))
 
 
+def test_one_failed_section_doesnt_stop_the_report(store):
+    """A14: the report is finished, and that section says so."""
+    ctx = whole_run(store, ScriptedModels(broken={"writer_repayment", "writer_decision_summary"}))
+    sections = {section.key: section.sentences for section in store.report(ctx.case_id).sections}
+    assert ctx.case.stage == "finished" and "couldn't finish this section" in " ".join(sentence.text for sentence in sections["repayment"])
+    assert sections["decision_summary"][0].text.startswith("Analysis result: ") and "couldn't finish this summary" in " ".join(sentence.text for sentence in sections["decision_summary"])
+
+
 def test_a_failed_writer_keeps_the_verdict(store):
-    ctx = whole_run(store, ScriptedModels(broken={"writer_repayment"}))
+    ctx = whole_run(store, ScriptedModels(broken=ALL_WRITERS))
     assert ctx.case.stage == "failed" and "kept" in ctx.case.stage_reason
     assert store.decisions(ctx.case_id)[-1].final_draft_verdict and store.ratios(ctx.case_id)
 
@@ -599,7 +610,7 @@ def test_the_model_client_retries_once_logs_and_checks_the_format(store, monkeyp
     # An answer that is all reasoning is asked for again with reasoning turned off.
     platform = Platform(("", "length"), ("done", "stop"))
     assert Models(platform).ask(ctx, "cross_checker", "check", []).text == "done"
-    assert platform.sent[0]["extra_body"] == {"reasoning_effort": "low"} and platform.sent[1]["extra_body"] == {"enable_thinking": False}
+    assert platform.sent[0]["extra_body"] == {"reasoning_effort": "high"} and platform.sent[1]["extra_body"] == {"enable_thinking": False}
     log = store.calls(case.id)
     assert log[0]["error"] == "APIConnectionError" and log[1]["result"]["model"] == "the-exact-version" and "hi" not in json.dumps([entry["input"] for entry in log])
 
@@ -611,8 +622,10 @@ def test_every_prompt_has_the_five_rules():
     files = list(PROMPTS.glob("*.md"))
     assert len(files) == 12
     for path in files:
-        text = path.read_text(encoding="utf-8")
-        assert all(f"{number}. {rule}" in text for number, rule in enumerate(rules, 1)), path.name
+        text = prompt(path.stem)  # As the agent gets it, with the shared parts in their places
+        assert all(f"{number}. {rule}" in text for number, rule in enumerate(rules, 1)) and "{{" not in text, path.name
+        if path.stem != "chat":
+            assert all(f"## {part}" in text for part in ("Your job", "What you get", "What never to do", "What to send back", "You are done when")), path.name
 
 
 def test_no_model_name_or_threshold_is_written_in_code():

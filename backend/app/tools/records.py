@@ -2,30 +2,77 @@
 from __future__ import annotations
 
 import re
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import Field, field_validator
 
-from ..data.quotes import find_quote, in_percentage_row, is_percentage, number_in_quote
+from ..data.quotes import about_something_else, find_quote, in_cents, in_percentage_row, is_percentage, number_in_quote, prints_nil, with_points, years_ahead
 from ..data.store import NotFound, new_id
+from ..data.structure import plain_row, row_of
+from ..rules.agree import Side, already_happened, amounts_added, both_true, opinions_added, two_spellings
+from ..rules.checks import is_forecast
 from ..rules.compare import compare, compare_words
+from ..rules.conditions import is_condition
 from ..rules.engine import about_a_loan
-from ..rules.figures import NET_INVESTING, company_words, fact_amount
+from ..rules.figures import _LOOKS_AHEAD, NET_INVESTING, SCALES, company_words, fact_amount, forward_multiple, is_trailing, own_label, same_company
 from ..schemas import Action, BorrowerType, Company, CompanyType, Decision, Fact, Judgement, Question, Scale, Section, SectionKey, Sentence
-from ..settings import checklist, config, event_rules, figure_names
+from ..settings import checklist, config, event_rules, figure_names, figures_for
+from ..rules.claims import bare_claim
 from .base import Arguments, ToolProblem, clipped, tool
 from .companies import fill_in, same_record
 from .services import has_id_number
+from .statements import INTANGIBLES_ROW, NOT_ISSUED
 
 if TYPE_CHECKING:
     from ..agents.context import Context
 
 _CURRENCIES = {"CNY": "RMB", "RMB": "RMB", "¥": "RMB", "US$": "USD", "$": "USD", "USD": "USD", "HK$": "HKD", "HKD": "HKD"}
 # Shown in brackets as money going out, but kept as positive amounts.
-_POSITIVE = {"capital_spending", "maintenance_capex", "impairment_losses", "one_off_losses", "lease_payments", "dividends_paid", "dividends_and_distributions", "cost_of_sales", "interest_expense", "cash_tax",
+_POSITIVE = {"share_buybacks", "capital_spending", "maintenance_capex", "impairment_losses", "impairment_of_intangibles", "one_off_losses", "one_off_losses_no_cash", "lease_payments", "dividends_paid", "dividends_and_distributions", "cost_of_sales", "interest_expense", "cash_tax",
              "depreciation_amortisation", "short_term_debt", "long_term_debt", "total_debt_reported", "short_term_borrowings", "long_term_borrowings", "total_liabilities", "current_liabilities", "interest_capitalised", "unrealised_bond_losses", "interest_paid", "interest_received", "debt_due_by_year", "principal_due_12m", "debt_repayable_on_demand", "on_demand_due_after_12m", "one_off_gains_after_tax", "latest_quarter_one_off_gains"}
+
+
+_UNITS = {"million": r"(?:HK\$|US\$|RMB|HKD|USD|CNY|人民币|人民幣|港币|港幣|\$)\s*(?:['’]?million|mn?\b)|\bin\s+(?:\w+\s+){0,4}millions?\b|百[万萬]元", "thousand": r"['’]000\b|\bin\s+(?:\w+\s+){0,4}thousands?\b|千元", "billion": r"(?:HK\$|US\$|RMB|HKD|USD|CNY)\s*['’]?billion|\bin\s+(?:\w+\s+){0,4}billions?\b"}
+
+
+_SAYS = {"million": r"million|\dmn?\b|百[万萬]", "thousand": r"thousand|['’]000|千", "billion": r"billion|\dbn\b|十[亿億]"}  # A sentence such as "RMB69.1 billion" names its own unit
+
+
+def _text_of(ctx: "Context", page_id: str) -> str:
+    """The page's words. Nothing for an ID that isn't stored, which the store itself refuses with a clear message."""
+    try:
+        return ctx.store.page(ctx.case_id, page_id).text
+    except NotFound:
+        return ""
+
+
+def page_scales(text: str) -> set[str]:
+    """The units that a page names for its money. A page can name more than one, and then nothing is concluded from it."""
+    return {scale for scale, words in _UNITS.items() if re.search(words, text, re.I)}
+
+
+# Money that somebody asks for or offers. A form or a term sheet prints it in full, and no table of accounts stands around it to check it against
+_ASKED_FOR = {"new_loan_amount", "collateral_value", "pre_money_valuation", "new_investment"}
+
+
+def _check_asked_for(args: "SaveFact", value: str, page: str) -> None:
+    """A live run saved a loan of "HK$10,000,000" as 10,000,000 million. The quote has to name the unit, or a small number has to stand on a page that names it."""
+    if args.item not in _ASKED_FOR or args.scale == "one" or re.search(_SAYS.get(args.scale, r"(?!)"), args.quote, re.I):
+        return
+    if abs(Decimal(value)) >= 100_000 or args.scale not in page_scales(page):
+        raise ToolProblem(f"Nothing in the quote says that {value} is in {args.scale}s. If the page prints the amount in full, set scale to one. If it counts in {args.scale}s, quote the words that say so")
+
+
+def _summed_by_code(ctx: "Context", args: "SaveFact", value: str) -> str | None:
+    """What code added up for the same figure and period, if the agent's figure is another one."""
+    months = lambda start, end: round((end - start).days / 30.4) if start and end else 0  # noqa: E731
+    given = Decimal(value) * SCALES[args.scale]
+    for fact in ctx.store.facts(ctx.case_id):
+        if fact.item == args.item and fact.saved_by == "code" and fact.value and fact.period_end == args.period_end and months(fact.period_start, fact.period_end) == months(args.period_start, args.period_end) and abs(abs(given) - fact_amount(fact)) > abs(given) / 100:
+            return f"{fact.currency} {fact.value} {fact.scale}"
+    return None
 
 
 def clean_number(value: Any) -> Any:
@@ -34,7 +81,7 @@ def clean_number(value: Any) -> Any:
         return str(value)
     if not isinstance(value, str):
         return value
-    text = value.strip().replace(",", "").replace("\u2212", "-").replace(" ", "")
+    text = with_points(value.strip()).replace(",", "").replace("\u2212", "-").replace(" ", "")
     if match := re.fullmatch(r"\((\d+(?:\.\d+)?)\)", text):
         return f"-{match.group(1)}"
     return text.rstrip("%x") or None
@@ -92,6 +139,15 @@ def _question(ctx: "Context", question_id: str) -> Question:
 
 
 # ------------------------------------------------------------------ saving
+class PartGiven(Arguments):
+    label: str = Field(min_length=1, max_length=200, description="The name of the row")
+    value: str = Field(description="The number exactly as printed in this row")
+    page_id: str
+    quote: str = Field(min_length=4, max_length=3000, description="The exact row")
+
+    _number = field_validator("value", mode="before")(clean_number)
+
+
 class SaveFact(Arguments):
     question_id: str
     item: str = Field(description="A figure name from your list, or a short plain_name for other facts", pattern=r"^[a-z0-9_]{2,80}$")
@@ -106,6 +162,8 @@ class SaveFact(Arguments):
     company: str | None = Field(default=None, description="Only if it isn't the case's company, such as a peer")
     event_rule: str | None = Field(default=None, description="The code of a warning event, if this fact is one")
     restated: bool = False
+    basis: Literal["actual", "forecast", "pro_forma"] = Field(default="actual", description="forecast for a budget, a projection or a target. pro_forma for figures worked out as if a deal had already happened")
+    parts: list[PartGiven] = Field(default_factory=list, max_length=12, description="Only for a figure that the page prints in several rows without a total, such as three rows of depreciation. Give every row, leave value out, and code adds them up. page_id and quote are those of the first row")
     page_id: str
     quote: str = Field(min_length=4, max_length=3000, description="Exact words or the exact table row from that page")
 
@@ -113,6 +171,9 @@ class SaveFact(Arguments):
 
 
 _SAYS_NOTHING = {"and", "its", "subsidiaries", "subsidiary", "consolidated", "hkex", "sehk", "hkse", "stock", "code", "nasdaq", "nyse", "together", "with", "adr", "ads"}
+
+
+_LEGAL_FORM = re.compile(r"\b(limited|ltd|inc|incorporated|corp|corporation|plc|llc|gmbh|s\.?a|n\.?v|co|company|pte|sdn|bhd)\b|公司", re.I)
 
 
 def _is_longer_name(given: str, own: str) -> bool:
@@ -139,6 +200,39 @@ def _check_place(ctx: "Context", page_id: str, quote: str) -> None:
         raise ToolProblem(f"The quote isn't on that page. It is on page_id {others[0].id} (page {others[0].number} of {ctx.store.document(ctx.case_id, others[0].document_id).title[:80]}). If that is the page you mean, save it with that page_id")
 
 
+def _check_column(ctx: "Context", args: "SaveFact", kind: str) -> None:
+    """The year, the length and the unit have to be those of the column that the number stands in. Last year's figure was saved as this year's, and thousands as millions."""
+    try:
+        page = ctx.store.page(ctx.case_id, args.page_id)
+    except NotFound:
+        return  # The store says so itself
+    if page.scanned or args.value is None or args.period_end is None:
+        return
+    before = next((other.text for other in ctx.store.pages(ctx.case_id, page.document_id) if other.number == page.number - 1), "")
+    found = row_of(page.text, args.quote, args.value, before)
+    if found is None:
+        return
+    unit = found["unit"]
+    if unit and not re.search(r"HK\$|US\$|RMB|per share|cents?\b|%|million|billion", plain_row(found["row"]), re.I):
+        given = (_CURRENCIES.get((args.currency or "").strip().upper(), (args.currency or "").strip().upper()), args.scale)
+        if given[0] and given != (unit["currency"], unit["scale"]):
+            raise ToolProblem(f"This table counts in {unit['currency']} {unit['scale']}: in {unit['scale']}s, not in {args.scale + 's' if given[0] == unit['currency'] else ' '.join(given)}. Save the figure with currency {unit['currency']} and scale {unit['scale']}")
+    fits = lambda period: _fits(period, args.period_start if kind == "flow" else None, args.period_end, [*found["values"]])  # noqa: E731
+    if re.search(r"beginning|opening|at 1 |brought forward", found["row"], re.I) or any(fits(period) for period in found["under"]):
+        return
+    right = next((f" The figure for the period you gave is {cell}." for period, cell in found["values"].items() if fits(period)), "")
+    raise ToolProblem(f"On this page {args.value} stands under {' and '.join(found['under'])}, not under {f'{args.period_start} to ' if args.period_start and kind == 'flow' else ''}{args.period_end}.{right} Save the number with the period of its own column")
+
+
+def _fits(period: str, start: date | None, end: date, columns: list[str]) -> bool:
+    if re.fullmatch(r"\d{4}", period):  # Only the year is printed. A financial year that ends in January can carry the year before
+        return int(period) == end.year or end.month <= 2 or str(end.year) not in columns
+    days = [date.fromisoformat(day) for day in period.split(" to ")]
+    return abs((days[-1] - end).days) <= 5 and (start is None or len(days) == 1 or abs((days[0] - start).days) <= 5)
+
+
+_PER_YEAR = re.compile(r"\b(annual(ly|i[sz]ed)?|yearly|per (year|annum)|a year|each year|p\.?a\.?|12[\s-]months?|twelve months|year[\s-]on[\s-]year)\b|年", re.I)
+_PER_MONTH = re.compile(r"\b(month(ly)?|per month|a month|each month|MRR|ARPU\s*\(monthly\))\b(?<!12 month)|月", re.I)
 _COVENANT_WORDS = {"covenant_min_debt_service_cover": r"debt[\s-]+service|\bdscr\b", "covenant_min_interest_cover": r"interest[\s-]+cover|times\s+interest|ebitda\W+(to|/)\W+(\w+\s+){0,3}(interest|finance)"}
 
 
@@ -149,17 +243,34 @@ def _covenant_named(words: str, item: str) -> str | None:
     return next((name for name, pattern in _COVENANT_WORDS.items() if name != item and re.search(pattern, words, re.I)), None)
 
 
+def _check_write_off(args: "SaveFact", value: str) -> None:
+    """Impairment of intangibles has a name of its own, so the report can show it apart and it stays a cost in the EBITDA that decides."""
+    rows = [f"{part.label} {part.quote}" for part in args.parts] or [row for row in args.quote.split("\n") if number_in_quote(value, row)] or [args.quote]
+    label = lambda row: re.sub(r"[\d,().–—-]+$", "", " ".join(row.split())).strip()  # noqa: E731
+    if args.item in ("impairment_losses", "one_off_losses", "one_off_losses_no_cash") and any(re.fullmatch(INTANGIBLES_ROW, label(row), re.I) for row in rows):
+        raise ToolProblem("This row is an impairment or write-off of intangibles. Save it apart, as impairment_of_intangibles, and leave it out of this figure. It stays a cost in EBITDA, and code shows it beside the result")
+    if args.item == "impairment_of_intangibles" and any(re.search(r"amorti[sz]ation", row, re.I) for row in rows):
+        raise ToolProblem("This row also holds amortisation, so it already counts as depreciation_amortisation. Save it there, as one of the parts, and don't save it a second time")
+
+
 @tool("save_fact", "Saves one fact with its page and an exact quote. Refused if the quote isn't on the page, the number isn't in the quote, or the document is newer than the cut-off date.", SaveFact)
 def save_fact(ctx: "Context", agent: str, args: SaveFact) -> dict[str, Any]:
     _question(ctx, args.question_id)
+    args = _added_up(ctx, args) if args.parts else _as_amount(ctx, args)
     kinds, value, unit, currency = figure_names(), args.value, args.unit, args.currency
     if args.item not in kinds and args.period_end and (stem := _EARLIER.sub("", _BEFORE.sub("", args.item))) in kinds:
         args = args.model_copy(update={"item": stem})  # An earlier period has the same name (TECH_SPEC 6), and its own date
-    known = kinds.get(args.item)
+    known, kept_as = kinds.get(args.item), None
     if known and known["kind"] != "text" and args.company and not args.item.startswith("peer_") and _is_longer_name(args.company, ctx.case.company.legal_name):
         raise ToolProblem(f"{args.company} seems to be another company or a subsidiary of {ctx.case.company.legal_name}. Save the group's own figure. For a peer use the names that start with peer_, and for anything else save a fact in words")
+    if known and known["kind"] != "text" and args.company and not args.item.startswith("peer_") and not same_company(args.company, ctx.case.company.legal_name):
+        raise ToolProblem(f"{args.company} isn't the full name of {ctx.case.company.legal_name}. If you mean that company, leave company out. A figure of its parent, its subsidiary or a sister company isn't its own: save that as a fact in words, with the company's full legal name")
+    if args.company and not args.item.startswith("peer_") and company_words(args.company) < company_words(ctx.case.company.legal_name) and not _LEGAL_FORM.search(args.company):
+        raise ToolProblem(f"{args.company} could be {ctx.case.company.legal_name} or its parent. If you mean {ctx.case.company.legal_name}, leave company out. If you mean another company, give its full legal name")
     if args.event_rule and args.event_rule not in event_rules():
         raise ToolProblem(f"Unknown event code {args.event_rule}. Use one of: {', '.join(event_rules())}")
+    if args.item == "shares_outstanding" and NOT_ISSUED.search(args.quote) and not re.search(r"issued\s+and|in\s+issue|total\s+(number\s+of\s+)?issued", args.quote, re.I):
+        raise ToolProblem("These shares may be issued, are held back or were bought back. They aren't all the shares in issue. Save the number in the note on share capital, for every class together")
     if known and args.item.startswith("covenant_m") and args.period_end is None:
         raise ToolProblem("Give period_end, the loan's final repayment date. If the loan has been repaid or its end date isn't known, don't save its covenant as a figure")
     if known and args.item.startswith("covenant_m") and (right := _covenant_named(f"{args.quote} {args.text_value or ''}", args.item)):
@@ -180,14 +291,55 @@ def save_fact(ctx: "Context", agent: str, args: SaveFact) -> dict[str, Any]:
         raise ToolProblem("This isn't a fact yet. Find the right page first, or report a gap")
     if has_id_number(f"{args.text_value or ''} {args.quote}"):
         raise ToolProblem("Identity card numbers aren't stored. Leave them out")
+    if args.item in ("dividends_paid", "dividend_per_share") and re.search(r"non-?\s?controlling|minorit|少[数數]股[东東]|非控[制股]", args.quote, re.I) and not re.search(r"(share|stock)holders of the (company|parent|group)|company[’']s (share|stock)holders|owners of the", args.quote, re.I):
+        raise ToolProblem("This went to the minority shareholders of subsidiaries, not to the company's own shareholders. Save what the company paid to its own shareholders. If it paid none, save 0 with the words that say so")
+    if args.item == "segment_revenue" and (not args.text_value or len(args.text_value) > 80 or re.search(r"\d{3}", args.text_value)):
+        raise ToolProblem("For segment_revenue, text_value is only the segment's name as the company prints it, such as Marketing Services. Set scope to segment")
+    if args.item in ("peer_pe", "peer_ev_ebitda", "peer_price_to_book") and value is not None:
+        text = ctx.store.page(ctx.case_id, args.page_id).text
+        place = find_quote(text, args.quote) or (0, 0)
+        around = f"{text[max(0, place[0] - 260): place[0]]} {text[place[1]: place[1] + 80]}"  # The heading of a column says which earnings it uses
+        named = own_label(args.quote, value)
+        if forward_multiple(args.text_value, args.quote, value=value) or (named is None and not is_trailing(args.quote, args.text_value) and forward_multiple(around)):
+            raise ToolProblem("This multiple rests on forecast earnings. Save only one on past earnings (trailing, TTM or the last full year): the company itself is valued on past earnings, and the two must not be mixed. Look for another source")
+        if args.period_end is None:
+            raise ToolProblem("Give period_end: the day of this multiple, or the day the page was published")
+    if known and known.get("named") and value is not None and not re.search(known["named"], args.quote, re.I):
+        raise ToolProblem(f"The quote doesn't name this figure, so it may be another one, such as operating profit. Quote the row that prints {args.item.replace('_', ' ').replace('ebitda', 'EBITDA')} itself, or use the right item")
     if known and known["kind"] != "text" and value is None:
-        raise ToolProblem(f"{args.item} needs a value. If it can't be found, use report_gap")
+        raise ToolProblem(f"{args.item} needs a value. " + ("A dash in the row means zero, so send the value 0 for that period" if prints_nil(args.quote, True) or prints_nil(args.quote, False) else "If it can't be found, use report_gap"))
     if value is not None:
-        if not number_in_quote(value, args.quote):
+        if args.item in ("share_split_factor", "shares_per_receipt"):
+            if problem := _ratio_problem(args.item, Decimal(value), args.quote):
+                raise ToolProblem(problem)
+            if args.item == "share_split_factor" and args.period_end is None:
+                raise ToolProblem("Give period_end, the day the split took effect. Without it nobody can tell which share counts are from before it")
+            args = args.model_copy(update={"scale": "one"})
+        elif not args.parts and not number_in_quote(value, args.quote) and not _shown_otherwise(ctx, args):
             raise ToolProblem(f"The number {value} isn't in the quote. Give the number as printed on the page, and set scale to match the page")
+        if args.item == "monthly_churn" and _PER_YEAR.search(args.quote) and not _PER_MONTH.search(args.quote):
+            raise ToolProblem("The quote gives the share of customers lost in a year. Save it as yearly_churn, and code works out the monthly share")
+        if args.item in ("monthly_net_burn", "monthly_revenue_per_customer") and _PER_YEAR.search(args.quote) and not _PER_MONTH.search(args.quote):
+            raise ToolProblem("The quote gives an amount for a year, not for a month. " + ("Save it as net_burn_period with its period" if args.item == "monthly_net_burn" else "Look for the amount per month, or save this one as a fact in words"))
         if args.item == "capital_spending" and any(NET_INVESTING.search(row) and number_in_quote(value, row) for row in args.quote.split("\n")):
             raise ToolProblem("Net cash used in investing activities isn't capital spending, because sales and other investments are taken off it. Save the payments for property, equipment, land and intangibles instead")
-        percentage = is_percentage(value, args.quote)
+        if args.item == "dividend_per_share" and _SPECIAL.search(args.quote) and not _NORMAL.search(args.quote):
+            raise ToolProblem("This is a special dividend, which may never come again. Save it as special_dividend_per_share, and look for the ordinary one for dividend_per_share")
+        _check_meaning(args)
+        _check_write_off(args, value)
+        _check_asked_for(args, value, _text_of(ctx, args.page_id))
+        if args.item == "undrawn_committed_lines" and args.period_end and (ends := _line_ends(args.quote, value)) and ends <= args.period_end + timedelta(days=366):
+            raise ToolProblem(f"This bank line ends on {ends}, within 12 months after {args.period_end}, so it can't count as cash for that year. Save it as a fact in words with its end date, and save only lines that run longer as undrawn_committed_lines")
+        if args.item == "interest_expense" and not args.parts and re.search(r"\bnet\s+(finance|interest|financial)\s+(costs?|expenses?)", args.quote, re.I) and (place := _interest_rows(ctx, args.page_id)):
+            raise ToolProblem(f"Interest income is already taken off this row, so the interest looks too low. Page_id {place} lists the interest itself. Save its rows as parts, or its total")
+        if args.item == "adjusted_ebitda" and re.search(r"ebitda", args.quote, re.I) and not _is_adjusted(args.quote):
+            raise ToolProblem("This row says EBITDA, not adjusted EBITDA, so one-off items can still be in it. Don't save it as adjusted_ebitda. Save operating_profit and depreciation_amortisation, and code works EBITDA out")
+        if known is None and not args.text_value and not args.event_rule and (near := _close_names(args.item)):
+            raise ToolProblem(f"The calculator doesn't know '{args.item}', so it would leave this number out. If it is one of these figures, use that name: {', '.join(near)}. If it is something else, send it again with a text_value that says in one sentence what it is")
+        if args.item == "capital_spending" and (summed := _summed_by_code(ctx, args, value)):
+            args = args.model_copy(update={"item": "capital_spending_stated", "text_value": args.text_value or "The company's own measure of capital spending"})
+            known, kept_as = None, f"Saved as capital_spending_stated. Code has already added up all cash paid for property, land and intangibles in the cash flow statement ({summed}), and the calculator uses that (A4.7)"
+        percentage = not args.parts and is_percentage(value, args.quote)
         if known and known["kind"] == "rate" and (percentage or in_percentage_row(value, args.quote) or abs(Decimal(value)) > known.get("highest_as_ratio", Decimal("Infinity"))):
             unit = "percent"
         if args.item == "cet1_requirement" and (Decimal(value) / 100 if unit == "percent" else Decimal(value)) < config()["bank"]["lowest_requirement_with_buffers"]:
@@ -200,7 +352,9 @@ def save_fact(ctx: "Context", agent: str, args: SaveFact) -> dict[str, Any]:
                 raise ToolProblem("Give the period_end of this figure")
             if known["kind"] == "flow" and args.period_start is None:
                 raise ToolProblem("Give the period_start and period_end this figure covers")
-        if args.item == "net_profit" and ctx.case.company_type != "ordinary" and _is_shareholders_part(value, args.quote):
+            if args.scope == "group" and not args.parts and args.period_end and args.basis == "actual":
+                _check_column(ctx, args, known["kind"])
+        if args.item == "net_profit" and not args.parts and _is_shareholders_part(value, args.quote):
             args = args.model_copy(update={"item": "net_profit_attributable"})  # Total profit and the shareholders' part of it are two figures
             known = kinds["net_profit_attributable"]
         if known and known["kind"] == "price" and not currency:
@@ -209,26 +363,224 @@ def save_fact(ctx: "Context", agent: str, args: SaveFact) -> dict[str, Any]:
             value = value.lstrip("-")
         if args.item == "income_tax_expense":
             value = tax_sign(value, args.quote)
+    if args.item == "debt_due_by_year" and value is not None and args.period_end:
+        args = args.model_copy(update={"period_end": _due_year(args, value, ctx.case.as_of_date, _published(ctx, args.page_id))})
     if currency:
         currency = _CURRENCIES.get(currency.strip().upper(), currency.strip().upper())
     if value is not None or args.text_value:
         _check_place(ctx, args.page_id, args.quote)
-    company = args.company or ctx.case.company.legal_name
+    if value is None and args.text_value and not known and about_something_else(args.text_value, args.quote, ctx.case.company.legal_name):
+        raise ToolProblem("This quote is about something else than your fact. Quote the words that show the fact. If this page doesn't have them, open the page that does, and save the fact with that page_id")
+    if value is None and args.text_value and (problem := _not_their_words(ctx, args)):
+        raise ToolProblem(problem)
+    if args.item == "coming_event" and already_happened(args.text_value or ""):
+        raise ToolProblem("This has already happened, so it isn't a coming event. Save it under a name of its own, such as third_quarter_sales_fall, with the day it was announced or the end of the period it is about as period_end")
+    company = ctx.case.company.legal_name if not args.company or same_company(args.company, ctx.case.company.legal_name) else args.company
+    numeric = bool(known and value is not None and known["kind"] in ("flow", "balance"))
+    basis = "forecast" if args.basis == "actual" and numeric and args.item not in _LOOKS_AHEAD and is_forecast(args.period_end, ctx.case.as_of_date, args.quote) else args.basis
     for fact in ctx.store.facts(ctx.case_id):
         # The question is part of the comparison: one passage can answer two questions.
         if (fact.question_id, fact.item, fact.value, fact.text_value, fact.page_id, fact.period_end, fact.company, fact.event_rule) == (args.question_id, args.item, value, args.text_value, args.page_id, args.period_end, company, args.event_rule):
             return {"fact_id": fact.id, "already_saved": True}
+        if (fact.item, fact.value, fact.page_id, fact.period_end, fact.company, fact.currency) == (args.item, value, args.page_id, args.period_end, company, currency) and value and currency and fact.scale != args.scale:
+            raise ToolProblem(f"The same figure of this page is stored in {fact.currency} {fact.scale}, and now you say {args.scale}. A page has one unit: read it at the top of the table. If {fact.scale} is right, leave this one out")
+    if value and currency and known and known["kind"] in ("flow", "balance") and (units := page_scales(_text_of(ctx, args.page_id))) and args.scale not in units and len(units) == 1 and not re.search(_SAYS.get(args.scale, r"(?!)"), args.quote, re.I):
+        raise ToolProblem(f"This page gives its figures in {next(iter(units))}s, not in {args.scale}{'s' if args.scale != 'one' else ''}. Set scale to {next(iter(units))}")
     fact = ctx.store.add_fact(ctx.case_id, question_id=args.question_id, company=company, scope=args.scope, item=args.item, value=value, text_value=args.text_value, unit=unit, currency=currency, scale=args.scale,
-                              period_start=args.period_start, period_end=args.period_end, event_rule=args.event_rule, page_id=args.page_id, quote=args.quote, saved_by=f"researcher_{agent}", restated=args.restated)
+                              period_start=args.period_start, period_end=args.period_end, event_rule=args.event_rule, page_id=args.page_id, quote=args.quote, saved_by=f"researcher_{agent}", restated=args.restated, parts=[part.model_dump() for part in args.parts], status="not_checked" if numeric else None, basis=basis)
     document = ctx.store.document(ctx.case_id, ctx.store.page(ctx.case_id, args.page_id).document_id)
-    saved = {"fact_id": fact.id, "tier": document.tier}
+    saved = {"fact_id": fact.id, "tier": document.tier, **({"hint": kept_as} if kept_as else {})}
     if args.item == "adjusted_ebitda" and _note_reconciliation(ctx, fact):
         saved["also_saved"] = "ebitda_adjustments_published, because this document reconciles adjusted EBITDA to net income"
-    if known is None and value is not None and (near := _close_names(args.item)):
-        saved["hint"] = f"The calculator doesn't use '{args.item}'. If this is one of these figures, save it again under that name: {', '.join(near)}"
+    if args.parts:
+        saved["added_up"] = args.text_value
+    if basis != args.basis:
+        saved["note"] = f"{args.period_end} is after the cut-off date, so this is a forecast. It never replaces a real figure"
     return saved
 
 
+def _not_their_words(ctx: "Context", args: "SaveFact") -> str | None:
+    """The applicant's own paper may only be quoted with what it says. A live run wrote that the application calls the instalment negligible. It never did, and the report then
+    called that a contradiction. Company reports are left alone: an agent often adds a true figure there from the page before."""
+    page = ctx.store.page(ctx.case_id, args.page_id)
+    document = ctx.store.document(ctx.case_id, page.document_id)
+    if document.kind != "upload" or document.tier != "D" or document.origin == "user_answers":  # What the user typed in
+        return None
+    if words := opinions_added(args.text_value or "", page.text):
+        return f"This paper doesn't say {' or '.join(repr(word) for word in words)}. That is your own view, and a fact holds only what the page says. Leave it out"
+    if amounts := amounts_added(args.text_value or "", page.text):
+        return f"This page doesn't print {', '.join(amounts)}. If the amount is from another page, save it as a fact of that page. If you worked it out, leave it out: code does the sums"
+    return None
+
+
+def _published(ctx: "Context", page_id: str) -> date | None:
+    try:
+        return ctx.store.document(ctx.case_id, ctx.store.page(ctx.case_id, page_id).document_id).published_on
+    except NotFound:
+        return None  # The store says so itself
+
+
+def _due_year(args: "SaveFact", value: str, as_of: date, published: date | None = None) -> date:
+    """The end of the year in which this debt falls due, from the words of its row. "Over 1 to 2 years" was saved with the balance sheet date, and "Between one and two years" with a date one year too early."""
+    row = next((row for row in args.quote.split("\n") if number_in_quote(value, row)), args.quote)
+    band, end = years_ahead(row), args.period_end
+    if band is None and end > as_of:
+        return end  # A row that names its own year, such as "2028 1,200"
+    if band is None or band[1] is None or band[1] - band[0] != 1:
+        raise ToolProblem("debt_due_by_year is for one later year, and period_end is the end of that year. This row covers several years, or doesn't say which. Save it as a fact in words with the amount and the years")
+    day = lambda year: date(year, end.month, min(end.day, 28) if end.month == 2 else end.day)  # noqa: E731
+    if end > as_of:
+        amounts = re.findall(r"\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+\.\d+", row)
+        if amounts and amounts[0].replace(",", "") != value.replace(",", "").lstrip("-"):
+            return end  # Last year's column counts from an earlier balance sheet
+        newest = min(as_of, published or as_of)  # The balance sheet is the last one before the report came out
+        end = day(newest.year) if day(newest.year) <= newest else day(newest.year - 1)
+    return day(end.year + band[1])
+
+
+# What a number on a page is not, whatever name it was given: (figures, words that show it, words that settle it, what to do)
+_NOT_THIS = (
+    (("short_term_debt", "long_term_debt", "total_debt_reported", "short_term_borrowings", "long_term_borrowings", "principal_due_12m"),
+     r"(customer|client|member)s?['’]?\s+deposits|deposits\s+(from|of|by|due to)\s+(customers|clients|members|the public)|吸收存款|客[户戶]存款", r"\b(borrowings?|loans?|notes|bonds|debentures)\b",
+     "Customer deposits of a finance business aren't the group's own borrowing. Leave them out of debt, and save them as a fact in words with the amount"),
+    (("revenue", "new_recurring_revenue_period"),
+     r"letters?\s+of\s+intent|\bLOIs?\b|memorand\w+\s+of\s+understanding|\bMOUs?\b|\bpilots?\b|\btrials?\b|\bpipeline\b|\bGMV\b|gross\s+merchandise|transaction\s+(value|volume)|(value|volume)\s+of\s+transactions|platform\s+(sales|volume)|\bbookings\b|\bbacklog\b|意向|成交[总總]?[额額]|交易[总總]?[额額]", r"recogni[sz]ed|audited|invoiced|(?<!not )\bearned\b",
+     "This isn't earned revenue. Letters of intent, pilots, orders and the total value of sales on a platform belong in a fact in words. Save as revenue only what the company earned and invoiced in the period"),
+    (("paying_customers", "new_customers"),
+     r"\bfree\b|\btrials?\b|freemium|inactive|registered|sign(ed)?[\s-]?ups?|downloads?|visitors?|wait(ing)?[\s-]?list|\bbeta\b|\b(monthly|daily)\s+active\b|\b[MD]AUs?\b|免[费費]|注[册冊]|下[载載]", r"\bpaying\b|\bpaid\b(?!\s+(ads|marketing))|付[费費]",
+     "These users don't pay, so they aren't customers here. Look for the number of paying customers, and save this one as a fact in words"),
+)
+_ONE_CLASS = re.compile(r"\b(A|B|H|domestic|class\s+[AB])[\s-]+(ordinary\s+)?shares\b|[AＨH]股|内资股|內資股", re.I)
+
+
+def _check_meaning(args: "SaveFact") -> None:
+    """The number in the quote has to be the thing that its name says."""
+    for quote, value in [(part.quote, part.value) for part in args.parts] or [(args.quote, args.value)]:
+        clause = next((line for line in re.split(r"\n|(?<=[a-z)])[.;]\s", quote) if number_in_quote(value, line)), quote)
+        for items, wrong, settled, advice in _NOT_THIS:
+            if args.item in items and re.search(wrong, clause, re.I) and not re.search(settled, clause, re.I):
+                raise ToolProblem(advice)
+    if args.item in ("shares_outstanding", "shares_diluted") and not args.parts and _ONE_CLASS.search(args.quote) and not re.search(r"total|all classes|only class|single class|[总總]股", f"{args.quote} {args.text_value or ''}", re.I):
+        raise ToolProblem("This counts one class of share, such as only the Hong Kong shares. A company with more classes is worth all of them together. Give the total, or one entry in parts for every class. If it has only this class, say \"only class\" in text_value")
+
+
+_MONTHS = "January February March April May June July August September October November December".split()
+_DAY = rf"(?:(?P<d1>\d{{1,2}})\s+(?P<m1>{'|'.join(_MONTHS)})|(?P<m2>{'|'.join(_MONTHS)})\s+(?P<d2>\d{{1,2}})),?\s+(?P<y>20\d\d)"
+
+
+def _line_ends(quote: str, value: str) -> date | None:
+    """When a bank line ends, if its own row says so: its date and its length ("July 4, 2022 2,000 5 years"), or the date after "expires". A live run counted a line of five years that had nine months left."""
+    row = next((row for row in quote.split("\n") if number_in_quote(value, row)), quote)
+    found = list(re.finditer(_DAY, row, re.I))
+    if len(found) != 1:
+        return None
+    day = found[0]
+    signed = date(int(day["y"]), [name.casefold() for name in _MONTHS].index((day["m1"] or day["m2"]).casefold()) + 1, min(int(day["d1"] or day["d2"]), 28))
+    if length := re.search(r"\b(\d{1,2})[\s-]years?\b", row[day.end():], re.I):
+        return signed.replace(year=signed.year + int(length[1]))
+    return signed if re.search(r"\b(?:expir|matur|until|terminat|available\s+(?:to|till)|ends?\b)[^.]{0,40}$", row[:day.start()], re.I) else None
+
+
+def _interest_rows(ctx: "Context", page_id: str) -> str | None:
+    """The page of the same report whose note lists the interest on loans, bonds and leases, each in its own row."""
+    try:
+        document_id = ctx.store.page(ctx.case_id, page_id).document_id
+    except NotFound:
+        return None
+    for page in ctx.store.pages(ctx.case_id, document_id):
+        if re.search(r"finance\s+(costs|expenses)", page.text, re.I) and len(re.findall(r"^\W*interest\s+(?:expenses?\s+)?on\b[^\n]*?\(?\d[\d,]*\)?\s+\(?\d[\d,]*\)?\s*$", page.text, re.I | re.M)) >= 2:
+            return page.id
+    return None
+
+
+def _nil_there(ctx: "Context", args: "SaveFact") -> bool:
+    """Whether the row prints a dash in the column of this year. A dash under last year says nothing about this one."""
+    if args.period_end is None:
+        return False
+    years = {int(year) for year in re.findall(r"\b20\d\d\b", ctx.store.page(ctx.case_id, args.page_id).text) if int(year) <= ctx.case.as_of_date.year}
+    return bool(years) and args.period_end.year in (max(years), max(years) - 1) and prints_nil(args.quote, newer=args.period_end.year == max(years))
+
+
+def _as_amount(ctx: "Context", args: "SaveFact") -> "SaveFact":
+    """Two ways of printing that aren't the amount itself: a dash, which means zero, and cents for an amount per share."""
+    kind, value = (figure_names().get(args.item) or {}).get("kind"), (args.value or "").strip()
+    if kind not in ("flow", "balance", "price") or not value:
+        return args
+    if re.fullmatch(r"[–—-]|nil|0(\.0+)?", value, re.I):
+        return args.model_copy(update={"value": "0"}) if _nil_there(ctx, args) else args
+    if kind == "price" and re.fullmatch(r"-?\d+(\.\d+)?", value) and number_in_quote(value, args.quote) and in_cents(value, args.quote):
+        return args.model_copy(update={"value": f"{(Decimal(value) / 100).normalize():f}"})
+    return args
+
+
+def _shown_otherwise(ctx: "Context", args: "SaveFact") -> bool:
+    """A number that the quote shows in another way: zero as a dash, or dollars as cents."""
+    if not re.fullmatch(r"-?\d+(\.\d+)?", args.value or ""):
+        return False
+    if Decimal(args.value) == 0:
+        return _nil_there(ctx, args)
+    kind = (figure_names().get(args.item) or {}).get("kind")
+    cents = f"{(Decimal(args.value) * 100).normalize():f}"
+    return kind == "price" and number_in_quote(cents, args.quote) and in_cents(cents, args.quote)
+
+
+def _added_up(ctx: "Context", args: "SaveFact") -> "SaveFact":
+    """The sum of rows that the page prints without a total. Every row is checked by itself, and the sum is made here, never by the agent."""
+    if len(args.parts) < 2:
+        raise ToolProblem("parts is for a figure made of two or more rows. For one row, give its value and quote")
+    if len({(part.label.casefold(), part.value, part.page_id) for part in args.parts}) < len(args.parts):
+        raise ToolProblem("The same row is given twice")
+    for part in args.parts:
+        if not number_in_quote(part.value, part.quote):
+            raise ToolProblem(f"The number {part.value} isn't in the quote of {part.label}. Give the exact row with its number as printed")
+        _check_place(ctx, part.page_id, part.quote)
+    amounts = [Decimal(part.value) for part in args.parts]
+    if args.item in _POSITIVE or all(amount < 0 for amount in amounts):
+        amounts = [abs(amount) for amount in amounts]
+    for amount, part in zip(amounts, args.parts):
+        rest = sum(amounts) - amount
+        if len(amounts) > 2 and abs(rest - amount) <= 2:
+            raise ToolProblem(f"{part.label} is already the total of the other rows. Save it alone as the value")
+    total = format(sum(amounts), "f")
+    if args.value is not None and abs(Decimal(args.value)) != abs(Decimal(total)):
+        raise ToolProblem(f"These rows come to {total}, not {args.value}. Leave value out, and check that every row is there once")
+    return args.model_copy(update={"value": total, "page_id": args.parts[0].page_id, "quote": args.parts[0].quote, "text_value": args.text_value or "Code added up these rows: " + " + ".join(f"{part.label} {part.value.lstrip('-')}" for part in args.parts)[:600]})
+
+
+_COUNT_WORDS = {word: number for number, words in enumerate(("one 一 壹", "two 二 两 兩", "three 三", "four 四", "five 五", "six 六", "seven 七", "eight 八", "nine 九", "ten 十"), 1) for word in words.split()} | {"half": 0.5, "twenty": 20, "fifty": 50, "hundred": 100}
+_BONUS = re.compile(r"bonus|capitali[sz]ation issue|红股|紅股|送股|转增|轉增", re.I)
+_MERGED = re.compile(r"consolidat|reverse|合并|合併", re.I)
+
+
+def _ratio_problem(item: str, value: Decimal, quote: str) -> str | None:
+    """What is wrong with a split or receipt ratio. Its page says "every 10 shares into 1" or "one new share for every two held", so the result itself often isn't printed."""
+    numbers = {Decimal(number.replace(",", "")) for number in re.findall(r"(?<![\d.])\d[\d,]*(?:\.\d+)?", quote)}
+    numbers |= {Decimal(str(number)) for word, number in _COUNT_WORDS.items() if re.search(rf"\b{word}\b" if word.isascii() else word, quote, re.I)} | {Decimal(1)}  # "a 4-for-1 split", "each share"
+    numbers = {number for number in numbers if 0 < number <= 1000}
+    bonus, merged = item == "share_split_factor" and bool(_BONUS.search(quote)), item == "share_split_factor" and bool(_MERGED.search(quote))
+    possible = {(new + old) / old if bonus else new / old for new in numbers for old in numbers}
+    if merged and value >= 1:
+        return "In a consolidation there are fewer shares afterwards, so the factor is below 1. For 10 old shares into 1 new share, give 0.1"
+    if value <= 0 or not any(abs(value - number) <= Decimal("0.0005") * number for number in possible):
+        return f"The quote doesn't show {value}. Quote the words with both numbers. " + ("Give the shares after the change for each share before it: one bonus share for every two held is 1.5, and 10 old shares into 1 is 0.1" if item == "share_split_factor" else "Give the ordinary shares that one receipt stands for")
+    return None
+
+
+# Words that show that a company took one-off items out of its EBITDA
+_SPECIAL = re.compile(r"\bspecial\b|one-?(off|time)|特別|特别", re.I)
+_NORMAL = re.compile(r"\b(ordinary|final|interim|regular|normal|annual|first|second|third|fourth|quarterly)\b|末期|中期|普通", re.I)
+_MEANING = re.compile(r"[(（](?=[^()（）]*\b(earnings|profit|loss|income)\b)[^()（）]*[)）]|(?<=ebitda)\W{0,3}\b(is|means|refers to|represents|defined as)\b[^.]*|\b(earnings|profit|loss)\s*(/\s*\(loss\)\s*)?before\s+(net\s+)?(interest|finance|tax|income tax|depreciation)[^.\d]*", re.I)
+
+
+def _is_adjusted(row: str) -> bool:
+    """Whether the row itself says that one-offs are out. Words that only explain what EBITDA stands for ("earnings before interest...") prove nothing."""
+    explained = [found[0] for found in _MEANING.finditer(row)]
+    if any(re.search(r"exceptional|one-?off|non-?recurring|special items|impairment|fair value|share-based", part, re.I) for part in explained):
+        return True
+    return bool(_ADJUSTED.search(_MEANING.sub(" ", row)))
+
+
+_ADJUSTED = re.compile(r"adjust|经调整|經調整|non-?gaap|underlying|normali[sz]ed|exclud|before|core|recurring|comparable|headline|exceptional|one-?off|special items", re.I)
 _BRIDGE = ("depreciation", "amorti", "interest", "income tax", "share-based", "impairment")
 
 
@@ -455,15 +807,59 @@ def save_claim(ctx: "Context", agent: str, args: SaveClaim) -> dict[str, Any]:
     facts = {fact.id: fact for fact in ctx.store.facts(ctx.case_id)}
     if unknown := set(args.evidence_fact_ids) - set(facts):
         raise ToolProblem(f"Unknown fact IDs: {', '.join(sorted(unknown))}")
-    if args.label in ("proven", "contradicted"):
-        tiers = {_tier(ctx, facts[fact_id]) for fact_id in args.evidence_fact_ids}
-        if not tiers & {"A", "B", "C"}:
-            raise ToolProblem(f"'{args.label}' needs evidence from outside the pitch or application. Use 'unproven' until there is some")
-    changes = {"label": args.label, "evidence_fact_ids": args.evidence_fact_ids, "reason": args.reason, "key": args.key}
+    _check_evidence(ctx, args.label, [facts[fact_id] for fact_id in args.evidence_fact_ids], args.text)
+    # Without a reason, a live report had "Proven" beside a dash. The evidence then speaks in its own words
+    reason = args.reason or next((fact.text_value or f"The source says: “{' '.join(fact.quote.split())[:500]}”" for fact in (facts[fact_id] for fact_id in args.evidence_fact_ids)), None)
+    changes = {"label": args.label, "evidence_fact_ids": args.evidence_fact_ids, "reason": reason, "key": args.key}
     for claim in ctx.store.claims(ctx.case_id):
         if claim.text.casefold() == args.text.casefold():
             return {"claim_id": ctx.store.update_claim(ctx.case_id, claim.id, **changes).id, "updated": True}
     return {"claim_id": ctx.store.add_claim(ctx.case_id, question_id=args.question_id, text=args.text, page_id=args.page_id, quote=args.quote, **changes).id, "tier": "D"}
+
+
+_BY_THE_COMPANY = {"company_announcement", "marketing", "web_page", "social_post", "pitch_deck", "business_plan", "loan_application", "forecast", "management_accounts", "wealth_statement"}
+_CLAIM_WORDS = {"company", "founder", "founders", "their", "which", "with", "from", "that", "have", "been", "this", "were", "will", "over", "more", "than", "business", "group", "million", "billion", "limited"}
+
+
+def _stems(text: str) -> set[str]:
+    return {word[:6] for word in re.findall(r"[a-z]{4,}", text.lower()) if word not in _CLAIM_WORDS} | set(re.findall(r"[\u4e00-\u9fff]{2}", text)) | {number.replace(",", "") for number in re.findall(r"\d[\d,]*(?:\.\d+)?", text) if len(number) > 1}
+
+
+def _check_proof(ctx: "Context", claim: str, evidence: list[Fact]) -> None:
+    """"Proven" needs someone other than the company, or a signed or audited document, and it has to be about the claim itself."""
+    words = _stems(claim)
+    independent = [fact for fact in evidence if ctx.store.document(ctx.case_id, ctx.store.page(ctx.case_id, fact.page_id).document_id).document_type not in _BY_THE_COMPANY]
+    if not independent:
+        raise ToolProblem("The company's own press release, website or deck can't prove its own claim. 'proven' needs an independent source, or a signed or audited document. Use 'unproven' until there is some")
+    if not any(len(words & _stems(f"{fact.item.replace('_', ' ')} {fact.text_value or ''} {fact.quote} {fact.value or ''}")) >= min(2, len(words)) for fact in independent):
+        raise ToolProblem("This fact is about something else than the claim. Cite a fact that shows the claim itself, or use 'unproven'")
+
+
+def _check_evidence(ctx: "Context", label: str, evidence: list[Fact], claim: str = "") -> None:
+    if label in ("proven", "contradicted") and not {_tier(ctx, fact) for fact in evidence} & {"A", "B", "C"}:
+        raise ToolProblem(f"'{label}' needs evidence from outside the pitch or application. Use 'unproven' until there is some")
+    if label == "proven":
+        _check_proof(ctx, claim, evidence)
+
+
+class LabelClaim(Arguments):
+    claim_id: str
+    label: Literal["proven", "unproven", "contradicted"] = Field(description="proven needs a signed document or an independent source. unproven: looked for, and nothing shows it")
+    evidence_fact_ids: list[str] = Field(default_factory=list, description="Saved facts about this same claim that prove or contradict it")
+    reason: str = Field(min_length=10, max_length=600, description="What the evidence shows about this claim, or where you looked")
+
+
+@tool("label_claim", "Sets the result of testing one claim that was saved earlier. It can't change the claim's words or whether it is key.", LabelClaim)
+def label_claim(ctx: "Context", agent: str, args: LabelClaim) -> dict[str, Any]:
+    facts = {fact.id: fact for fact in ctx.store.facts(ctx.case_id)}
+    if unknown := set(args.evidence_fact_ids) - set(facts):
+        raise ToolProblem(f"Unknown fact IDs: {', '.join(sorted(unknown))}")
+    told = next((claim.text for claim in ctx.store.claims(ctx.case_id) if claim.id == args.claim_id), None)
+    if told is None:
+        raise ToolProblem(f"{args.claim_id} isn't a claim in this case")
+    _check_evidence(ctx, args.label, [facts[fact_id] for fact_id in args.evidence_fact_ids], told)
+    claim = ctx.store.update_claim(ctx.case_id, args.claim_id, label=args.label, evidence_fact_ids=args.evidence_fact_ids, reason=_without_ids(args.reason) or args.reason)
+    return {"claim_id": claim.id, "label": claim.label}
 
 
 def _tier(ctx: "Context", fact: Fact) -> str:
@@ -478,9 +874,14 @@ class ReportGap(Arguments):
     request: clipped(500) = Field(min_length=5, max_length=500, description="What to ask the user or the company for")
 
 
+_TYPED_IN = {"new_loan_amount": "amount", "new_loan_rate": "interest_rate", "new_loan_years": "tenor_months", "loan_amount": "amount", "loan_purpose": "purpose", "share_price": "share_price", "collateral_value": "collateral", "collateral": "collateral"}
+
+
 @tool("report_gap", "Records what couldn't be found, and where you looked. Never guess instead.", ReportGap)
 def report_gap(ctx: "Context", agent: str, args: ReportGap) -> dict[str, Any]:
     _question(ctx, args.question_id)
+    if (given := _TYPED_IN.get(args.item.strip().casefold().replace(" ", "_"))) and getattr(ctx.case.intake, given, None) is not None:
+        raise ToolProblem("The user gave this in the application, so it isn't missing. Don't report it")
     for gap in ctx.store.gaps(ctx.case_id):
         if (gap.question_id, gap.item.casefold()) == (args.question_id, args.item.casefold()):
             return {"gap_id": gap.id, "already_saved": True}
@@ -502,6 +903,9 @@ class SavePlan(Arguments):
     questions: list[PlannedQuestion] = Field(min_length=1, max_length=30, description="Every checklist question, ordered by effect on the decision")
 
 
+NO_RECORD = "No public record has exactly this name"
+
+
 def adopt_match(ctx: "Context", match: Company) -> None:
     """Uses a public record for the user's company, but only if the name is the same. "Prenetics Global" isn't "Prenetics":
     a parent or sister company never replaces the one the user typed. They choose it themselves if they meant it.
@@ -516,7 +920,7 @@ def adopt_match(ctx: "Context", match: Company) -> None:
         ctx.store.update_case(ctx.case_id, company=match.model_copy(update={"stock_code": match.stock_code or case.company.stock_code, "confirmed_by_user": False}))
         return
     place = f", registered in {match.place_of_registration}" if match.place_of_registration else ""
-    note = f"No public record has exactly this name. The closest is {match.legal_name}{place}. Confirm which company you mean."
+    note = f"{NO_RECORD}. The closest is {match.legal_name}{place}. Confirm which company you mean."
     ctx.store.update_case(ctx.case_id, assumptions=list(dict.fromkeys([*case.assumptions, note])))
 
 
@@ -537,6 +941,15 @@ _ABOUT_ONE_LOAN = re.compile(
     r"|\b(provide|confirm|obtain|get|request|ask for|state)\b[^.]{0,40}\b(facility|loan)('s)? (type|amount|terms?|purpose|request)\b", re.I)
 
 
+_EXAMPLES = re.compile(r"\s*\((?:e\.g\.|such as|for example|including)[^()]*\)", re.I)
+
+
+def _without_examples(text: str, known: str) -> str:
+    """A question without examples that come from the model's memory. A live plan asked about "the founders' (e.g. Philip Ching, Zack Li) experience", and no document names either."""
+    unknown = lambda match: any(name.casefold() not in known for name in re.findall(r"\b[A-Z][A-Za-z]{2,}", match[0][1:].partition(" ")[2]))  # noqa: E731
+    return re.sub(r"\s+", " ", _EXAMPLES.sub(lambda match: "" if unknown(match) else match[0], text)).strip()
+
+
 @tool("save_plan", "Saves the company match, assumptions and ordered questions for the user to approve. Research can't start until they do.", SavePlan)
 def save_plan(ctx: "Context", agent: str, args: SavePlan) -> dict[str, Any]:
     case = ctx.case
@@ -545,13 +958,14 @@ def save_plan(ctx: "Context", agent: str, args: SavePlan) -> dict[str, Any]:
     if missing := set(rules) - {question.id for question in args.questions}:
         raise ToolProblem(f"The plan leaves out checklist questions: {', '.join(sorted(missing))}")
     questions = []
+    known = " ".join([case.model_dump_json(), *(page.text for page in ctx.store.pages(ctx.case_id))]).casefold()
     for order, planned in enumerate(args.questions):
         rule = rules.get(planned.id)
         if rule is None and planned.id in everything:
             continue  # A question about a loan that nobody asked for
         if rule is None and not (planned.id.startswith("USER-") and planned.text and planned.researcher):
             raise ToolProblem(f"{planned.id} isn't in the checklist. An extra question needs an ID such as USER-1, its text and a researcher")
-        questions.append(Question(id=planned.id, text=planned.text or rule["text"], order=order, researcher=rule["researcher"] if rule else planned.researcher, critical=bool(rule and rule["critical"])))
+        questions.append(Question(id=planned.id, text=_without_examples(planned.text, known) if planned.text else rule["text"], order=order, researcher=rule["researcher"] if rule else planned.researcher, critical=bool(rule and rule["critical"])))
     if args.company_match is not None:
         if args.company_match >= len(case.company_matches):
             raise ToolProblem("There is no company match with that number")
@@ -577,9 +991,19 @@ class NoArguments(Arguments):
 def get_progress(ctx: "Context", agent: str, args: NoArguments) -> dict[str, Any]:
     facts, gaps, conflicts = ctx.store.facts(ctx.case_id), ctx.store.gaps(ctx.case_id), ctx.store.conflicts(ctx.case_id)
     limits = config()["limits"]
+    names, mine = figure_names(), [fact for fact in facts if fact.scope == "group"]
+    lists = {rule["id"]: figures_for(rule, ctx.case.company_type) for rule in checklist(ctx.case.goal)}
+    held, doubted = {fact.item for fact in mine}, {fact.item for fact in mine if fact.status == "disagrees"}
+
+    def figures(question: Question) -> dict[str, list[str]]:
+        """Which figures of this question nobody has, and which don't agree with the others. These are what is worth another look."""
+        wanted = [name for name in lists.get(question.id, []) if name in names and name not in ("share_price", "fx_rate_closing")]
+        found = {"figures_not_found": [name for name in wanted if name not in held and not names[name].get("rare")][:12], "figures_that_dont_agree": [name for name in wanted if name in doubted]}
+        return {name: value for name, value in found.items() if value}
+
     return {"round": ctx.round, "rounds_allowed": limits["research_rounds"], "assignments_left": limits["researchers_at_once"] - len(ctx.assignments),
             "questions": [{"id": question.id, "text": question.text, "critical": question.critical, "best_researcher": question.researcher, "status": question.status, "facts": sum(fact.question_id == question.id for fact in facts),
-                           "gaps": [gap.item for gap in gaps if gap.question_id == question.id][:8], "open_conflicts": sum(conflict.question_id == question.id and conflict.state == "open" for conflict in conflicts)}
+                           "gaps": [gap.item for gap in gaps if gap.question_id == question.id][:8], "open_conflicts": sum(conflict.question_id == question.id and conflict.state == "open" for conflict in conflicts), **figures(question)}
                           for question in ctx.store.questions(ctx.case_id)]}
 
 
@@ -644,6 +1068,7 @@ def describe_fact(fact: Fact, sources: dict[str, Any]) -> dict[str, Any]:
     """A fact with its source, and without who saved it: checkers never see the researcher's side."""
     document, number = sources[fact.page_id]
     shown = {"fact_id": fact.id, "question_id": fact.question_id, "item": fact.item, "value": f"{fact.value} {fact.currency or ''} {fact.scale if fact.scale != 'one' else ''}".strip() if fact.value else None, "words": fact.text_value,
+             "status": {"checked": "checked", "disagrees": "doesn't agree"}.get(fact.status or "", "not checked") if fact.status else None, "check": fact.check, "basis": fact.basis if fact.basis != "actual" else None, "parts": [part.model_dump() for part in fact.parts] or None,
              "period": " to ".join(str(day) for day in (fact.period_start, fact.period_end) if day) or None, "scope": fact.scope if fact.scope != "group" else None, "company": fact.company, "event": fact.event_rule,
              "quote": fact.quote[:400], "page_id": fact.page_id, "source": f"{document.title}, page {number}", "origin": document.origin, "tier": document.tier, "published_on": str(document.published_on)}
     return {name: value for name, value in shown.items() if value is not None}
@@ -678,7 +1103,7 @@ def compare_facts(ctx: "Context", agent: str, args: CompareFacts) -> dict[str, A
 
 
 # In a live run, "these bonds are filed under what the bank owes" was logged, and the report then explained it to the reader.
-_RECORD_KEEPING = re.compile(r"\b(filed|label(l)?ed|saved|stored|tagged|placed|recorded|classified) (under|as|in)\b[^.]{0,60}\b(LEN|COM|EQ|STA|USER)-\d|\bfact(s)? label(l)?ed\b|\bfact_[0-9a-f]{6}|\bquestion (LEN|COM|EQ|STA)-\d", re.I)
+_RECORD_KEEPING = re.compile(r"\b(filed|label(l)?ed|saved|stored|tagged|placed|recorded|classified) (under|as|in)\b[^.]{0,60}\b(LEN|COM|EQ|STA|USER)-\d|\bfact(s)? label(l)?ed\b|\bfact_[0-9a-f]{6}|\bquestion (LEN|COM|EQ|STA)-\d|\b(extraction|recording|transcription|data[- ]entry|unit|scale)([- ]unit)? (error|mistake)\b|\bstored (figure|value|amount|unit|scale)\b|\b(wrongly|incorrectly) (stored|saved|recorded)\b|\b(is|are|was|were) (stored|saved) (once|twice|two|again|under|with)\b|\bmis-?dated (fact|record|entry)|\bcorrect the [\w-]+ (fact|record|entry)\b", re.I)
 
 
 _SECURITY = r"(bonds?|notes?|debentures?|shares|securities)"
@@ -709,16 +1134,22 @@ class LogConflict(Arguments):
 @tool("log_conflict", "Records a contradiction between two sources, after harmless causes are ruled out. Code sets the severity.", LogConflict)
 def log_conflict(ctx: "Context", agent: str, args: LogConflict) -> dict[str, Any]:
     _question(ctx, args.question_id)
-    if _RECORD_KEEPING.search(args.likely_explanation):
+    if _RECORD_KEEPING.search(args.likely_explanation) or _RECORD_KEEPING.search(args.settling_action):
         raise ToolProblem("This is about how a fact was stored, not about the company. A conflict needs two sources that disagree about the company itself")
     facts = _facts(ctx, args.fact_ids)
     if problem := wrong_act(args.likely_explanation, [fact.quote for fact in facts]):
         raise ToolProblem(f"{problem}. Find the day they were issued first, or don't log this")
+    claims = [claim for claim in ctx.store.claims(ctx.case_id) if claim.id in args.claim_ids]
+    if args.type != "number":
+        _check_story(ctx, args, facts, [claim.quote for claim in claims])
+    why = agreement(facts, claims) if args.state == "open" else None
+    if why:
+        args = args.model_copy(update={"state": "explained", "likely_explanation": f"{why}. {args.likely_explanation}"[:800]})
     involved = set(args.fact_ids) | set(args.claim_ids)
     for conflict in ctx.store.conflicts(ctx.case_id):
         if involved == set(conflict.fact_ids) | set(conflict.claim_ids):
             changes = {"state": args.state, "likely_explanation": args.likely_explanation, "settling_action": args.settling_action}
-            return {"conflict_id": ctx.store.update_conflict(ctx.case_id, conflict.id, **changes).id, "updated": True}
+            return {"conflict_id": ctx.store.update_conflict(ctx.case_id, conflict.id, **changes).id, "updated": True, **({"note": _EXPLAINED} if why else {})}
     if len(facts) >= 2 and args.type == "number":
         result = compare(facts[:1], facts[1:2], stored_rates(ctx))
         if result.harmless:
@@ -731,7 +1162,27 @@ def log_conflict(ctx: "Context", agent: str, args: LogConflict) -> dict[str, Any
     if len(pages) < 2 and args.type != "story":
         raise ToolProblem("A conflict needs two passages from different pages")
     conflict = ctx.store.add_conflict(ctx.case_id, harmless_causes_checked=checks, **args.model_dump())
-    return {"conflict_id": conflict.id, "note": "Code sets the severity"}
+    return {"conflict_id": conflict.id, "note": _EXPLAINED if why else "Code sets the severity"}
+
+
+_EXPLAINED = "Saved as explained, because both statements can be true. It doesn't make the question conflicting"
+
+
+def agreement(facts: list[Fact], claims: list[Any] = ()) -> str | None:
+    """Why these records can all be true, or None."""
+    sides = [Side(fact.item, fact_amount(fact), fact.text_value or "", fact.quote) for fact in facts] + [Side("", None, claim.text, claim.quote) for claim in claims]
+    return both_true(sides) if len(sides) >= 2 else None
+
+
+def _check_story(ctx: "Context", args: "LogConflict", facts: list[Fact], claim_quotes: list[str]) -> None:
+    """Refuses a contradiction that rests on a word which only an agent said, or on one person with two spellings of the name."""
+    quoted = "\n".join([*(ctx.store.page(ctx.case_id, fact.page_id).text for fact in facts), *claim_quotes])
+    told = " ".join(fact.text_value or "" for fact in facts)
+    if words := [word for word in opinions_added(told, quoted) if re.search(rf"\b{re.escape(word)}\b", args.likely_explanation, re.I)]:
+        raise ToolProblem(f"No source says {' or '.join(repr(word) for word in words)}. That word is from a saved fact, not from the page. Two sources have to disagree, so don't log this")
+    if same := two_spellings([f"{fact.quote}\n{fact.text_value or ''}" for fact in facts], args.likely_explanation, [page.text for page in ctx.store.pages(ctx.case_id)]):
+        name, characters, other = same
+        raise ToolProblem(f"A stored page prints {characters} beside {name}. {other} may be the same person, with the same characters spelled in Mandarin. If it is, don't log this. If it is somebody else, give the Chinese characters of both names in likely_explanation")
 
 
 class SetQuestionStatus(Arguments):
@@ -743,14 +1194,26 @@ class SetQuestionStatus(Arguments):
 def evidence_status(ctx: "Context", question_id: str) -> tuple[bool, bool, int]:
     """Whether 'verified' is allowed (PRD section 8), whether a conflict is open, and how many facts there are."""
     sources = page_sources(ctx)
-    facts = [fact for fact in ctx.store.facts(ctx.case_id) if fact.question_id == question_id]
+    facts = [fact for fact in ctx.store.facts(ctx.case_id) if fact.question_id == question_id and not (ctx.case.goal == "lender" and fact.item == "fx_rate_closing")]  # An exchange rate proves nothing about the borrower
     used = [sources[fact.page_id][0] for fact in facts if sources[fact.page_id][0].tier != "D"]
     open_conflict = any(conflict.question_id == question_id and conflict.state == "open" for conflict in ctx.store.conflicts(ctx.case_id))
     # "One Tier A source with nothing against it" (PRD section 8). An explained conflict still stands against it if the other side isn't Tier A.
     known = {fact.id: fact for fact in ctx.store.facts(ctx.case_id)}
     against = any(sources[known[fact_id].page_id][0].tier != "A" for conflict in ctx.store.conflicts(ctx.case_id) if conflict.question_id == question_id for fact_id in conflict.fact_ids if fact_id in known)
     clean_a = any(document.tier == "A" for document in used) and not open_conflict and not against
-    return clean_a or (len({document.origin for document in used}) >= 2 and not open_conflict), open_conflict, len(facts)
+    return (clean_a or (len({document.origin for document in used}) >= 2 and not open_conflict)) and not main_facts_missing(ctx, question_id), open_conflict, len(facts)
+
+
+def main_facts_missing(ctx: "Context", question_id: str) -> list[str]:
+    """The main figures of a question that nobody saved from a source above Tier D. One small official fact never makes the whole question Verified (A2.3)."""
+    case = ctx.case
+    rule = next((rule for rule in checklist(case.goal) if rule["id"] == question_id), None)
+    if rule is None:
+        return []
+    asked, sources = set(figures_for(rule, case.company_type)), page_sources(ctx)
+    saved = {fact.item for fact in ctx.store.facts(ctx.case_id) if fact.value is not None and fact.status != "disagrees" and sources[fact.page_id][0].tier != "D" and same_company(fact.company, case.company.legal_name)}
+    given = {"share_price"} if case.intake.share_price else set()
+    return [group[0] for group in config()["key_figures"][case.goal].get(case.company_type, []) if set(group) & asked and not set(group) & (saved | given)]
 
 
 def _usable_facts(ctx: "Context", question_id: str) -> bool:
@@ -764,7 +1227,8 @@ def set_question_status(ctx: "Context", agent: str, args: SetQuestionStatus) -> 
     _question(ctx, args.question_id)
     may_verify, open_conflict, count = evidence_status(ctx, args.question_id)
     if args.status == "verified" and not may_verify:
-        raise ToolProblem("'verified' needs two independent sources, or one Tier A source with nothing against it. Use another status")
+        missing = main_facts_missing(ctx, args.question_id)
+        raise ToolProblem((f"The main figures of this question aren't saved yet: {', '.join(missing)}. " if missing else "") + "'verified' needs two independent sources, or one Tier A source with nothing against it. Use another status")
     if args.status == "single_source" and count == 0:
         raise ToolProblem("There is no fact for this question. Use not_found or no_access, and report a gap")
     if args.status == "conflicting" and not open_conflict:
@@ -832,7 +1296,7 @@ class SubmitSection(Arguments):
     actions: list[Action] = Field(default_factory=list, max_length=20)
 
 
-_RECORD_ID = r"(?:fact|find|conf|ratio|page|doc|gap|claim|sent)_[0-9a-f]{6,}"
+_RECORD_ID = r"(?:(?:fact|find|conf|ratio|page|doc|gap|claim|sent)_[0-9a-f]{6,}|(?:facts?|findings?|conflicts?|ratios?|pages?|gaps?|claims?) (?=[0-9a-f]*[a-f])(?=[0-9a-f]*[0-9])[0-9a-f]{12})"
 
 
 def _without_ids(text: str) -> str:
@@ -898,6 +1362,10 @@ def submit_section(ctx: "Context", agent: str, args: SubmitSection) -> dict[str,
             problems.append(f"Sentence {number} is about a loan, but nobody asked for one. Write about the borrower only, or leave it out")
         elif sentence.kind == "judgement" and re.search(r"\d", sentence.text) and not any(ids.values()):
             problems.append(f"Sentence {number} has a figure, so it needs an ID")
+        elif sentence.kind == "judgement" and not any(ids.values()) and bare_claim(sentence.text):
+            problems.append(f"Sentence {number} states a fact, so it can't be a judgement: \"{sentence.text[:80]}\". Cite its source and set kind to fact, or leave it out")
+        elif args.key == "conditions" and sentence.cells and (_VAGUE.search(sentence.text) or not is_condition(sentence.text)):
+            problems.append(f"Sentence {number} isn't a condition. Say what the borrower or owner has to do or keep to, so that somebody can check it")
         elif rules and (stray := [name for name in ids["fact"] if name not in rules["allowed"] | rules["needed"]]):
             problems.append(f"Sentence {number} uses facts that don't belong in this section: {', '.join(stray)}. They stand in the appendix")
         else:
@@ -906,7 +1374,8 @@ def submit_section(ctx: "Context", agent: str, args: SubmitSection) -> dict[str,
                 problems.append(f"Sentence {number}: {wrong}")
                 if first:
                     continue
-            sentences.append(Sentence(id=new_id("sent"), text=_without_ids(sentence.text), kind=sentence.kind, fact_ids=ids["fact"], ratio_ids=ids["ratio"], conflict_ids=ids["conflict"], cells=cells))
+            kind = "fact" if sentence.kind == "judgement" and any(ids.values()) and bare_claim(sentence.text) else sentence.kind  # It is checked against its source like any other fact
+            sentences.append(Sentence(id=new_id("sent"), text=_without_ids(sentence.text), kind=kind, fact_ids=ids["fact"], ratio_ids=ids["ratio"], conflict_ids=ids["conflict"], cells=cells))
     if rules and (trouble := _too_many(rules, sentences)):
         problems.append(trouble[0])
         sentences = trouble[1]
@@ -914,6 +1383,10 @@ def submit_section(ctx: "Context", agent: str, args: SubmitSection) -> dict[str,
         parts = [sentence.cells.get("Part") for sentence in sentences]
         if parts.count("One line") != 1 or parts.count("Reason") != 3 or "Main risk" not in parts:
             problems.append("Our view needs one row with Part One line, three with Part Reason, one with Main risk and one with What would change it")
+    if first and rules.get("peers") and not rules.get("rewrite"):
+        told = [sentence.cells.get("Company", "") for sentence in sentences]
+        if without := [name for name in rules["peers"] if not any(same_company(name, company) for company in told if company)]:
+            problems.append(f"Add a row that says why it is fair to compare with: {', '.join(without)}")
     actions = []
     for action in args.actions:
         if action.finding_id not in findings:

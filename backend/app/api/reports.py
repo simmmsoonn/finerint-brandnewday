@@ -8,9 +8,9 @@ from typing import Annotated, Any, Callable, Literal
 from fastapi import APIRouter, Query, Response
 from pydantic import BaseModel, Field
 
-from ..agents.crucial import WITHOUT, share_count
+from ..agents.crucial import WITHOUT, priced_shares
 from ..agents.deciding import final_decision
-from ..agents.gaps import in_order
+from ..agents.gaps import in_order, partly_open
 from ..agents.selecting import changes_of, price_lines
 from ..data.sessions import Owner
 from ..export.citations import Citation, Citer
@@ -23,7 +23,7 @@ from ..rules.changes import say
 from ..rules.engine import has_loan_request
 from ..rules.figures import LEFT_OUT
 from ..rules.levels import EXCEPTIONS
-from ..rules.verdict import as_decided, best_verdict, headline, label, step
+from ..rules.verdict import as_decided, best_verdict, disclosure, headline, label, step
 from ..schemas import Case, Claim, Conflict, Decision, Document, Fact, Finding, Gap, Question, Ratio, Report
 from ..settings import config
 from .cases import CaseView, view
@@ -46,7 +46,8 @@ class FactView(Fact):
 class Verdict(BaseModel):
     verdict: str
     label: str
-    headline: str  # "Model result: " and the label, with "(covers the borrower only, …)" if no loan was requested
+    headline: str  # "Analysis result: " and the label, with "(covers the borrower only, …)" if no loan was requested
+    disclosure: str  # The note close to the decision (A2.7). Empty if the settings leave it out
     step: str
     missing_information: bool
     best_verdict_allowed: str
@@ -121,6 +122,14 @@ class DcfDetails(BaseModel):
     second_look_return: str | None = None
 
 
+class UncheckedRate(BaseModel):
+    """What one share would be worth at the cost of equity from web pages that nobody has checked. Shown beside the 8% floor, and never counted."""
+    method: str
+    cost_of_equity: str
+    value: str
+    yearly_return: str
+
+
 class TwelveMonthTarget(BaseModel):
     """The 12-month target price, or why there is none. It never changes the decision. Prices are per share in `currency`, and differences are fractions."""
     kind: Literal["single", "range", "none"]
@@ -156,8 +165,10 @@ class ValuationView(BaseModel):
     methods_needed: int
     methods_agree: bool
     dcf: DcfDetails | None
+    unchecked: UncheckedRate | None = None  # Only if the cost of equity wasn't found in a checked source, and web pages give one
     target: TwelveMonthTarget | None = None  # Null for older runs
     yearly: list[YearlyTable] = Field(default_factory=list)  # Empty for older runs, and without a usable price or value
+    explained: list[str] = Field(default_factory=list)  # Why two figures that look alike differ. Empty for older runs
     second_look: str | None = None  # Why a second result makes this a Hold at best
     missing: list[str]
     limits_confidence: list[str]
@@ -192,6 +203,7 @@ class ReportView(BaseModel):
     claims: list[Claim]
     gaps: list[Gap]
     coverage: list[Question]
+    partly_open: list[str] = []  # Verified questions of which an important part is still missing. Show them as partly confirmed
     facts: list[FactView]
     sources: list[Document]
     source_labels: dict[str, str]  # Document ID -> its short name
@@ -287,14 +299,15 @@ def collect(owner: Owner, case_id: str) -> ReportView:
     if decision:
         inputs = saved_inputs(owner, case_id)
         allowed = as_decided(best_verdict(inputs, store.findings(case_id)), decision, inputs)
-        verdict = Verdict(verdict=decision.final_draft_verdict, label=label(case.goal, decision.final_draft_verdict), headline=headline(case.goal, decision.final_draft_verdict, loan_request=has_loan_request(case)), step=step(case.goal, decision.final_draft_verdict, decision.missing_information), missing_information=decision.missing_information, best_verdict_allowed=decision.best_verdict_allowed, best_verdict_label=label(case.goal, decision.best_verdict_allowed),
+        verdict = Verdict(verdict=decision.final_draft_verdict, label=label(case.goal, decision.final_draft_verdict), headline=headline(case.goal, decision.final_draft_verdict, loan_request=has_loan_request(case)), disclosure=disclosure(case.goal, case.company.legal_name, target=((_saved_valuation(store, case_id) or {}).get("target") or {}).get("kind") in ("single", "range")),
+                          step=step(case.goal, decision.final_draft_verdict, decision.missing_information), missing_information=decision.missing_information, best_verdict_allowed=decision.best_verdict_allowed, best_verdict_label=label(case.goal, decision.best_verdict_allowed),
                           rule_used=decision.rule_used, rule_reasons=allowed.reasons, conditions=allowed.conditions, confidence=decision.confidence, confidence_reason=decision.confidence_reason, decided_by=decision.decided_by, settled_because=decision.settled_because, notice=labels["verdict"], review_status=labels["review_status"])
-    run, found = store.latest_run(case_id), share_count(store, case)
-    worth = money(Decimal(case.intake.share_price) * Decimal(found.count), case.intake.share_price_currency) if found and case.intake.share_price else None
+    run, shares = store.latest_run(case_id), priced_shares(store, case)
+    worth = money(Decimal(case.intake.share_price) * shares, case.intake.share_price_currency) if shares and case.intake.share_price else None
     return ReportView(case=view(owner, case), report=report, verdict=verdict, decisions=store.decisions(case_id), ratios=store.ratios(case_id), findings=store.findings(case_id), conflicts=store.conflicts(case_id), claims=store.claims(case_id),
-                      gaps=in_order(store.gaps(case_id), {question.id for question in store.questions(case_id) if question.critical}, case.goal, case.company_type), coverage=store.questions(case_id), facts=facts, sources=list(documents.values()), source_labels=citer.labels, citations=citations, models=run["models"] if run else {},
+                      gaps=in_order(store.gaps(case_id), {question.id for question in store.questions(case_id) if question.critical}, case.goal, case.company_type), coverage=store.questions(case_id), partly_open=sorted(partly_open(store.questions(case_id), store.gaps(case_id))), facts=facts, sources=list(documents.values()), source_labels=citer.labels, citations=citations, models=run["models"] if run else {},
                       levels=level_rules(store.ratios(case_id), case.goal), valuation=valuation_view(_saved_valuation(store, case_id)), edited=bool(report and store.report_edit(case_id, report.id)),
-                      changes=_changes(stored, pages_of, case), started_without=[text.removeprefix(WITHOUT) for text in case.assumptions if text.startswith(WITHOUT)], left_out=[text for text in case.assumptions if LEFT_OUT.search(text)], price_note=price_lines(case, stored, pages_of, found.count if found else None), market_value=worth)
+                      changes=_changes(stored, pages_of, case), started_without=[text.removeprefix(WITHOUT) for text in case.assumptions if text.startswith(WITHOUT)], left_out=[text for text in case.assumptions if LEFT_OUT.search(text)], price_note=price_lines(case, stored, pages_of, str(shares) if shares else None), market_value=worth)
 
 
 def keep_version(owner: Owner, case_id: str) -> Callable[[], None]:
@@ -320,6 +333,8 @@ def read_version(owner: Owner, case_id: str, version: int | None) -> ReportView:
         raise ApiError(404, "This version was replaced before older versions were kept, so it can't be opened", "version_not_kept")
     else:
         data = ReportView(**body, edited=bool(store.report_edit(case_id, wanted["id"])))
+        if data.verdict and not config()["labels"]["show_disclosure"]:
+            data.verdict.disclosure = ""
     data.versions = [ReportVersion(version=one["version"], created_at=one["created_at"], available=one["kept"] or one is every[-1]) for one in every if one["state"] == "finished" or one is every[-1]]
     return data
 

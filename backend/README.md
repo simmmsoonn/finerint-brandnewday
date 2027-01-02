@@ -25,7 +25,7 @@ Copy-Item .env.example .env
 Fill in `.env`, then start the server:
 
 ```powershell
-& $HOME\.venvs\finerint\Scripts\python -m uvicorn app.main:app --port 8000
+& $HOME\.venvs\finerint\Scripts\python -m uvicorn app.main:app --port 8000 --timeout-keep-alive 75
 ```
 
 The server is at <http://localhost:8000>, and its description is at `/docs` and `/openapi.json`. Without the master key in `.env`, no owner's data can be read, so keep a copy of it somewhere safe.
@@ -57,6 +57,16 @@ To let only some people in, list their addresses in `ALLOWED_EMAILS`. They then 
 2. Fill in `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` and `MAIL_FROM` in `backend/.env`. The lines are in `.env.example`.
 
 The link in the email opens `/reset-password` on the web app (`FRONTEND_ORIGIN`).
+
+**What keeps the login safe.** Well-known libraries do the sensitive parts, and the limits are in `config/settings.yaml` under `sign_in_limits`:
+
+- **Passwords** are stored only as Argon2id hashes (`argon2-cffi`). A new one needs 10 characters or more, and `zxcvbn` refuses one that is easy to guess, such as "password123" or the person's own name.
+- **Guessing** is slowed down by `limits`, for each email address and for each computer.
+- **Google's** signed token is checked by Google's own library (`google-auth`), and works once.
+- **The cookie** can't be read by scripts, and holds a random code of 256 bits. The server keeps only its fingerprint. A new password ends every other session.
+- **Another website** can't use the cookie: a request that changes something is refused if the browser says it comes from a page that isn't ours.
+
+**Why not Better Auth?** It runs only on a JavaScript server. Here the Python server checks the login, and only then unlocks that person's own encryption key. With Better Auth, a second server would decide who gets in, with a second database for names and email addresses. PRD 7.7 says that these are encrypted, and [its docs](https://www.better-auth.com/docs/reference/security) describe no encryption for them. FastAPI Users, the usual choice for FastAPI, is [in maintenance mode](https://github.com/fastapi-users/fastapi-users).
 
 Accounts from the Google-only build carry over. Accounts from the first builds, with a username, can't be opened any more, and their files are left alone.
 
@@ -92,9 +102,9 @@ Every run writes one file, one JSON object on each line, and each line is saved 
 | `node_start`, `node_end` | A step of the graph, its counts before and after, the next step and why |
 | `agent_start`, `agent_step`, `agent_end` | An agent's role, notes, steps, tokens, and why it ended |
 | `thinking` | The model's reasoning, if the platform returns it |
-| `llm`, `llm_error` | Agent, model, step, seconds, tokens (input, output, total, reasoning, cached), a short view of the prompt, the reply and the tools it asked for. An error has its type, status code and message |
+| `llm`, `llm_error` | Agent, model, step, seconds, seconds spent waiting for a free place, the thinking level that was really used (`off`, `low`, `high` or `model default`), room for the answer, tokens (input, output, total, reasoning, cached), a short view of the prompt, the reply and the tools it asked for. An error has its type, status code and message |
 | `tool`, `tool_error` | Tool, arguments, seconds, result, and the IDs of the evidence |
-| `run_pause`, `run_end` | Status, total time, tokens in total and for each agent, and tool calls. The parts before and after the approval are added up |
+| `run_pause`, `run_end` | Status, total time, tokens in total and for each agent, models and thinking levels of each agent, tool calls and refused tool calls by name. The parts before and after the approval are added up |
 
 Chat questions and scanned uploads use models too, so they get a file of their own (`_chat_`, `_upload_`).
 
@@ -177,13 +187,31 @@ The stage is saved after every step. After a server restart, a run continues whe
 
 If the platform authorises the other two, change the two lines in `config/settings.yaml` and run the smoke test.
 
+### How much each step thinks
+
+Set in `config/settings.yaml`: `model_options` for a role, and `agent_options` for one agent. Tested on 2 January 2027 with 30 sentences that held small mistakes, three pages of accounts, 12 gap questions and ten runs of the financial researcher.
+
+| Steps | Before | Now | Why |
+|---|---|---|---|
+| Planning, handing out questions, legal and business research, reading scans, chat | low | low | Finding and copying. Code checks every quote and number |
+| Financial researcher, goal specialist, quick update | low | **high** | At low it once saved operating profit as EBITDA, and borrowings without notes as all debt. At high it didn't |
+| Comparing sources, events, passages, gaps, citations | low | **high** | These decide what the report may say |
+| Decision | the model's own (high) | **high** | The same, but now written down |
+| Report writing | low | **high** | It costs no time, see below |
+| Any of them after running out of room | off | rare | Answers now have room for 32,000 tokens instead of 16,000 |
+
+- **Qwen** thinks alike at low and medium, and about 40% more at high.
+- **DeepSeek** thinks the same at every level on this platform. Its maker says that low stays low and that medium means high, so the level is set to what we want if the platform starts to follow it.
+- **Thinking off** made both models miss things that they otherwise got right, so no step has it off.
+- **Steps mattered more than the level.** Every test run of the financial researcher used up its 24 steps with time left, so it now has 32.
+
 ## Safeguards added after live runs
 
 Real models on real filings made mistakes that no offline test had shown. Code now handles each of them:
 
 - **Debt** is added up from its parts and checked against the company's stated totals. A line for "borrowings" alone can't hide leases or bonds, and the part of a long loan that is due this year is never counted twice.
 - **Standard figures** that the researchers missed are filled in from the company's XBRL data at the SEC, each with its page and quote.
-- **A company that doesn't file with the SEC** has its reports on its own website. Intake finds that site by the company's name and shows it on the approval screen. Before the first research round, code stores the newest annual, interim and quarterly reports from it (`app/tools/own_site.py`) and reads the standard lines of the statements (`app/tools/statements.py`). A statement counts only if its heading, currency, scale and both dates are clear, and if it adds up. A file that the company's own site forwards or links to counts as the company's own.
+- **A company that doesn't file with the SEC** has its reports on its own website. Intake finds that site by the company's name and shows it on the approval screen. If the web search finds none or has no credits left, Wikidata is asked by stock code or LEI, and usual addresses such as `ir.` are tried. Before the first research round, code stores the newest annual, interim and quarterly reports from it (`app/tools/own_site.py`) and reads the standard lines of the statements (`app/tools/statements.py`). A statement counts only if its heading, currency, scale and both dates are clear, and if it adds up. A file that the company's own site forwards or links to counts as the company's own.
 - **Adjusted EBITDA**, which sets L3, L4 and the core tests when a company publishes it, is read by code from the company's own reconciliation table if the researchers miss it. The column is found by the year's depreciation and net profit.
 - **One date for the balance sheet.** Figures from two dates are never mixed, and one stray figure can't change which year the accounts are for. A start-up's runway uses its newest cash, with the prepaid money and the burn of the same date.
 - **Covenants** count only while their loan is shown to be outstanding.
@@ -208,6 +236,11 @@ Real models on real filings made mistakes that no offline test had shown. Code n
 - **A line of the liquidity coverage table** is never saved as wholesale funding, because it includes business customers' deposits.
 - **Unsupported sentences** are rewritten once, then removed (PRD 7.2). The report says how many were left out.
 - **A researcher that only reads** is told halfway to save what it has found. If a figure that the decision turns on is still missing after round 1, round 2 looks for it by name (`key_figures` in `settings.yaml`).
+- **Totals that a company doesn't print,** such as the change in working capital or depreciation with amortisation, are added up by code from every row of the note. Nothing is saved unless all rows together give the printed cash from operations.
+- **Two figures on one page** never count as a contradiction. They are rows of one table, such as two segments.
+- **A ratio of another company** counts only if it rests on past earnings. The label of the number itself decides, not a "Fwd P/E" beside it.
+- **A long list of questions** is shared by two researchers of the same kind in round 1. What one of them saved is checked while the others still work.
+- **A decimal comma** ("0,75") is read as a decimal point.
 - **A record with a different name**, such as a parent company, never replaces the company the user typed.
 
 ## What rule version 13 changed

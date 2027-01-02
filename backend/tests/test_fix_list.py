@@ -260,7 +260,7 @@ def test_a_number_seen_only_in_the_search_can_be_quoted(store):
     ctx, _ = web_context(store, {url: httpx.Response(200, text="<p>" + "Headlines of the day. " * 30 + "</p>", headers={"content-type": "text/html"})}, [SearchHit("Peers", url, "NetEase trades at a P/E of 16.4", date(2026, 12, 1))])
     call_tool(ctx, "goal", "web_search", {"query": "NetEase 9999.HK valuation"})
     stored = call_tool(ctx, "goal", "fetch_page", {"url": url})
-    saved = call_tool(ctx, "goal", "save_fact", {"question_id": "EQ-3", "item": "peer_pe", "value": "16.4", "unit": "ratio", "company": "NetEase", "page_id": stored["search_extract_page_id"], "quote": "P/E of 16.4"})
+    saved = call_tool(ctx, "goal", "save_fact", {"question_id": "EQ-3", "item": "peer_pe", "value": "16.4", "unit": "ratio", "company": "NetEase", "period_end": "2026-12-01", "page_id": stored["search_extract_page_id"], "quote": "P/E of 16.4"})
     assert "fact_id" in saved
 
 
@@ -513,7 +513,7 @@ def test_one_step_that_fails_doesnt_stop_the_others(store, monkeypatch):
     monkeypatch.setattr(research, "_research", lambda ctx, assignment: None)
     monkeypatch.setattr(research, "bring_own_reports", lambda ctx: None)
     research.run_research(ctx)
-    assert ran == ["rate"]
+    assert ran == ["rate", "rate"]  # Before the researchers start, and again after them, because they can bring in a new report
 
 
 def test_a_repeated_figure_stays_if_the_next_sentence_explains_it():
@@ -565,6 +565,8 @@ def test_round_two_looks_for_peers_first(store):
     assert missing_peers(ctx) == 4
     page = store.pages(case.id, put(store, case, ["NetEase trades at 16.4 times earnings"], "annual_report").id)[0].id
     store.add_fact(case.id, question_id="EQ-3", company="NetEase", scope="group", item="peer_pe", value="16.4", unit="ratio", page_id=page, quote="16.4 times earnings", saved_by="test")
+    assert missing_peers(ctx) == 4  # Nobody saved yet why it is similar (change A22)
+    store.add_fact(case.id, question_id="EQ-3", company="NetEase", scope="group", item="peer_business", text_value="Online games in mainland China, like the company", page_id=page, quote="NetEase trades at 16.4 times earnings", saved_by="test")
     assert missing_peers(ctx) == 3
     _look_for_peers(ctx, 3)
     assert ctx.assignments[0].researcher == "goal" and "3 more comparable" in ctx.assignments[0].focus

@@ -189,6 +189,8 @@ export function ratioText(ratio: Ratio, facts: Map<string, Fact>): string {
   }
   // Whole amounts of money have no unit in the backend's text.
   if (ratio.value != null && ["L18", "FCF", "POST_MONEY", "M4"].includes(ratio.code)) return largeMoney(ratio.value, inputs(ratio, facts).find((fact) => fact.currency)?.currency);
+  // Any other large amount of money, such as EBITDA: "17,610,237,000.00" is RMB 17,610.2 million.
+  if (ratio.value != null && /^[-−]?[\d,]+\.\d{2}$/.test(ratio.display) && Math.abs(Number(ratio.value)) >= 1e6) return largeMoney(ratio.value, inputs(ratio, facts).find((fact) => fact.currency)?.currency);
   return ratio.display;
 }
 
@@ -200,7 +202,7 @@ const IDS = String.raw`${ID}(?:(?:, ?| and |, and |/)${ID})*`;
 export function withoutQuestionIds(text: string): string {
   return text
     .replace(new RegExp(String.raw`\s*[([](?:(?:questions?|gaps?) )?${IDS}[)\]]`, "g"), "")
-    .replace(/\s*\((?:fact|conf|find|gap|claim|ratio|page|doc)_[0-9a-f]{6,}\)/g, "")
+    .replace(/\s*\((?:(?:facts?|conf|conflicts?|find|findings?|gaps?|claims?|ratios?|pages?|doc)[_ ])?[0-9a-f]{6,}(?:(?:, ?| and |, and )(?:(?:facts?|conf|conflicts?|find|findings?|gaps?|claims?|ratios?|pages?|doc)[_ ])?[0-9a-f]{6,})*\)/g, (found) => (/_|[a-f]\d|\d[a-f]/.test(found.replace(/facts?|conf|conflicts?|find|findings?|gaps?|claims?|ratios?|pages?|doc/g, "")) ? "" : found))
     .replace(new RegExp(String.raw`^${ID}(?: \(critical\))?: `), "")
     .replace(new RegExp(String.raw`:\s*${IDS}(?=[.;]|$)`, "g"), "")
     .replace(new RegExp(String.raw`[;,]? gaps? ${IDS}(?=[)\]])`, "g"), "")
@@ -439,7 +441,8 @@ export function valuationOf(view: ReportView): Valuation | null {
         { label: "If sales don't grow at first", value: money(cents(dcf.value_without_growth), currency), note: compared(dcf.value_without_growth) },
       ]
     : [];
-  const { target } = saved;
+  const { target, unchecked } = saved;
+  if (unchecked) tiles.push({ label: `At an unchecked cost of equity of ${percentOf(unchecked.cost_of_equity)}`, value: money(cents(unchecked.value), currency), note: "From web pages that nobody has checked. It never counts" });
   const change = (part: string) => `${Number(part) > 0 ? "+" : ""}${percentOf(part)} against today's price`;
   if (target?.kind === "single" && target.price) tiles.unshift({ label: "12-month target price", value: money(target.price, currency), note: `${change(target.difference![0]!)}. An estimate` });
   if (target?.kind === "range" && target.low && target.high) tiles.unshift({ label: "12-month target range", value: `${money(target.low, currency)} to ${money(target.high, currency)}`, note: "The methods disagree, so there is no single target" });

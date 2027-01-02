@@ -31,7 +31,7 @@ The PRD says **what** to build. The [finance reference](due_diligence_agent_fina
 | **Web requests** | `httpx`, with the system's own certificates through `truststore`. Tavily for search |
 | **Models** | One OpenAI-compatible client in `agents/models.py` |
 | **Export** | `reportlab` (PDF), `python-docx` (Word) |
-| **Login** | Google, or an email address and a password. `google-auth` checks Google's signed token, `argon2-cffi` hashes passwords. `cryptography` locks the owner keys |
+| **Login** | Google, or an email address and a password. `google-auth` checks Google's signed token, `argon2-cffi` hashes passwords, `zxcvbn` refuses passwords that are easy to guess, and `limits` slows down guessing. `cryptography` locks the owner keys |
 | **Evaluation** | Local JSONL logs, and Langfuse if its keys are set ([backend README](backend/README.md)). Internal only |
 | **Backend tests** | `pytest` |
 | **Frontend** | Next.js 16, React 19, TypeScript, TanStack Query. See the [frontend README](frontend/README.md) |

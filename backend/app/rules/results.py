@@ -110,16 +110,30 @@ def _line(rule: dict[str, Any], periods: list[Period], held: _Facts) -> Line:
     line = Line(rule["name"], _kind(rule["items"][0]), [])
     if rule.get("part_of"):
         line.kind = "share"
+    # A company's own free cash flow often leaves out more than operating cash flow less capital spending. One row never mixes the two
+    given = [any(held.find(item, period) for item in rule["items"]) for period in periods]
+    worked = [all(held.find(item, period) for item in rule["less_from"]) for period in periods] if rule.get("less_from") and not rule.get("part_of") else []
+    by_hand = bool(worked) and any(worked) and not all(given) and sum(worked) >= sum(given)
+    if worked and any(given) and not by_hand:
+        line.name = f"{line.name}, as the company states it"
+    # Most companies publish no EBITDA of their own. Then it is operating profit with depreciation added back, as the calculator does. One row never mixes the two
+    added_up = bool(rule.get("sum_name")) and not all(given) and sum(all(held.find(item, period) for item in rule["sum_of"]) for period in periods) >= max(1, sum(given))
+    if added_up:
+        line.name = rule["sum_name"]
     for period in periods:
         value, used = None, []
-        if fact := next((found for item in rule["items"] if (found := held.find(item, period))), None):
-            value, used = fact_amount(fact), [fact.id]
-            value = -abs(value) if fact.item == "net_debt_stated" else value
-        elif rule.get("less_from"):
+        if by_hand:
             one, two = (held.find(item, period) for item in rule["less_from"])
             if one and two:
                 value, used = fact_amount(one) - abs(fact_amount(two)), [one.id, two.id]
-        elif rule.get("sum_of"):
+        elif not added_up and (fact := next((found for item in rule["items"] if (found := held.find(item, period))), None)):
+            value, used = fact_amount(fact), [fact.id]
+            value = -abs(value) if fact.item == "net_debt_stated" else value
+        elif rule.get("less_from") and not any(given):
+            one, two = (held.find(item, period) for item in rule["less_from"])
+            if one and two:
+                value, used = fact_amount(one) - abs(fact_amount(two)), [one.id, two.id]
+        elif rule.get("sum_of") and (added_up or not rule.get("sum_name")):
             parts = [held.find(item, period) for item in rule["sum_of"]]
             if all(parts):
                 value, used = sum(fact_amount(part) for part in parts), [part.id for part in parts]

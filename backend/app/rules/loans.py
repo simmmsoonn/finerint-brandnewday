@@ -1,6 +1,8 @@
 """Borrower types, loan periods T1 to T4, and the SME and corporate application rules (A3.10, A3.11)."""
 from __future__ import annotations
 
+import re
+from datetime import date
 from dataclasses import dataclass, field, replace
 from decimal import Decimal
 
@@ -11,6 +13,15 @@ from .lender import Base, Strain, less
 from .levels import make_ratio
 
 ONE, ZERO = Decimal(1), Decimal(0)
+# A whole answer that says nothing yet. "Pending sale of Unit 5, contract signed" is a real answer, so every word has to fit
+_NO_ANSWER = re.compile(r"(\b(we|i|it|is|are|will|to|be|have|has|still|yet|later|soon|currently|no|not|don'?t|do|under|answer|idea|known|know|sure|decided?|decide|confirm(ed)?|confirming|determined?|advised?|agreed|"
+                        r"provided|found|given|applicable|available|discussion|discussed|unknown|undecided|unconfirmed|pending|none|nil|n/?a|t\.?b\.?[acd])\b[\s,./-]*)+|[\W_]*|(暂|暫|尚|仍|还|還)?(待|未|不)(定|知|详|詳|确定|確定|确认|確認|决定|決定|提供|清楚|适用|適用)|(没有|沒有|无|無)", re.I)
+
+
+def answered(text: str | None) -> str:
+    """The answer, or nothing if it only says that there is none yet, such as "To be confirmed", "unknown" or "?"."""
+    words = (text or "").strip()
+    return "" if _NO_ANSWER.fullmatch(words.strip(" .。!?？（）()")) else words
 
 
 def classify(intake: Intake, *, listed: bool, stated: str | None = None) -> tuple[str, list[str]]:
@@ -161,6 +172,35 @@ def other_repayments(base: Base, schedule: dict[int, Fig], years: int) -> tuple[
     return amounts, guessed
 
 
+def repayment_plans(base: Base, cash: Fig | None, yearly_costs: Decimal, schedule: dict[int, Fig], start: date | None, years: int, currency: str | None) -> list[str]:
+    """Other debt that falls due during our loan and that a year's cash can't cover. Each one needs a plan six months before (approved on 2 January 2027).
+
+    This also holds if an exception leaves the repayments out of the cover tests: the debt is still owed.
+    """
+    if cash is None:
+        return []
+    money = lambda amount: f"{currency or ''} {(amount / 10**6).quantize(Decimal('0.1')):,f} million".strip()  # noqa: E731
+    held, asked, known = base.cash.value if base.cash else ZERO, [], ZERO
+    for year in range(1, years + 1):
+        owed = base.principal.value if year == 1 and base.principal else schedule[year].value if year in schedule else ZERO
+        known += owed
+        ready = max(ZERO, held + cash.value - yearly_costs)
+        if owed > ready and owed > 0:
+            when = None if start is None or year == 1 else add_months(start, 12 * (year - 1) - 6)
+            asked.append(f"Get a signed repayment or refinancing plan for the {money(owed)} of other debt due in year {year}{f', by {when}' if when else ', before any money goes out'}. Cash covers only {money(ready)} of it")
+        held = max(ZERO, ready - owed)
+    known += sum((due.value for year, due in schedule.items() if year > years), ZERO)
+    left = base.borrowings.value - known if base.borrowings else ZERO
+    if base.borrowings and left > base.borrowings.value * config()["compare"]["debt_parts_tolerance"] and left > max(ZERO, cash.value - yearly_costs):
+        asked.append(f"Get the full repayment list of all other debt, before any money goes out. {money(left)} has no known repayment year yet, and it could fall due during this loan")
+    return asked
+
+
+def add_months(day: date, months: int) -> date:
+    year, month = divmod(day.month - 1 + months, 12)
+    return date(day.year + year, month + 1, min(day.day, 28))
+
+
 def loan_terms(intake: Intake, kind: str, base: Base, amount: Fig | None) -> Terms | None:
     """None if this loan isn't offered to this borrower."""
     facility = intake.facility_type or "general"
@@ -205,7 +245,7 @@ def check_loan(intake: Intake, kind: str, base: Base, now: Strain, *, amount: Fi
 
     if intake.interest_rate is None and terms.rate is not None:
         check.assumptions.append(f"No interest rate was given, so the company's average borrowing cost ({(terms.rate * 100).quantize(Decimal('0.01'))}%) is used")
-    if terms.interest_only and not (intake.repayment_source or "").strip():
+    if terms.interest_only and not answered(intake.repayment_source):
         check.conditions.append("Name the sales or receivables that will repay the working capital line (T3)")
     check.cover = test_cover(terms, base, now, excuse_repayments=excuse_repayments, schedule=schedule or {}, trade=trade)
     check.ratios.append(check.cover.ratio)
@@ -214,7 +254,7 @@ def check_loan(intake: Intake, kind: str, base: Base, now: Strain, *, amount: Fi
     # T4: a large final payment needs a named cash source.
     balloon = D(intake.balloon_share) if intake.balloon_share else Decimal(0)
     if balloon > 0:
-        source = (intake.final_payment_source or "").strip()
+        source = answered(intake.final_payment_source)
         only_refinance = not source or ("refinanc" in source.lower() and len(source.split()) <= 6)
         if only_refinance:
             check.conditions.append("Name the cash that will repay the final payment. Refinancing alone isn't enough (T4)")

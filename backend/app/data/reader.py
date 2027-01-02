@@ -5,7 +5,10 @@ import io
 import re
 import warnings
 import zipfile
-from concurrent.futures import ThreadPoolExecutor
+import logging
+import os
+import threading
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import Decimal
@@ -15,11 +18,13 @@ from bs4 import XMLParsedAsHTMLWarning
 
 from ..settings import config
 
+log = logging.getLogger("finerint")
 warnings.filterwarnings("ignore", category=XMLParsedAsHTMLWarning)  # SEC inline XBRL is XHTML, and reads correctly as HTML
 Transcriber = Callable[[bytes], str]  # Takes a PNG, returns the words on it
 MIME = {"pdf": "application/pdf", "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         "pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation"}
 _PARTS = {"docx": "word/document.xml", "xlsx": "xl/workbook.xml", "pptx": "ppt/presentation.xml"}
+UNREAD_SCAN = "[This page is a picture, and its words couldn't be read]"
 _UNZIPPED_LIMIT = 600 * 1024 * 1024
 
 
@@ -89,6 +94,9 @@ def read_file(content: bytes, transcribe: Transcriber | None = None, *, limit_mb
     if not any(page.text.strip() for page in pages):
         scanned = any(page.scanned for page in pages)
         return ReadResult(kind, pages, "The pages are scanned and their words couldn't be read" if scanned else "No text was found in this file")
+    for page in pages:
+        if page.scanned and not page.text.strip():
+            page.text = UNREAD_SCAN  # Never an empty page: what it says isn't known
     return ReadResult(kind, pages)
 
 
@@ -105,12 +113,10 @@ def _pdf(content: bytes, transcribe: Transcriber | None) -> list[ReadPage]:
         with pdfplumber.open(io.BytesIO(content)) as pdf:
             if len(pdf.pages) > limits["max_pages_per_document"]:
                 raise Unreadable(f"This PDF has more than {limits['max_pages_per_document']} pages")
-            for index, page in enumerate(pdf.pages):
-                text = _page_text(page)
-                if len(re.sub(r"\s", "", text)) < 20 and page.images:
-                    scans.append(index)
-                pages.append(ReadPage(text))
-                page.close()
+            count = len(pdf.pages)
+            read = _read_together(content, count) or _read_pages(pdf, range(count))
+            pages = [ReadPage(text) for _, text, _ in read]
+            scans = [index for index, _, scanned in read if scanned]
     except (PDFPasswordIncorrect, PdfminerException) as error:
         if isinstance(error, PDFPasswordIncorrect) or isinstance(error.args[0] if error.args else None, PDFPasswordIncorrect):
             raise Unreadable("This PDF is password-protected") from error
@@ -126,6 +132,52 @@ def _pdf(content: bytes, transcribe: Transcriber | None) -> list[ReadPage]:
         for index in scans[limits["scanned_pages_per_document"]:]:
             pages[index].scanned = True
     return pages
+
+
+def _read_pages(pdf: Any, indexes: Iterable[int]) -> list[tuple[int, str, bool]]:
+    """(index, text, whether it looks scanned) of each page."""
+    read = []
+    for index in indexes:
+        page = pdf.pages[index]
+        text = _page_text(page)
+        read.append((index, text, len(re.sub(r"\s", "", text)) < 20 and bool(page.images)))
+        page.close()
+    return read
+
+
+def _read_share(content: bytes, first: int, step: int) -> list[tuple[int, str, bool]]:
+    """Every step-th page, in a process of its own. The file comes through memory and is never written to the disk."""
+    import pdfplumber
+    with pdfplumber.open(io.BytesIO(content)) as pdf:
+        return _read_pages(pdf, range(first, len(pdf.pages), step))
+
+
+_helpers: ProcessPoolExecutor | None = None
+_helpers_lock = threading.Lock()
+
+
+def _read_together(content: bytes, count: int) -> list[tuple[int, str, bool]] | None:
+    """The same as _read_pages, with the pages shared out over several processor cores. None if that isn't worth it or didn't work.
+
+    An annual report of 282 pages is half a minute of pure computing. Threads can't share that in Python, so four reports took over two minutes.
+    """
+    global _helpers
+    workers = min(config()["limits"]["pdf_readers"], (os.cpu_count() or 1) - 1)
+    if workers < 2 or count < config()["limits"]["pdf_pages_to_share"]:
+        return None
+    try:
+        with _helpers_lock:
+            if _helpers is None:
+                _helpers = ProcessPoolExecutor(workers)
+            shares = [_helpers.submit(_read_share, content, first, workers) for first in range(workers)]
+        read = sorted(page for share in shares for page in share.result())
+        return read if [index for index, _, _ in read] == list(range(count)) else None
+    except Exception as error:  # noqa: BLE001 - read in this process instead, which also finds out what is wrong with the file
+        log.warning("The pages couldn't be shared out (%s), so they are read one by one", type(error).__name__)
+        with _helpers_lock:
+            if isinstance(error, (OSError, RuntimeError)):  # The helpers themselves are gone
+                _helpers = None
+        return None
 
 
 def _page_text(page: Any) -> str:

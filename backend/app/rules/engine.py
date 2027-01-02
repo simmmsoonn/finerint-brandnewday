@@ -12,13 +12,15 @@ from pydantic import ValidationError
 from ..schemas import Case, Claim, Conflict, Document, Fact, Finding, Question, Ratio
 from ..settings import config
 from .changes import latest_changes
+from .pressure import listed_pressure
 from .equity import Valuation, equity_ratios, pre_tax_profit, value_shares
-from .figures import D, Fig, History, SourceInfo, build_history
+from .figures import D, Fig, History, SourceInfo, build_history, code, fact_amount, into_accounts, is_in_sector, plus, similar_company
+from .shares import in_priced_shares
 from .financials import ONLY_A_LOSS, bank_ratios, insurer_ratios
 from .findings import EventContext, from_claims, from_conflicts, from_events, from_ratios, listed_risks, make_finding, on_demand_risk, trend_findings
 from .lender import NO_OWNER_LOAN, Base, breached_covenants, clean_base, covers, lender_ratios, same_debt_parts, shown_again, strain
 from .levels import family_of, show
-from .loans import NO_SCHEDULE, CoverTest, application_conditions, check_loan, classify, loan_terms, test_cover, trade_loans
+from .loans import NO_SCHEDULE, CoverTest, answered, application_conditions, check_loan, classify, loan_terms, repayment_plans, test_cover, trade_loans
 from .startup import startup_ratios
 from .verdict import Allowed, VerdictInputs, best_verdict, confidence, count_high
 
@@ -36,6 +38,7 @@ class Evidence:
     questions: list[Question] = field(default_factory=list)
     conflicts: list[Conflict] = field(default_factory=list)
     claims: list[Claim] = field(default_factory=list)
+    inside_borrowings: set[str] = field(default_factory=set)  # Kinds of debt that the borrowings line holds already, such as convertible_bonds
 
 
 @dataclass
@@ -53,12 +56,8 @@ class Results:
 
 
 def sector_key(text: str | None) -> str | None:
-    words = (text or "").lower()
-    if any(word in words for word in ("data cent", "utilit", "infrastructure", "power", "toll road")):
-        return "long_contract_infrastructure"
-    if any(word in words for word in ("restaurant", "supermarket")):
-        return "restaurants_supermarkets"
-    return "property_developer" if "property develop" in words or "real estate develop" in words else None
+    """The sector with limits of its own that the company itself works in, or None. A maker of power tools isn't a utility."""
+    return next((name for name in config()["sector_levels"] if is_in_sector(text, name)), None)
 
 
 def proven_sector(history: History) -> str | None:
@@ -103,13 +102,74 @@ def about_a_loan(case: Case, documents: Iterable[Document] = ()) -> bool:
 
 
 def is_secured(case: Case) -> bool:
-    return bool(case.intake.collateral)
+    """Words such as "None" or "unsecured" aren't security."""
+    return bool(answered(case.intake.collateral)) and not _NO_SECURITY.fullmatch((case.intake.collateral or "").strip(" .。"))
+
+
+_NO_SECURITY = re.compile(r"(no|none|nil|without|non)\b[\s-]*(any\s+)?(security|collateral|guarantee|secured|offered|provided|applicable|at all|unsecured|[,;.]|\s)*|unsecured( loan| facility)?|clean( loan)?|n/?a|not (secured|applicable|offered|provided|available)|無|无|沒有|没有|無抵押|无抵押", re.I)
+
+
+def _web_page_rates(evidence: Evidence) -> dict[str, Decimal]:
+    """The parts of the cost of equity that stand only on web pages that nobody has checked."""
+    found: dict[str, Decimal] = {}
+    for fact in evidence.facts:
+        document = evidence.documents.get(fact.page_id)
+        if fact.item in ("beta", "risk_free_rate", "equity_risk_premium") and fact.value is not None and document and document.tier == "D":
+            found[fact.item] = fact_amount(fact)
+    return found
+
+
+def _unchecked_cost(evidence: Evidence) -> Decimal | None:
+    found = _web_page_rates(evidence)
+    return found["risk_free_rate"] + found["beta"] * found["equity_risk_premium"] if len(found) == 3 else None
+
+
+def _unchecked_rate(evidence: Evidence) -> str | None:
+    """What the cost of equity would be with figures that stand only on web pages. They never count in the result, but "wasn't found" would be wrong."""
+    found = _web_page_rates(evidence)
+    if "beta" not in found:
+        return None
+    words = f"The beta ({found['beta'].normalize():f}) stands only on a web page that nobody has checked, so the cost of equity isn't used and the return can't be shown to be high enough"
+    if rate := _unchecked_cost(evidence):
+        words += f". With the unchecked figures it would be about {(rate * 100).quantize(Decimal('0.1'))}% a year"
+    return words
 
 
 def gather_history(evidence: Evidence, prefer: tuple[str, ...] = ()) -> History:
     sources = {fact.id: SourceInfo(document.tier, document.published_on) for fact in evidence.facts if (document := evidence.documents.get(fact.page_id))}
     case = evidence.case
-    return build_history(evidence.facts, sources, tested_company(case), allow_claims=case.goal == "startup", prefer=prefer)
+    history = build_history(evidence.facts, sources, tested_company(case), allow_claims=case.goal == "startup", prefer=prefer)
+    history.borrowings_hold(evidence.inside_borrowings)
+    history.leases_apart()
+    _usable_peers_only(history, evidence.facts, evidence.documents, case.as_of_date)
+    return in_priced_shares(history, evidence.facts, sources, case.intake, tested_company(case), case.as_of_date)
+
+
+def _usable_peers_only(history: History, facts: list[Fact], documents: dict[str, Document], as_of: date) -> None:
+    """A similar company counts only with a saved reason why it is similar, and with a multiple of the last 13 months (A4.4)."""
+    by_id, oldest = {fact.id: fact for fact in facts}, as_of - timedelta(days=config()["equity"]["peer_figures_days"])
+    similar = [fact.company for fact in facts if fact.item in ("peer_business", "peer_reason") and len(fact.text_value or "") > 12]
+    old, unexplained = [], []
+    for peer, values in list(history.peers.items()):
+        for item, figure in list(values.items()):
+            fact = by_id[figure.facts[0]]
+            day = fact.period_end or (documents[fact.page_id].published_on if fact.page_id in documents else None)
+            if item in ("peer_pe", "peer_ev_ebitda", "peer_price_to_book") and day and day < oldest:
+                del values[item]
+                old.append(peer)
+        if not {"peer_pe", "peer_ev_ebitda", "peer_price_to_book"} & set(values):
+            if set(values) <= {"peer_net_profit_growth"}:
+                del history.peers[peer]
+        elif not any(similar_company(peer, name) for name in similar):
+            for item in ("peer_pe", "peer_ev_ebitda", "peer_price_to_book"):
+                values.pop(item, None)
+            unexplained.append(peer)
+            if not values:
+                del history.peers[peer]
+    if old:
+        history.notes.append(f"Not used, because their multiples are more than 13 months old: {', '.join(dict.fromkeys(old))}")
+    if unexplained:
+        history.notes.append(f"Not used as similar companies, because no source was saved for what they do: {', '.join(unexplained)}")
 
 
 def fill_from_papers(case: Case, history: History) -> list[str]:
@@ -143,7 +203,7 @@ def loan_amount(case: Case, history: History, assumptions: list[str]) -> Fig | N
     """The loan requested, in the currency of the accounts. None if there is no amount, or no exchange rate for it."""
     if case.intake.amount is None:
         return None
-    amount, theirs, ours = Fig(D(case.intake.amount)), (case.intake.currency or "").upper(), (history.current.currency or "").upper()
+    amount, theirs, ours = Fig(D(case.intake.amount)), code(case.intake.currency) or "", code(history.current.currency) or ""
     if not theirs and ours:
         assumptions.append(f"The loan's currency wasn't given, so {ours} is assumed, like the accounts")
     if not theirs or not ours or theirs == ours:
@@ -152,7 +212,7 @@ def loan_amount(case: Case, history: History, assumptions: list[str]) -> Fig | N
     if {theirs, ours} == {"HKD", "USD"}:
         assumptions.append(f"The loan is converted from {theirs} to {ours} at {peg.normalize():f}, which assumes that the peg holds")
         return amount / peg if ours == "USD" else amount * peg
-    if rate := history.rates.get((theirs, "closing")):
+    if rate := into_accounts(history, theirs, case.as_of_date):  # The rate closest to today, not the one of the last accounts
         assumptions.append(f"The loan is converted from {theirs} to {ours} at the closing rate of {rate.value.quantize(Decimal('0.0001')).normalize():f}")
         return amount * rate
     assumptions.append(f"The loan is in {theirs} and the accounts are in {ours}. No exchange rate was found, so the loan can't be tested against cash flow (T3)")
@@ -233,8 +293,8 @@ def _calculate(evidence: Evidence, prefer: tuple[str, ...] = ()) -> Results:
             return found, base
         ratios, base = work_out(history)
         # "In one year" compares two full years, not the last 12 months with a year that ended 18 months before
-        last_year = work_out(History(history.full_year, history.earlier, history.words))[0] if history.full_year and history.current.balance_date else ratios
-        yearly = [last_year] + [work_out(History(earlier, history.earlier[index + 1:], history.words))[0] for index, earlier in enumerate(history.earlier)]
+        last_year = work_out(history.of_year(history.full_year, history.earlier))[0] if history.full_year and history.current.balance_date else ratios
+        yearly = [last_year] + [work_out(history.of_year(earlier, history.earlier[index + 1:]))[0] for index, earlier in enumerate(history.earlier)]
         full = history.full_years
         if history.newer:
             ratios += [ratio.model_copy(update={"variant": f"at {history.newer.period_end}", "sets_level": False, "level": None, "notes": [*ratio.notes, "From a newer balance sheet. It is shown beside the main result and isn't included in it"]})
@@ -255,9 +315,10 @@ def _calculate(evidence: Evidence, prefer: tuple[str, ...] = ()) -> Results:
     if case.goal == "lender" and kind == "ordinary":
         exception = _lender_tests(evidence, inputs, history, ratios, assumptions, base, requested, stopped=stopped)
     if case.goal == "equity":
-        valuation = value_shares(history, intake, financial=kind != "ordinary", suspended=suspended)
+        valuation = value_shares(history, intake, financial=kind != "ordinary", suspended=suspended, unchecked_rate=_unchecked_cost(evidence))
         ratios += valuation.ratios
         _equity_tests(inputs, valuation)
+        inputs.unchecked_rate = _unchecked_rate(evidence) if inputs.required_is_estimate else None
 
     waiting = config()["awaiting_confirmation"]
     ratios = [ratio.model_copy(update={"notes": [*ratio.notes, waiting[ratio.code]]}) if ratio.code in waiting and ratio.result != "not_found" and waiting[ratio.code] not in ratio.notes else ratio for ratio in ratios]
@@ -265,7 +326,7 @@ def _calculate(evidence: Evidence, prefer: tuple[str, ...] = ()) -> Results:
     around = _event_context(case, history, base, official)
     events = from_events(evidence.facts, evidence.documents, case.goal, hidden_debt_high=any(ratio.code == "L15" and ratio.level == "high" for ratio in ratios), around=around)
     assumptions += [note for note in history.notes if note not in assumptions]
-    findings = from_ratios(ratios, goal=case.goal, l1_exception=exception, legal_cet1=legal) + on_demand_risk(ratios) + listed_risks(ratios) + _other_risks(history, base, ratios, kind) + trend_findings(yearly, ratios, same_debt) + _newest_losses(evidence, ratios, kind) + events + from_claims(evidence.claims)
+    findings = from_ratios(ratios, goal=case.goal, l1_exception=exception, legal_cet1=legal) + on_demand_risk(ratios) + listed_risks(ratios) + _other_risks(history, base, ratios, kind) + _listed_pressure(evidence, kind) + trend_findings(yearly, ratios, same_debt) + _newest_losses(evidence, ratios, kind) + events + from_claims(evidence.claims)
     for ratio in ratios:
         if ratio.code == "K1" and ratio.value is not None and ratio.variant == "main" and D(ratio.value) < legal:
             findings.append(make_finding("ratio", ratio.id, "K1", "capital", "critical", f"CET1 ratio of {ratio.display} is below the {(legal * 100).normalize():f}% legal minimum", can_lower=False))
@@ -286,7 +347,11 @@ def _calculate(evidence: Evidence, prefer: tuple[str, ...] = ()) -> Results:
     inputs.regulator_action = case.goal == "startup" and any(finding.code == "regulator_action_main_business" and finding.confirmed for finding in events)
     if valuation:
         inputs.notes += valuation.notes
-    return Results(ratios, findings, inputs, best_verdict(inputs, findings), assumptions, history, valuation)
+    allowed = best_verdict(inputs, findings)
+    if allowed.missing_information and inputs.confidence == "high":
+        # "Hold, because information is missing" never stands beside "Confidence: high"
+        inputs.confidence, inputs.confidence_reason = "medium", f"The result itself waits for missing information: {allowed.reasons[0][0].lower()}{allowed.reasons[0][1:]}" if allowed.reasons else "The result itself waits for missing information"
+    return Results(ratios, findings, inputs, allowed, assumptions, history, valuation)
 
 
 def _core(number: Decimal | None, limit: Decimal) -> str:
@@ -316,6 +381,14 @@ def _other_risks(history: History, base: Base | None, ratios: list[Ratio], kind:
         size = f", or {show(unpaid.value / capital.value, 'percent')} of its capital" if capital and capital.value > 0 else ""
         found.append(make_finding("ratio", first.id, f"{first.code}-fine", first.family, "low", f"A fine of {money(unpaid.value)} isn't paid or provided for yet{size}. A listed risk", counts=False))
     return found
+
+
+def _listed_pressure(evidence: Evidence, kind: str) -> list[Finding]:
+    """What weighs on a borrower and stands in no ratio. Only for a loan to an ordinary company."""
+    if kind != "ordinary" or evidence.case.goal != "lender":
+        return []
+    sources = {fact.id: SourceInfo(document.tier, document.published_on) for fact in evidence.facts if (document := evidence.documents.get(fact.page_id))}
+    return listed_pressure(evidence.facts, sources, evidence.documents, tested_company(evidence.case))
 
 
 def _newest_losses(evidence: Evidence, ratios: list[Ratio], kind: str) -> list[Finding]:
@@ -380,7 +453,12 @@ def _own_checks(ratios: list[Ratio], by: str | None) -> dict[str, str]:
         if limit is None:
             continue
         words = "above the bank's own requirement" if ratio.code == "K1" else "or more" if rule["better"] == "higher" else "or less"
-        made[ratio.id] = f"Show {ratio.name.lower()} of {show(Decimal(limit), 'points' if ratio.code == 'K1' else rule['unit'])} {words} in the company's own figures by {by}. It is {ratio.display.lower()} now"
+        target = f"{show(Decimal(limit), 'points' if ratio.code == 'K1' else rule['unit'])} {words}"
+        if ratio.value is not None and limit and abs(Decimal(ratio.value) - Decimal(limit)) > abs(Decimal(limit)) * config()["own_condition_far"]:
+            # Nobody can move 90% of debt to 70% in three months. A condition that can't be met isn't one (approved on 2 January 2027)
+            made[ratio.id] = f"Get a signed plan by {by} that says, with dates and amounts, how {ratio.name.lower()} moves from {ratio.display.lower()} towards {target}"
+            continue
+        made[ratio.id] = f"Show {ratio.name.lower()} of {target} in the company's own figures by {by}. It is {ratio.display.lower()} now"
     return made
 
 
@@ -474,6 +552,11 @@ def _lender_tests(evidence: Evidence, inputs: VerdictInputs, history: History, r
         inputs.failed_core += checked.refused
         assumptions += checked.assumptions
         conditions = [*checked.conditions, *conditions]
+        if terms:
+            now = strain(base, "base")
+            costs = plus(now.interest, base.new_interest, base.leases_due)
+            current = history.current
+            conditions += repayment_plans(base, now.before_debt, costs.value if costs else Decimal(0), history.schedule, current.balance_date or current.period_end, -(-terms.asked // 12), current.currency)
         main.cover = checked.cover
     elif not has_loan_request(case):
         inputs.notes.append("No loan amount or purpose was given, so T1 to T4 are skipped. The decision covers the borrower, not a particular loan")
@@ -607,6 +690,11 @@ def _equity_tests(inputs: VerdictInputs, valuation: Valuation) -> None:
 
 def _startup_tests(evidence: Evidence, inputs: VerdictInputs, ratios: list[Ratio]) -> None:
     inputs.failed_core += [f"A key claim is contradicted: {claim.text}" for claim in evidence.claims if claim.key and claim.label == "contradicted"]
+    # A key claim that nobody could prove gives "with conditions" at best (approved on 2 January 2027)
+    inputs.loan_conditions += [f"Prove this key claim with a signed document or an independent source, before any money goes out: {claim.text.rstrip('.')}" for claim in evidence.claims if claim.key and claim.label in ("unproven", "untested")]
+    high_price = next((ratio for ratio in ratios if ratio.code == "VALUE_TO_SALES" and ratio.value is not None), None)
+    if high_price and D(high_price.value) > config()["ask_why_above_sales_multiple"]:
+        inputs.loan_conditions.append(f"Get a written reason for the price of the round, with the sales it assumes: the valuation is {high_price.display} the yearly sales")
     margin = next((ratio for ratio in ratios if ratio.code == "M4"), None)
     if margin and margin.value is not None and D(margin.value) < 0:
         inputs.failed_core.append("Margin per transaction (M4) is below zero, so each sale loses money")

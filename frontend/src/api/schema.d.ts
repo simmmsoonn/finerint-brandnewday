@@ -1145,6 +1145,18 @@ export interface components {
              * @default false
              */
             restated: boolean;
+            /** Parts */
+            parts?: components["schemas"]["Part"][];
+            /** Status */
+            status?: ("checked" | "not_checked" | "disagrees") | null;
+            /** Check */
+            check?: string | null;
+            /**
+             * Basis
+             * @default actual
+             * @enum {string}
+             */
+            basis: "actual" | "forecast" | "pro_forma";
             /** Document Id */
             document_id: string;
             /** Document Title */
@@ -1606,6 +1618,20 @@ export interface components {
             /** Next Page Id */
             next_page_id?: string | null;
         };
+        /**
+         * Part
+         * @description One printed amount that is part of a figure, such as one of three rows of depreciation.
+         */
+        Part: {
+            /** Label */
+            label: string;
+            /** Value */
+            value: string;
+            /** Page Id */
+            page_id: string;
+            /** Quote */
+            quote: string;
+        };
         /** Plan */
         Plan: {
             company: components["schemas"]["Company"];
@@ -1863,6 +1889,11 @@ export interface components {
             gaps: components["schemas"]["Gap"][];
             /** Coverage */
             coverage: components["schemas"]["Question"][];
+            /**
+             * Partly Open
+             * @default []
+             */
+            partly_open: string[];
             /** Facts */
             facts: components["schemas"]["FactView"][];
             /** Sources */
@@ -1952,6 +1983,10 @@ export interface components {
             count: string;
             /** Source */
             source: string;
+            /** Printed On */
+            printed_on?: string | null;
+            /** Per Receipt */
+            per_receipt?: string | null;
         };
         /** SharePrice */
         SharePrice: {
@@ -2044,6 +2079,20 @@ export interface components {
             dividends?: string | null;
             /** Note */
             note?: string | null;
+        };
+        /**
+         * UncheckedRate
+         * @description What one share would be worth at the cost of equity from web pages that nobody has checked. Shown beside the 8% floor, and never counted.
+         */
+        UncheckedRate: {
+            /** Method */
+            method: string;
+            /** Cost Of Equity */
+            cost_of_equity: string;
+            /** Value */
+            value: string;
+            /** Yearly Return */
+            yearly_return: string;
         };
         /** Update */
         Update: {
@@ -2205,9 +2254,12 @@ export interface components {
             /** Methods Agree */
             methods_agree: boolean;
             dcf: components["schemas"]["DcfDetails"] | null;
+            unchecked?: components["schemas"]["UncheckedRate"] | null;
             target?: components["schemas"]["TwelveMonthTarget"] | null;
             /** Yearly */
             yearly?: components["schemas"]["YearlyTable"][];
+            /** Explained */
+            explained?: string[];
             /** Second Look */
             second_look?: string | null;
             /** Missing */
@@ -2225,6 +2277,8 @@ export interface components {
             label: string;
             /** Headline */
             headline: string;
+            /** Disclosure */
+            disclosure: string;
             /** Step */
             step: string;
             /** Missing Information */

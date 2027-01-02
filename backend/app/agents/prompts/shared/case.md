@@ -1,0 +1,3 @@
+- `goal`: lender, equity (a listed share) or startup. `loan_requested`: for a lender, whether somebody asked for a loan.
+- `company`: its exact legal name, codes and website. `as_of_date`: treat it as today. `borrower_type` and `company_type`: how the rules treat it.
+- `intake_answers`: what the person or the application form said. `assumptions`: answers that nobody gave.

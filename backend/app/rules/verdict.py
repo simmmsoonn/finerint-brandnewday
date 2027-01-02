@@ -1,13 +1,14 @@
 """Severity, families, confidence and the best verdict allowed (Finance Reference A2.2 to A2.5, A2.7). No AI."""
 from __future__ import annotations
 
+import re
 from collections import defaultdict
 from decimal import Decimal
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from ..schemas import DecimalText, Decision, Finding, Judgement, Question
+from ..schemas import DecimalText, Decision, Fact, Finding, Judgement, Question
 from ..settings import checklist, config
 
 RANKED: dict[str, list[str]] = {
@@ -42,6 +43,7 @@ class VerdictInputs(BaseModel):
     expected_return: DecimalText | None = None
     required_return: DecimalText | None = None
     required_is_estimate: bool = False
+    unchecked_rate: str | None = None  # Equity: the cost of equity from web pages that nobody has checked. It is shown, never used
     valuation_methods: int = 0
     methods_agree: bool = False
     regulator_action: bool = False
@@ -251,7 +253,7 @@ def _first_row(inputs: VerdictInputs, findings: list[Finding]) -> Allowed:
         if expected is not None and required is not None and expected < required:
             return Allowed(verdict=middle, row="Core test is borderline", reasons=[f"The expected yearly return is {(expected * 100).quantize(Decimal('0.1'))}%, below the required {(required * 100).quantize(Decimal('0.1'))}%"])
         if inputs.required_is_estimate:
-            return Allowed(verdict=wait, missing_information=True, row="Too little information for the core test", reasons=["The cost of equity wasn't found, so the return can't be shown to be high enough"])
+            return Allowed(verdict=wait, missing_information=True, row="Too little information for the core test", reasons=[inputs.unchecked_rate or "The cost of equity wasn't found, so the return can't be shown to be high enough"])
         if inputs.valuation_methods < few or not inputs.methods_agree:
             why = "Fewer than two valuation methods could be used" if inputs.valuation_methods < few else "The valuation methods don't all give a value more than 5% above the price after trading costs"
             return Allowed(verdict=middle, row="Fewer than two valuation methods, or the methods disagree", reasons=[why])
@@ -261,7 +263,7 @@ def _first_row(inputs: VerdictInputs, findings: list[Finding]) -> Allowed:
     if reasons or conditions:
         if goal != "equity" and reasons:
             conditions += _own_conditions(inputs, findings)
-        return Allowed(verdict=middle, row="Any High finding, the downside case fails, or a loan condition is open", reasons=reasons or ["A loan condition is open"], conditions=conditions)
+        return Allowed(verdict=middle, row="Any High finding, the downside case fails, or a loan condition is open", reasons=reasons or ["A key claim or the price of the round isn't proven yet" if goal == "startup" else "A loan condition is open"], conditions=conditions)
     return Allowed(verdict=good, row="None of the above", reasons=["No row above applies"])
 
 
@@ -270,9 +272,26 @@ def lower(severity: str) -> str:
     return SEVERITIES[max(0, SEVERITIES.index(severity) - 1)]
 
 
+def same_risk(finding: Finding, cited: list[Fact]) -> bool:
+    """Whether one of the cited facts is about the risk of this finding. A fact about the dividend never excuses too much debt."""
+    words = (config()["families"].get(finding.family) or {}).get("about")
+    text = [f"{fact.item.replace('_', ' ')} {fact.text_value or ''} {fact.quote}" for fact in cited]
+    if words:
+        return any(re.search(words, line, re.I) for line in text)
+    told = {word for word in re.findall(r"[a-z]{5,}", finding.summary.lower()) if word not in _COMMON}  # Events: the same words as the event itself
+    return not told or finding.source_id in {fact.id for fact in cited} or any(len({word for word in told if word[:5] in line.lower()}) >= min(2, len(told)) for line in text)
+
+
+_COMMON = {"confirmed", "official", "source", "company", "reported", "sources", "stated", "another", "other", "which", "their", "there", "because", "about", "after", "before"}
+
+
 def apply_judgements(findings: list[Finding], judgements: list[Judgement]) -> list[Finding]:
-    """Lowers a finding by one level where the agent gave a reason and a source. Critical findings never move."""
+    """Lowers a finding by one level where the agent gave a reason and a source. Critical findings never move, and only one High finding can."""
     answers = {judgement.finding_id: judgement for judgement in judgements}
+    high = [finding for finding in findings if finding.severity == "high" and finding.can_lower and (found := answers.get(finding.id)) and found.answer == "lower" and found.source_fact_ids]
+    if len(high) > 1:
+        for finding in high:
+            del answers[finding.id]
     changed = []
     for finding in findings:
         judgement = answers.get(finding.id)
@@ -281,7 +300,7 @@ def apply_judgements(findings: list[Finding], judgements: list[Judgement]) -> li
     return changed
 
 
-def check_decision(decision: Decision, findings: list[Finding], inputs: VerdictInputs, known_facts: set[str]) -> tuple[list[str], Allowed, list[Finding]]:
+def check_decision(decision: Decision, findings: list[Finding], inputs: VerdictInputs, known_facts: set[str] | dict[str, Fact]) -> tuple[list[str], Allowed, list[Finding]]:
     """Problems with a proposed decision, and the best verdict allowed once its lowered findings are counted."""
     problems: list[str] = []
     known = {finding.id: finding for finding in findings}
@@ -295,7 +314,7 @@ def check_decision(decision: Decision, findings: list[Finding], inputs: VerdictI
         if finding is None:
             problems.append(f"Unknown finding {judgement.finding_id}")
             continue
-        if unknown := set(judgement.source_fact_ids) - known_facts:
+        if unknown := set(judgement.source_fact_ids) - set(known_facts):
             problems.append(f"{finding.id} cites unknown facts: {', '.join(sorted(unknown))}")
         if judgement.answer != "lower":
             continue
@@ -305,6 +324,11 @@ def check_decision(decision: Decision, findings: list[Finding], inputs: VerdictI
             problems.append(f"{finding.id} can never be lowered, because it is a failed core test")
         elif not judgement.source_fact_ids:
             problems.append(f"{finding.id} was lowered without a cited source")
+        elif isinstance(known_facts, dict) and finding.severity == "high" and not same_risk(finding, [known_facts[name] for name in judgement.source_fact_ids if name in known_facts]):
+            problems.append(f"{finding.id} was lowered with a fact about something else. Cite a fact about this same risk, or keep it")
+    lowered = [judgement.finding_id for judgement in decision.judgements if judgement.answer == "lower" and judgement.finding_id in known and known[judgement.finding_id].severity == "high"]
+    if len(lowered) > 1:
+        problems.append(f"Only one High finding can be lowered, and {len(lowered)} were: {', '.join(lowered)}. Lower the one with the strongest fact, and keep the others")
     after = apply_judgements(findings, decision.judgements)
     allowed = best_verdict(inputs, after)
     if decision.verdict not in RANKED[inputs.goal]:
@@ -336,6 +360,27 @@ def headline(goal: str, verdict: str, *, loan_request: bool) -> str:
     """The decision as a reader should see it (A2.7): "Model result: Lend (covers the borrower only, …)". Without that, "Lend" alone reads like a loan was approved."""
     words = config()["labels"]
     return f"{words['model_result']}: {label(goal, verdict)}" + ("" if goal != "lender" or loan_request else f" ({words['borrower_only']})")
+
+
+def without_decision(text: str, goal: str) -> str:
+    """A sentence that stands after the decision doesn't say it again. A live report read "Hold. Hold: the proof is too thin"."""
+    names = sorted({str(name) for name in config()["decision_labels"][goal].values()}, key=len, reverse=True)
+    words = re.sub(rf"^(?:(?:analysis|model) result:\s*)?(?:{'|'.join(map(re.escape, names))})\s*[:.,;–—-]+\s*", "", text.strip(), flags=re.I)
+    return words[:1].upper() + words[1:] if words else text
+
+
+def missing_reason(reasons: list[str]) -> str:
+    """What was missing, as the reason in one line. Such as "The cost of equity wasn't found, so the return can't be shown to be high enough"."""
+    first = next((reason.strip().rstrip(".") for reason in reasons if reason.strip() and reason != "No row above applies"), "")
+    return first if not first or re.search(r"\b(is|are|was|were|wasn['’]t|weren['’]t|isn['’]t|aren['’]t|can['’]t|has|have|open|missing|found)\b", first) else f"{first} wasn't found"
+
+
+def disclosure(goal: str, company: str, *, target: bool = False) -> str:
+    """The note that stands close to the decision in every report (A2.7), or nothing if the settings leave it out. target: whether the report shows a target price."""
+    words = config()["labels"]
+    if not words["show_disclosure"]:
+        return ""
+    return " ".join([words["disclosure_start"].format(company=company), words["disclosure_loan"] if goal == "lender" else words["disclosure_security"], *([words["disclosure_target"]] if target and goal != "lender" else [])])
 
 
 def step(goal: str, verdict: str, missing: bool = False) -> str:

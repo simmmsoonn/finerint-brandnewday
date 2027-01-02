@@ -14,6 +14,7 @@ from ..rules.changes import Change, latest_changes, say
 from ..rules.figures import SourceInfo, _is_year, code, fact_amount, same_company
 from ..rules.prices import AUTOMATIC, price_origin, price_problem
 from ..rules.prices import say as day_words
+from ..rules.shares import priced_count
 from ..schemas import Case, Conflict, Document, Fact, Finding, Ratio, Report, Sentence
 from ..settings import config, figure_names
 from .formats import takes_ratio
@@ -125,6 +126,19 @@ def _period(fact: Fact) -> str:
     return f" in the year to {day_words(fact.period_end)}" if _is_year(fact) else f" from {day_words(fact.period_start)} to {day_words(fact.period_end)}"
 
 
+def whole(text: str) -> str:
+    return f"{text.strip().rstrip('. ')}."
+
+
+def in_words(fact: Fact) -> str:
+    """A stored fact as one sentence: its own checked words, or its name, amount and period."""
+    if fact.value is None:
+        return whole(fact.text_value or fact.quote[:300])
+    if fact.item == "debt_due_by_year" and fact.period_end:  # "Debt due by year was 351 million at 30 September 2027" told nobody when it is due
+        return f"{_amount(fact)} of debt falls due in the 12 months to {fact.period_end.day} {fact.period_end:%B %Y}."
+    return f"{_name(fact.item)} was {_amount(fact)}{_period(fact)}."
+
+
 def key_lines(case: Case, facts: list[Fact], documents: dict[str, Document], ratios: list[Ratio], report: Report) -> list[dict[str, Any]]:
     """A sentence for each key fact that the written sections don't mention, and for each one that wasn't found."""
     cited = {fact_id for section in report.sections for sentence in section.sentences for fact_id in sentence.fact_ids}
@@ -153,7 +167,8 @@ def price_lines(case: Case, facts: list[Fact], documents: dict[str, Document], s
         when = f" at {day_words(intake.share_price_date)}" if intake.share_price_date else ""
         late = price_problem(intake.share_price_date, case.as_of_date) if intake.share_price_date else "Its date wasn't given"
         count = next((fact for fact in sorted(facts, key=lambda fact: -(fact.period_end.toordinal() if fact.period_end else 0)) if fact.item in ("shares_outstanding", "shares_diluted") and fact.value and fact.page_id in documents and documents[fact.page_id].tier != "D" and same_company(fact.company, case.company.legal_name)), None)
-        number = Decimal(shares) if shares else fact_amount(count) if count else None
+        sources = {fact.id: SourceInfo(documents[fact.page_id].tier, documents[fact.page_id].published_on) for fact in facts if fact.page_id in documents}
+        number = Decimal(shares) if shares else priced_count(fact_amount(count), documents[count.page_id].published_on, facts, sources, intake, case.company.legal_name, case.as_of_date) if count else None
         whole = [f"At this price the whole company is worth about {say(Decimal(intake.share_price) * number, intake.share_price_currency)}. If that looks wrong, check the price for a typing mistake."] if number else []
         return [f"The share price used is {intake.share_price_currency or ''} {intake.share_price}{when}, {price_origin(intake.share_price_source)}.".replace("  ", " "), *whole, *([f"{late}."] if late else []), "The return changes if the price changes." if intake.share_price_source in AUTOMATIC else "The share price was entered by the user and wasn't checked by our AI agent. The return changes if the price changes."]
     found = next((fact for fact in sorted(facts, key=lambda fact: -(fact.period_end.toordinal() if fact.period_end else 0)) if fact.item == "share_price" and fact.value and fact.page_id in documents and documents[fact.page_id].tier != "D"), None)
@@ -211,7 +226,7 @@ def fallback(section_key: str, facts: list[Fact], documents: dict[str, Document]
     return [fact for fact in facts if fact.id not in cited and fact.text_value and fact.value is None and 30 <= len(fact.text_value) <= 400 and not re.match(r"(yes|no)\b", fact.text_value, re.I) and fact.page_id in documents and documents[fact.page_id].tier in ("A", "B") and fact.saved_by != "user"]
 
 
-__all__ = ["Choice", "changes_of", "explained_twice", "fallback", "for_section", "key_lines", "must_appear", "price_lines", "rank_facts", "wrong_direction"]
+__all__ = ["Choice", "changes_of", "explained_twice", "fallback", "for_section", "in_words", "key_lines", "must_appear", "price_lines", "rank_facts", "whole", "wrong_direction"]
 
 
 def context_documents(ctx: "Context") -> dict[str, Document]:

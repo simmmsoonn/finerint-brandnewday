@@ -5,7 +5,7 @@ import json
 import threading
 
 from app.agents.models import ModelFailed, Reply, ToolCall
-from app.settings import checklist
+from app.settings import checklist, report_formats
 
 from .fakes import FakeEdgar, FakeGleif, GDS_CIK, GDS_GLEIF, gds_edgar
 
@@ -34,6 +34,9 @@ def call(name: str, /, **arguments) -> ToolCall:
     return ToolCall(f"call_{name}", name, json.dumps(arguments))
 
 
+ALL_WRITERS = {f"writer_{section['key']}" for kind in report_formats()["types"].values() for section in kind["sections"]} | {f"writer_{key}" for key in report_formats()["shared"]}
+
+
 class ScriptedModels:
     def __init__(self, verdicts=("lend_with_conditions",) * 3, answers=None, sentences=None, broken=(), citations="supported"):
         self.verdicts, self.answers, self.sentences, self.broken, self.citations = verdicts, answers or {}, sentences or {}, set(broken), citations
@@ -57,6 +60,12 @@ class ScriptedModels:
         """The event checker. A passage that says "in compliance" or "could" isn't an event. The passage checker agrees with everything."""
         if "shown" in answer.model_fields:
             return answer(shown="all")
+        if "pairs" in answer.model_fields:
+            return answer(pairs=[])
+        if "reason" in answer.model_fields and len(answer.model_fields) == 1:  # Why a peer is a fair comparison
+            return answer(reason="Both sell online games to players in China")
+        if "answered" in answer.model_fields:  # The gap checker: what is called missing stays missing
+            return answer(answered=False)
         passage = json.loads(messages[1]["content"])["quote"].lower()
         happened = not any(word in passage for word in ("in compliance", "could", "no breach"))
         return answer(happened=happened, about_this_company=True, reason="Read the passage")
@@ -85,6 +94,8 @@ class ScriptedModels:
             return Reply(text="done")
         page = json.loads(messages[-1]["content"])["stored"][0]["first_page_id"]
         mine = [item["id"] for item in self._given(messages)["your_questions"]]
+        if ctx.round == 1 and len(mine) == 2 and sum(question.researcher == "financial" for question in ctx.store.questions(ctx.case_id)) > 2:  # The other of two who share three questions
+            return Reply(calls=[call("save_fact", question_id=question, item="cash_position", text_value="Cash", page_id=page, quote="cash_unrestricted line | 14,306.0") for question in mine])
         saves = [call("save_fact", question_id=mine[1 % len(mine)] if item in BALANCES else mine[0], item=item, value=value, currency="RMB", scale="million", period_start=None if item in BALANCES else "2025-01-01", period_end="2025-12-31", page_id=page, quote=f"{item} line | {value}")
                  for item, value in ROWS.items()]
         saves.append(call("save_fact", question_id=mine[0], item="ebitda_adjustments_published", text_value="yes", page_id=page, quote="A full reconciliation of adjusted EBITDA is published"))

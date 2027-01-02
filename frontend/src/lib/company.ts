@@ -44,8 +44,11 @@ const typedOnly = (company: Company) => !IDS.some((key) => company[key]) && !com
 export const choices = (company: Company, matches: Company[]): Company[] =>
   matches.reduce((found, match) => (found.some((other) => same(other, match)) ? found : [...found, match]), typedOnly(company) && matches.length ? [] : [company]);
 
-/** The person has to say which company they mean before the plan can start. */
-export const mustChoose = (company: Company, matches: Company[]): boolean => !company.confirmed_by_user && typedOnly(company) && matches.length > 0;
+/** No record shows where it is registered, so the person has to say it, or choose another company, before the plan can start. */
+export const mustChoose = (company: Company): boolean => !company.confirmed_by_user && typedOnly(company);
+
+/** The typed company, after the person said that it is registered in Hong Kong. */
+export const fromHongKong = (company: Company): Company => ({ ...company, place_of_registration: "Hong Kong", hong_kong_incorporated: true, scope_evidence: "You confirmed that it is registered in Hong Kong" });
 
 /** A company on the stock exchange can't be researched as a start-up. */
 export const isListedStartup = (goal: Case["goal"], company?: Company | null): boolean => goal === "startup" && Boolean(company && (company.listed_on_hkex ?? company.stock_code));

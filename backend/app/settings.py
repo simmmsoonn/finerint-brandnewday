@@ -48,6 +48,12 @@ def figure_names() -> dict[str, dict[str, Any]]:
 
 
 @lru_cache(maxsize=1)
+def warning_words() -> dict[str, Any]:
+    """The words that code looks for, in case no agent named a serious event."""
+    return load_yaml(CONFIG / "events.yaml")["look_for"]
+
+
+@lru_cache(maxsize=1)
 def event_rules() -> dict[str, dict[str, Any]]:
     return {str(code): rule for code, rule in load_yaml(CONFIG / "events.yaml")["events"].items()}
 

@@ -320,7 +320,7 @@ def make_sheets_docx(sheets: list[Sheet], *, company: str, kind: str, verdict: s
         make._run(line, "Draft recommendation. Not advice. ", _Look(7.5, True, colour=_SOFT))
         make._run(line, footnote, _Look(7.5, colour=_SOFT))
     make._run(page.header.paragraphs[0], company, _Look(8, True, colour=chosen.ink))
-    make._run(page.header.paragraphs[0], f"   {decision}   {kind}", _Look(8, colour=_SOFT))
+    make._run(page.header.paragraphs[0], f"   {kind}", _Look(8, colour=_SOFT))  # Without the decision: Word has one header for every page, and "Our view" starts with it (R11)
     document.core_properties.title, document.core_properties.author = _CONTROL.sub("", f"{company}: {kind}")[:255], "Fine Print"
     document.core_properties.subject = footnote[:255]  # Word's own limit
 

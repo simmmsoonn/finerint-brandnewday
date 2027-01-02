@@ -408,7 +408,8 @@ def test_the_lower_peer_value_is_used():  # (29)
 def test_peers_alone_never_fail_the_core_test():  # (71)
     case = make_case("equity", intake=Intake(share_price="30", share_price_currency="HKD", cost_of_equity="0.09"))
     evidence = simple_evidence(case, make_questions("equity"), {"revenue": "100", "earnings_per_share": "1", "net_profit": "10", "operating_cash_flow": "20"}, end=END, adjusted=False)
-    evidence.facts += [fact("peer_pe", "10", case=case, company=f"Peer {index}", end=END, id=f"peer{index}") for index in range(4)]
+    evidence.facts += [fact("peer_pe", "10", case=case, company=f"Peer {index}", end=date(2026, 6, 30), id=f"peer{index}") for index in range(4)]
+    evidence.facts += [fact("peer_business", None, case=case, company=f"Peer {index}", end=END, id=f"why{index}", text_value="Sells the same products in the same market") for index in range(4)]  # Needed since change A22
     results = run_rules(evidence)
     assert (results.allowed.verdict, results.allowed.row, results.allowed.missing_information) == ("hold", "Fewer than two valuation methods, or the methods disagree", False)
 

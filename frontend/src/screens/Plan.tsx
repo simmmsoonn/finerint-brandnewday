@@ -48,7 +48,7 @@ function PlanView({ current, plan }: { current: Case; plan: Plan }) {
   const busy = edit.isPending || approve.isPending;
   const { sending } = usePlanUploads(current.id); // A file that isn't there yet would be left out of the research
 
-  const choose = mustChoose(plan.company, plan.company_matches);
+  const choose = mustChoose(plan.company);
   const notStartup = isListedStartup(current.goal, plan.company);
 
   const start = async () => {

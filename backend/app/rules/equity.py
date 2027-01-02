@@ -1,6 +1,7 @@
 """E1 to E9, and valuation with an expected yearly return (Finance Reference A4.3 to A4.7)."""
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
@@ -19,6 +20,11 @@ ONE, ZERO = Decimal(1), Decimal(0)
 
 def growth(now: Fig | None, before: Fig | None) -> Fig | None:
     return (now - before) / before if now and before and before.value > 0 else None
+
+
+def sales_growth(history: History) -> Fig | None:
+    """The last full year against the year before. The last 12 months to a newer date would be set against a period that ended more than a year earlier."""
+    return growth((history.full_year or history.current).get("revenue"), history.before.get("revenue") if history.before else None)
 
 
 def average(now: Fig | None, before: Fig | None) -> Fig | None:
@@ -63,7 +69,7 @@ def _beta(history: History, intake: Intake) -> Fig | None:
     figures = history.current
     industry = figures.get("industry_unlevered_beta") if intake.public_offer else None
     if industry:
-        price, count, rate, debt, tax = share_price(figures, intake), figures.get("shares_diluted") or figures.get("shares_outstanding"), exchange(history, intake), total_borrowings(figures)[2], tax_rate(figures)
+        price, count, rate, debt, tax = share_price(figures, intake), _count(figures), exchange(history, intake), total_borrowings(figures)[2], tax_rate(figures)
         equity = price * count * rate if price and count and rate else None
         if debt and debt.value > 0 and equity and equity.value > 0:
             industry = industry * (debt / equity * (ONE - tax.value if tax else ONE) + ONE)
@@ -115,6 +121,11 @@ def without_gains(earned: Fig, figures: Figures) -> Fig | None:
     return (earned * ((profit - gains) / profit)).noted("One-off gains are left out of ROE", estimate=True)
 
 
+def _count(figures: Figures) -> Fig | None:
+    """The shares behind today's price: diluted, else the newest count, else the one of the accounts."""
+    return figures.get("shares_diluted") or figures.values.get("shares_now") or figures.get("shares_outstanding")
+
+
 def share_price(figures: Figures, intake: Intake) -> Fig | None:
     if intake.share_price:
         return Fig(D(intake.share_price), notes=(f"Share price {price_origin(intake.share_price_source)}{f', dated {intake.share_price_date}' if intake.share_price_date else ''}",))
@@ -154,7 +165,7 @@ def in_price_currency(history: History, item: str, amount: Fig, price_rate: Fig 
 
 def missing_rate(history: History, intake: Intake) -> str:
     currency = price_currency(history, intake)
-    return f"Exchange rate from {currency} to {code(history.current.currency)} at the date of the share price" if currency else "The currency of the share price"
+    return f"Exchange rate from {currency} to {code(history.current.currency) or 'the currency of the accounts'} at the date of the share price" if currency else "The currency of the share price"
 
 
 def wacc(figures: Figures, base: Base, equity_cost: Fig | None, market_value: Fig | None) -> Fig | None:
@@ -208,7 +219,7 @@ def equity_ratios(history: History, intake: Intake) -> list[Ratio]:
     else:
         add("E3", gains / before_tax if gains and before_tax else None)
         if gains and cash and profit:
-            losses = plus(get("impairment_losses"), get("one_off_losses"))
+            losses = plus(get("impairment_losses"), get("impairment_of_intangibles"), get("one_off_losses"))
             underlying = profit - gains + losses if losses else profit - gains
             if grade("E3", (gains / before_tax).value) == "high" if before_tax else False:
                 if underlying.value > 0:
@@ -219,6 +230,9 @@ def equity_ratios(history: History, intake: Intake) -> list[Ratio]:
     earned, paid = get("earnings_per_share"), get("dividend_per_share")
     if paid and paid.value == 0:
         add("E4", None, result=NOT_MEANINGFUL, notes=("No dividend was paid",))
+    elif earned and paid and (days := [history.dates.get(name) for name in ("earnings_per_share", "dividend_per_share")]) and all(days) and abs((days[0] - days[1]).days) > 300:
+        # A dividend for the year is often dated a few months later. New World's last one was two years older than its loss, and gave a cover of -38.60x
+        add("E4", None, notes=(f"The last dividend that was found is of {days[1]}, and the earnings are of {days[0]}, so they aren't compared",))
     elif earned and paid:
         one, two = (history.price_currencies.get(name) for name in ("earnings_per_share", "dividend_per_share"))
         if one and two and one != two:  # Many Hong Kong companies report in RMB and pay in HKD
@@ -228,6 +242,8 @@ def equity_ratios(history: History, intake: Intake) -> list[Ratio]:
             add("E4", earned / paid)
     else:
         add("E4", None)
+    if (special := get("special_dividend_per_share")) and special.value > 0 and ratios[-1].code == "E4":
+        ratios[-1].notes.append(f"A special dividend of {special.value.normalize():f} a share was paid as well. It isn't counted, because it may not come again")
     dividends = get("dividends_paid")
     free = cash - get("capital_spending") if cash and get("capital_spending") else None
     if dividends and dividends.value == 0:
@@ -243,7 +259,7 @@ def equity_ratios(history: History, intake: Intake) -> list[Ratio]:
     add("E8", pledged / held if held and pledged and held.value > 0 else None)
 
     base, old = clean_base(figures, history), clean_base(before)
-    price, count = share_price(figures, intake), get("shares_diluted") or get("shares_outstanding")
+    price, count = share_price(figures, intake), _count(figures)
     rate = exchange(history, intake)
     market = price * count * rate if price and count and rate else None
     capital = wacc(figures, base, cost_of_equity(history, intake), market)
@@ -257,12 +273,16 @@ def equity_ratios(history: History, intake: Intake) -> list[Ratio]:
     else:
         add("E9", None)
     for code, name, value, unit, formula in (
-        ("GROWTH", "Revenue growth", sold, "percent", "Revenue this year / revenue last year - 1"),
+        ("GROWTH", "Revenue growth", sales_growth(history), "percent", "Revenue in the last full year / revenue in the year before - 1"),
         ("FCF", "Free cash flow", free, "currency", "Operating cash flow - capital spending"),
         ("MARGIN", "EBITDA margin", base.ebitda / get("revenue") if base.ebitda and get("revenue") and get("revenue").value > 0 else None, "percent", "EBITDA / revenue"),
     ):
         if value:
-            ratios.append(make_ratio(code, value, name=name, unit=unit, formula=formula, period=period, sets_level=False))
+            year = history.full_year.label if code == "GROWTH" and history.full_year else period
+            ratios.append(make_ratio(code, value, name=name, unit=unit, formula=formula, period=year, sets_level=False))
+    newest = growth(history.part_now.get("revenue"), history.part_before.get("revenue")) if history.part_now and history.part_before else None
+    if newest:
+        ratios.append(make_ratio("GROWTH", newest, variant="latest part-year", name="Revenue growth", unit="percent", formula="Revenue in the latest part-year / revenue in the same part of the year before - 1", period=history.part_now.label, sets_level=False))
     return ratios
 
 
@@ -298,6 +318,8 @@ class Valuation:
     price_date: date | None = None
     price_given: bool = False  # The user gave the price, so it has no stored source
     yearly: list[dict[str, Any]] = field(default_factory=list)  # What the return means after 1, 2 and 3 years, for each method (A4.7). Display only
+    unchecked: dict[str, Any] | None = None  # The leading method at a cost of equity from web pages that nobody has checked. Display only
+    explained: list[str] = field(default_factory=list)  # Why two figures that look alike differ, in words for the reader
     dcf: dict[str, Decimal] = field(default_factory=dict)  # Discount rate, growth and the values at other rates, for the report
 
 
@@ -308,7 +330,7 @@ def describe_valuation(valuation: Valuation) -> dict[str, Any]:
     return {"currency": valuation.price_currency or None, "price": text(price.value) if price else None, "price_date": str(valuation.price_date) if valuation.price_date else None, "price_fact_ids": list(price.facts) if price else [], "price_given_by_user": valuation.price_given,
             "leading_method": valuation.source, "expected_return": text(valuation.expected_return), "required_return": text(valuation.required_return), "required_is_estimate": valuation.required_is_estimate, "bear_return": text(valuation.bear_return),
             "methods": [{"name": method.name, "value": text(method.value), "cases": {name: text(value) for name, value in method.cases.items()}, "fact_ids": list(method.facts), "notes": list(method.notes)} for method in valuation.methods],
-            "methods_agree": valuation.agree, "dcf": {name: text(value) for name, value in valuation.dcf.items()}, "yearly": valuation.yearly, "missing": list(valuation.missing), "limits_confidence": list(valuation.caps_confidence), "notes": list(valuation.notes), "second_look": valuation.second_look or valuation.hold_because, "target": valuation.target}
+            "methods_agree": valuation.agree, "dcf": {name: text(value) for name, value in valuation.dcf.items()}, "unchecked": valuation.unchecked, "yearly": valuation.yearly, "explained": list(dict.fromkeys(valuation.explained)), "missing": list(valuation.missing), "limits_confidence": list(valuation.caps_confidence), "notes": list(valuation.notes), "second_look": valuation.second_look or valuation.hold_because, "target": valuation.target}
 
 
 def standing(value: Decimal, price: Decimal) -> str:
@@ -461,9 +483,27 @@ class Bridge:
     others: Decimal  # Minority interests + preferred shares
     shares: Decimal
     rate: Decimal  # Reporting currency per unit of the share price's currency
+    bonds: Decimal = ZERO  # Convertible bonds inside net_debt
+    shares_with_bonds: Decimal | None = None  # The share count if those bonds turn into shares
 
     def per_share(self, company: Decimal) -> Decimal:
-        return (company - self.net_debt - self.others) / self.shares / self.rate
+        """Convertible bonds are debt, or they are new shares. Counting both took them off the value twice. The lower of the two values is the careful one."""
+        as_debt = (company - self.net_debt - self.others) / self.shares / self.rate
+        if not self.shares_with_bonds:
+            return as_debt
+        return min(as_debt, (company - self.net_debt + self.bonds - self.others) / self.shares_with_bonds / self.rate)
+
+
+def bridge_to_shares(figures: Figures, net_debt: Decimal, others: Decimal, rate: Decimal) -> Bridge | None:
+    plain, diluted = figures.values.get("shares_now") or figures.get("shares_outstanding"), figures.get("shares_diluted")
+    bonds = plus(figures.get("convertible_bonds_current"), figures.get("convertible_bonds_noncurrent"))
+    if bonds and bonds.value > 0 and plain and diluted and diluted.value > plain.value:
+        return Bridge(net_debt, others, plain.value, rate, bonds.value, diluted.value)
+    count = diluted or plain
+    return Bridge(net_debt, others, count.value, rate) if count and count.value > 0 else None
+
+
+CONVERTIBLES_ONCE = "Convertible bonds are counted as debt or as new shares, never as both. The lower value is used"
 
 
 def dcf_method(history: History, intake: Intake, base: Base, price: Fig, equity_cost: Fig | None, required: Decimal, out: Valuation) -> tuple[Method, Decimal, Decimal] | None:
@@ -472,8 +512,8 @@ def dcf_method(history: History, intake: Intake, base: Base, price: Fig, equity_
     recipe, floor = rule["dcf"], rule["minimum_rate"]
     (cash, averaged), rate = starting_cash(history), exchange(history, intake)
     cash = cash if cash and cash.value > 0 else None
-    shares = figures.get("shares_diluted") or figures.get("shares_outstanding")
-    sold = growth(figures.get("revenue"), history.before.get("revenue") if history.before else None)
+    shares = _count(figures)
+    sold = sales_growth(history)
     if not (cash and shares and rate and base.borrowings and base.cash and sold) or shares.value <= 0:
         out.notes.append("The default DCF recipe can't be used: positive cash flow, growth, debt, cash, share count or exchange rate is missing")
         return None
@@ -484,7 +524,12 @@ def dcf_method(history: History, intake: Intake, base: Base, price: Fig, equity_
         discount = max(capital.value, floor) if capital else required
     else:
         discount = required
-    bridge = Bridge(net_debt.value, others.value if others else ZERO, shares.value, rate.value)
+    bridge = bridge_to_shares(figures, net_debt.value, others.value if others else ZERO, rate.value)
+    if bridge.shares_with_bonds:
+        out.notes.append(CONVERTIBLES_ONCE)
+    if net_debt.value > 0 and (stated := figures.get("net_cash_stated")) and stated.value > 0:
+        size = lambda amount: f"{figures.currency or ''} {(amount / 10**6).quantize(Decimal('0.1')):,} million".strip()  # noqa: E731
+        out.explained.append(f"The company states net cash of {size(stated.value)}, because its own measure also counts deposits and other investments that it can sell. The valuation takes off net debt of {size(net_debt.value)}: all borrowings, less only the cash that can be used at once")
 
     def value(first: Decimal, at: Decimal = discount, start: Decimal = cash.value) -> Decimal:
         return bridge.per_share(firm_value(start, first, at)[0])
@@ -532,6 +577,14 @@ def dcf_method(history: History, intake: Intake, base: Base, price: Fig, equity_
     if associates := figures.get("associates"):
         out.dcf["value_with_other_stakes"] = weighted + associates.value / shares.value / rate.value
         line("DCF", "DCF value per share", out.dcf["value_with_other_stakes"], "currency", "Default DCF recipe", variant="with stakes in other companies")
+    if min(weighted, *cases.values()) < 0:  # The returns above already count it as a total loss. A share itself is never worth less than nothing
+        nothing = "The debt is larger than our value of the business, so nothing is left for the shares"
+        if weighted < 0:
+            notes.insert(0, nothing)
+            out.explained.append(nothing)
+        weighted, cases = max(weighted, ZERO), {name: max(amount, ZERO) for name, amount in cases.items()}
+        out.dcf = {name: max(amount, ZERO) if name.startswith("value_") else amount for name, amount in out.dcf.items()}
+        out.ratios[:] = [ratio.model_copy(update={"value": "0", "display": re.sub(r"[-−]?[\d,.]+", "0.00", ratio.display, count=1)}) if ratio.code == "DCF" and ratio.value is not None and D(ratio.value) < 0 else ratio for ratio in out.ratios]
     return Method("Discounted cash flow", weighted, facts, tuple(notes), cases), expected, bear
 
 
@@ -601,14 +654,22 @@ def peer_method(history: History, intake: Intake, base: Base, price: Fig, out: V
         values.append((marks["base"] * earned.value, {name: mark * earned.value for name, mark in marks.items()}))
         facts += [fact for peer in ratios.values() for fact in peer.facts] + list(earned.facts)
         out.ratios.append(make_ratio("PE", Fig(price.value / earned.value, earned.facts), name="P/E", formula="Price / diluted EPS", sets_level=False, notes=(f"Median of {len(ratios)} peers: {marks['base'].quantize(Decimal('0.1'))}x",)))
-    shares, ebitda = figures.get("shares_diluted") or figures.get("shares_outstanding"), base.leverage_ebitda
+    shares, ebitda = _count(figures), base.leverage_ebitda
     ratios = _usable_peers(history, "peer_ev_ebitda")
     if len(ratios) >= enough and ebitda and ebitda.value > 0 and base.net_debt and shares and rate:
         marks = _quartiles([peer.value for peer in ratios.values()])
         others = plus(figures.get("minority_interests"), figures.get("preferred_shares"))
         between = base.net_debt.value + (others.value if others else ZERO) - (figures.get("associates").value if figures.get("associates") else ZERO)
-        each = {name: (mark * ebitda.value - between) / shares.value / rate.value for name, mark in marks.items()}
+        bridge = bridge_to_shares(figures, between, ZERO, rate.value)
+        each = {name: bridge.per_share(mark * ebitda.value) for name, mark in marks.items()}
         values.append((each["base"], each))
+        if bridge.shares_with_bonds and CONVERTIBLES_ONCE not in out.notes:
+            out.notes.append(CONVERTIBLES_ONCE)
+        lost = history.part_year_loss
+        if lost and lost.value > 0 and base.basis == "unadjusted":  # The careful value decides, unless a source shows that the loss won't repeat
+            other = bridge.per_share(marks["base"] * (ebitda.value + lost.value))
+            out.ratios.append(make_ratio("VALUE", Fig(other, ebitda.facts + lost.facts), name="Value per share: EV/EBITDA with the non-cash loss added back", unit="currency", formula="Median EV/EBITDA of the peers x (EBITDA + the loss), less net debt, per share", variant="with the non-cash loss added back", sets_level=False,
+                                         notes=("No source shows that this loss won't repeat, so the value without it added back decides",)))
         facts += [fact for peer in ratios.values() for fact in peer.facts] + list(ebitda.facts + base.net_debt.facts)
         own = (price.value * shares.value * rate.value + between) / ebitda.value
         out.ratios.append(make_ratio("EV_EBITDA", Fig(own, ebitda.facts + base.net_debt.facts), name="EV/EBITDA", formula="(Market cap + net debt + minority interests + preferred shares - associates) / EBITDA",
@@ -620,6 +681,10 @@ def peer_method(history: History, intake: Intake, base: Base, price: Fig, out: V
         out.caps_confidence.append("P/E and EV/EBITDA point in opposite directions")
         out.agree = False
     lower, cases = min(values, key=lambda pair: pair[0])
+    if len(values) == 2 and abs(values[0][0] - values[1][0]) > lower.copy_abs() * config()["equity"]["above_price_by"]:
+        money, two = out.price_currency or "", [f"{value.quantize(Decimal('0.01')):,}" for value, _ in values]
+        out.explained.append(f"The P/E of the peers gives {money} {two[0]} a share, and their EV / EBITDA gives {money} {two[1]}. Both compare with the same companies, so they count as one method, and the lower value is used. "
+                             "They differ because P/E starts from the profit after interest, tax and income from stakes in other companies, and EV / EBITDA from earnings before all of that, less net debt")
     return Method("Peer multiples", lower, tuple(dict.fromkeys(facts)), ("The lower of the values from P/E and EV/EBITDA is used",) if len(values) == 2 else (), cases)
 
 
@@ -729,7 +794,37 @@ def target_price(history: History, intake: Intake, out: Valuation, returns: dict
             "dividends": text(paid) if dividend else None, "note": "An estimate, not a proven forecast" + ("" if dividend else ". Dividends weren't found, so none are taken off")}
 
 
-def value_shares(history: History, intake: Intake, *, financial: bool = False, suspended: bool = False) -> Valuation:
+def _at_unchecked_rate(history: History, intake: Intake, base: Base, price: Fig, rate: Decimal, out: Valuation, *, financial: bool) -> None:
+    """The same method at the cost of equity that stands only on web pages. The 8% floor can make a share look too cheap, so the reader sees both. It never counts."""
+    cost, apart = Fig(rate, (), True), Valuation()
+    required = max(rate, config()["equity"]["minimum_rate"])
+    found = fair_price_to_book(history, intake, cost, price, required, apart) if financial else dcf_method(history, intake, base, price, cost, required, apart)
+    if found is None:
+        return
+    method = found[0]
+    out.unchecked = {"method": method.name, "cost_of_equity": format(rate, "f"), "value": format(method.value, "f"), "yearly_return": format(found[1], "f")}
+    _add_value(out, make_ratio("VALUE", Fig(method.value, method.facts, True), name=f"Value per share: {method.name.lower()}", unit="currency", formula=method.name, variant="at an unchecked cost of equity", sets_level=False,
+                               notes=(f"At a cost of equity of {(rate * 100).quantize(Decimal('0.1'))}%, from web pages that nobody has checked. It is only shown, and it never counts in the result",)))
+
+
+def _why_no_value(history: History, intake: Intake, base: Base, equity_cost: Fig | None, *, financial: bool) -> str:
+    """Which figures the valuation still needs, in one sentence for the first line of a report."""
+    get = history.current.get
+    if financial:
+        needed = {"its return on equity": get("return_on_equity") or any(year.get("return_on_equity") for year in history.full_years), "its book value per share": get("book_value_per_share"), "the cost of equity": equity_cost}
+    else:
+        needed = {"a cash flow to start from": starting_cash(history)[0] or _free_cash(history.current), "the number of shares": get("shares_diluted") or get("shares_outstanding"), "the company's debt": base.borrowings, "its cash": base.cash,
+                  "its sales of two years": get("revenue") and history.before and history.before.get("revenue")}
+    missing = [name for name, found in needed.items() if not found]
+    if not missing:
+        cash = None if financial else starting_cash(history)[0]
+        why = "its return on equity is 3% or less" if financial else "its cash flow is negative" if cash is None or cash.value <= 0 else "its figures don't fit our recipe"
+        return f"The shares can't be valued with our method, because {why}"
+    listed = missing[0] if len(missing) == 1 else f"{', '.join(missing[:-1])} and {missing[-1]}"
+    return f"The shares can't be valued, because {listed} {'was' if len(missing) == 1 else 'were'}n't found"
+
+
+def value_shares(history: History, intake: Intake, *, financial: bool = False, suspended: bool = False, unchecked_rate: Decimal | None = None) -> Valuation:
     figures, rule = history.current, config()["equity"]
     out = Valuation(price=share_price(figures, intake), agree=True, price_currency=price_currency(history, intake), price_date=price_day(history, intake), price_given=bool(intake.share_price))
     if out.price is None or out.price.value <= 0:
@@ -770,6 +865,8 @@ def value_shares(history: History, intake: Intake, *, financial: bool = False, s
         if peers := peer_method(history, intake, base, price, out):
             candidates.append((peers, yearly_return(peers.value, price.value, required), None))
 
+    if equity_cost is None and unchecked_rate:
+        _at_unchecked_rate(history, intake, base, price, unchecked_rate, out, financial=financial)
     unknown_rate = exchange(history, intake) is None
     if unknown_rate:
         out.notes.append(f"Not found: {missing_rate(history, intake)}. The accounts can't be compared with the share price without it")
@@ -787,7 +884,7 @@ def value_shares(history: History, intake: Intake, *, financial: bool = False, s
             out.notes.append("Only peer multiples could be used, so the expected return can't be worked out")
             _list_values(out)
             return out
-        out.missing.append("Bull, base and bear target prices with probabilities, or the figures for the default DCF recipe")
+        out.missing.append(_why_no_value(history, intake, base, equity_cost, financial=financial))
         return out
     out.source, out.expected_return, out.bear_return = leading[0].name, leading[1], leading[2]
     out.target = target_price(history, intake, out, {method.name: result for method, result, _ in candidates}, required, suspended=suspended)
@@ -806,8 +903,11 @@ def value_shares(history: History, intake: Intake, *, financial: bool = False, s
     return out
 
 
+def _add_value(out: Valuation, made: Ratio) -> None:
+    """Like the price, not like the accounts. A live report called a value in Hong Kong dollars "RMB 864.40"."""
+    out.ratios.append(made.model_copy(update={"display": f"{out.price_currency} {made.display}", "notes": [f"In {out.price_currency} a share, like the share price", *made.notes]}) if out.price_currency else made)
+
+
 def _list_values(out: Valuation) -> None:
     for method in out.methods:
-        made = make_ratio("VALUE", Fig(method.value, method.facts, False, method.notes), name=f"Value per share: {method.name.lower()}", unit="currency", formula=method.name, variant=method.name, sets_level=False)
-        # Like the price, not like the accounts. A live report called a value in Hong Kong dollars "RMB 864.40"
-        out.ratios.append(made.model_copy(update={"display": f"{out.price_currency} {made.display}", "notes": [f"In {out.price_currency} a share, like the share price", *made.notes]}) if out.price_currency else made)
+        _add_value(out, make_ratio("VALUE", Fig(method.value, method.facts, False, method.notes), name=f"Value per share: {method.name.lower()}", unit="currency", formula=method.name, variant=method.name, sets_level=False))

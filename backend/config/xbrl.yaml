@@ -16,6 +16,7 @@ us-gaap:
   customer_advances: [ContractWithCustomerLiability]
   share_based_pay: [ShareBasedCompensation]
   impairment_losses: [ImpairmentOfLongLivedAssetsHeldForUse, AssetImpairmentCharges]
+  impairment_of_intangibles: [ImpairmentOfIntangibleAssetsExcludingGoodwill, ImpairmentOfIntangibleAssetsFinitelived, ImpairmentOfIntangibleAssetsIndefinitelivedExcludingGoodwill]
   one_off_gains: [DeconsolidationGainOrLossAmount]
   interest_paid: [InterestPaidNet, InterestPaid]
   interest_received: [ProceedsFromInterestReceived]

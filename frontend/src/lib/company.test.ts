@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { Company } from "@/api/types";
-import { choices, exchangesOf, isListedStartup, listedAs, mustChoose, nameAndCode, placeName, proofOf } from "./company";
+import { choices, exchangesOf, fromHongKong, isListedStartup, listedAs, mustChoose, nameAndCode, placeName, proofOf } from "./company";
 
 const company = (part: Partial<Company>): Company => ({ legal_name: "GDS Holdings Limited", confirmed_by_user: false, ...part }) as Company;
 
@@ -29,8 +29,8 @@ it("asks for a choice when only a name was typed", () => {
   const typed = company({ legal_name: "CK" });
   const matches = [company({ legal_name: "CK Asset", lei: "A" }), company({ legal_name: "CK Hutchison", lei: "B" })];
   expect(choices(typed, matches)).toEqual(matches);
-  expect(mustChoose(typed, matches)).toBe(true);
-  expect(mustChoose(typed, [])).toBe(false);
+  expect(mustChoose(typed)).toBe(true);
+  expect(mustChoose(matches[0]!)).toBe(false);
   expect(choices(typed, [])).toEqual([typed]);
 });
 
@@ -42,4 +42,13 @@ it("refuses a listed company as a start-up", () => {
   expect(isListedStartup("startup", company({}))).toBe(false);
   expect(isListedStartup("startup", null)).toBe(false);
   expect(listedAs(listed)).toBe("It's listed on the Hong Kong stock exchange as 0005.");
+});
+
+it("lets a person say that a company without a public record is registered in Hong Kong", () => {
+  const typed = company({ legal_name: "Harbour Robots Limited" });
+  expect(mustChoose(typed)).toBe(true);
+  const said = fromHongKong(typed);
+  expect(said).toMatchObject({ legal_name: "Harbour Robots Limited", place_of_registration: "Hong Kong", hong_kong_incorporated: true });
+  expect(mustChoose(said)).toBe(false);
+  expect(proofOf(said)).toBe("Registered in Hong Kong.");
 });

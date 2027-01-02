@@ -100,11 +100,12 @@ export function PriceFields({ price, setPrice, code, asOf, checked, past, shares
 
 /** Price x number of shares, beside the price. */
 export function WholeCompany({ amount, currency, shares }: { amount: string; currency: string; shares?: ShareCount | null }) {
-  const whole = wholeValue(amount, currency, shares?.count);
+  const each = currency === "USD" && Number(shares?.per_receipt) > 0 ? Number(shares?.per_receipt) : 1;
+  const whole = wholeValue(amount, currency, shares && each !== 1 ? String(Number(shares.count) / each) : shares?.count);
   if (!whole || !shares) return null;
   return (
     <p className="whole" aria-live="polite">
-      {currency} {amount} × {Number(shares.count).toLocaleString("en-US")} shares = <b>{whole}</b> for the whole company. If that looks wrong, check the price. <small>Number of shares: {shares.source}.</small>
+      {currency} {amount} × {Math.round(Number(shares.count) / each).toLocaleString("en-US")} {each === 1 ? "shares" : `US receipts (each stands for ${each} shares)`} = <b>{whole}</b> for the whole company. If that looks wrong, check the price. <small>Number of shares: {shares.source}.</small>
     </p>
   );
 }

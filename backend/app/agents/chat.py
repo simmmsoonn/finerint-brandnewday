@@ -300,7 +300,7 @@ class Material:
         fact = self.facts[name]
         words = self.plain(fact.text_value)[:400] or None
         text = re.sub(r"\s+", " ", fact.quote)[:self.rule["quote_characters"]]
-        return {"id": name, "what": _item(fact.item), "value": _value(fact), "words": words, "period": _period(fact), "event": self.plain(event_rules().get(fact.event_rule or "", {}).get("text")), "scope": fact.scope if fact.scope != "group" else None, "company": fact.company if fact.company.casefold() != self.data.case.company.legal_name.casefold() else None,
+        return {"id": name, "what": _item(fact.item), "value": _value(fact), "status": {"disagrees": "doesn't agree", "not_checked": "not checked"}.get(fact.status or "") if fact.value is not None else None, "check": fact.check if fact.status == "disagrees" else None, "words": words, "period": _period(fact), "event": self.plain(event_rules().get(fact.event_rule or "", {}).get("text")), "scope": fact.scope if fact.scope != "group" else None, "company": fact.company if fact.company.casefold() != self.data.case.company.legal_name.casefold() else None,
                 "older": f"The ratios use the balance sheet of {day(self.balance_date)}, not this one" if fact.id in self.older else None, "quote": text if quote else None, "source": self.label(fact), "tier": fact.tier, "published": day(date.fromisoformat(fact.published_on)) if fact.published_on else None, "warning": _ORDERS if looks_like_orders(f"{text} {words or ''}") else None}
 
     def _passages(self) -> list[dict[str, Any]]:

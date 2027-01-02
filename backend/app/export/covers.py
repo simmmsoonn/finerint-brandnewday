@@ -371,7 +371,8 @@ class Around:
         name = fit(self.company, side * 0.6, 8.4, 1, True, _BODY)[0]
         wide = write(canvas, _LEFT, height - 13.5 * mm, name, 8.4, bold=True)
         canvas.setFillColor(colors.HexColor(top.soft))
-        write(canvas, _LEFT + wide + 7, height - 13.5 * mm, fit(self.decision, side - wide, 8.4, 1, False, _BODY)[0], 8.4)
+        if canvas.getPageNumber() != 2:  # "Our view" starts with the decision in large letters, so it isn't printed there twice (R11)
+            write(canvas, _LEFT + wide + 7, height - 13.5 * mm, fit(self.decision, side - wide, 8.4, 1, False, _BODY)[0], 8.4)
         write(canvas, right, height - 13.5 * mm, self.kind, 8.4, right=True)
         self._foot(canvas, document, look)
         canvas.restoreState()

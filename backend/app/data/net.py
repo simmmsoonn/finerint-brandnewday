@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import ipaddress
+import re
 import socket
 import ssl
 import threading
@@ -123,6 +124,21 @@ def _send(url: str, host: str, address: str, headers: dict[str, str]) -> httpx.R
             return httpx.Response(reply.status_code, headers={name: value for name, value in reply.headers.items() if name.lower() not in ("content-encoding", "content-length", "transfer-encoding")}, content=bytes(body))
 
 
+def _at(url: str, problem: Exception) -> Exception:
+    """Remembers where a link led, also if the page itself couldn't be read. A source needs its real address (Y9)."""
+    problem.address = url
+    return problem
+
+
+# Links of search services and short links. They send a visitor on, and can stop working, so they are never the address of a source
+_SENDS_ON = re.compile(r"^(vertexaisearch\.cloud\.google\.com|(www\.)?google\.[a-z.]+/url|news\.google\.com/(rss/)?(articles|read)|(www\.)?bing\.com/(ck/a|news/apiclick)|(r\.search\.)yahoo\.com|duckduckgo\.com/l/|t\.co/|bit\.ly/|lnkd\.in/|tinyurl\.com/|ow\.ly/|buff\.ly/)", re.I)
+
+
+def sends_on(url: str) -> bool:
+    parts = urlsplit(url)
+    return bool(_SENDS_ON.match(f"{parts.hostname or ''}{parts.path}"))
+
+
 class WebReader:
     """Reads public pages, checking every hop and each site's robots.txt."""
 
@@ -132,23 +148,28 @@ class WebReader:
         self._lock = threading.Lock()
 
     def _follow(self, url: str, headers: dict[str, str], polite: bool = False) -> Fetched:
+        cookies: dict[str, dict[str, str]] = {}  # By host, for this one request. Some sites forward to the same page again until their cookie comes back
         for _ in range(MAX_REDIRECTS + 1):
             host, address = check_url(url)
             try:
-                reply = self._send(url, host, address, headers)
+                kept = "; ".join(f"{name}={value}" for name, value in cookies.get(host, {}).items())
+                reply = self._send(url, host, address, {**headers, "Cookie": kept} if kept else headers)
             except httpx.HTTPError as error:
-                raise ServiceError(f"{host} didn't answer ({type(error).__name__})") from error
+                raise _at(url, ServiceError(f"{host} didn't answer ({type(error).__name__})")) from error
             if reply.status_code in (301, 302, 303, 307, 308) and reply.headers.get("location"):
+                for line in reply.headers.get_list("set-cookie"):
+                    name, _, value = line.split(";")[0].partition("=")
+                    cookies.setdefault(host, {})[name.strip()] = value.strip()
                 url = urljoin(url, reply.headers["location"])
                 if polite and not blocked_site(url) and not self._allowed(url):  # The next site has rules of its own
-                    raise Blocked("This site's robots.txt doesn't allow automatic access")
+                    raise _at(url, Blocked("This site's robots.txt doesn't allow automatic access"))
                 continue
             if reply.status_code in (401, 402, 403, 451):
-                raise Blocked(f"{host} doesn't allow automatic access (HTTP {reply.status_code})")
+                raise _at(url, Blocked(f"{host} doesn't allow automatic access (HTTP {reply.status_code})"))
             if reply.status_code == 404 or reply.status_code == 410:
                 raise Blocked("This page doesn't exist")
             if reply.status_code != 200:
-                raise ServiceError(f"{host} answered with HTTP {reply.status_code}")
+                raise _at(url, ServiceError(f"{host} answered with HTTP {reply.status_code}"))
             return Fetched(url, reply.content, reply.headers.get("content-type", "").split(";")[0].strip().lower())
         raise Blocked("This page redirects too many times")
 

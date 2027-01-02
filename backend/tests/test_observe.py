@@ -23,7 +23,7 @@ from app.observe.trace import QUIET, open_trace, start_of, tokens_of
 from app.tools import call_tool
 
 from .conftest import make_case, register
-from .scripted import ScriptedModels
+from .scripted import ALL_WRITERS, ScriptedModels
 from .test_m3_workflow import Platform, approve, make_context, start
 
 USAGE = SimpleNamespace(prompt_tokens=1000, completion_tokens=200, total_tokens=1200, prompt_tokens_details=SimpleNamespace(cached_tokens=400), completion_tokens_details=SimpleNamespace(reasoning_tokens=150))
@@ -151,7 +151,7 @@ def test_each_line_is_on_disk_at_once_and_a_cut_line_is_skipped(tmp_path):
 
 
 def test_a_failed_run_ends_its_log_with_the_error(store):
-    ctx = whole(store, ScriptedModels(broken=("writer_repayment",)))
+    ctx = whole(store, ScriptedModels(broken=ALL_WRITERS))
     lines = read(logs()[0])
     assert ctx.case.stage == "failed" and (lines[-1]["event"], lines[-1]["status"], lines[-1]["error_type"]) == ("run_end", "failed", "WritingFailed")
     assert lines[-1]["llm_errors"] >= 1 and any(line["event"] == "node_end" and not line["ok"] for line in lines)

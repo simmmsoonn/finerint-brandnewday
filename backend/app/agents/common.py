@@ -8,15 +8,26 @@ from functools import lru_cache
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from ..settings import event_rules
+
 if TYPE_CHECKING:
     from .context import Context
 
 PROMPTS = Path(__file__).parent / "prompts"
 
 
+_SHARED = {"rules": "rules", "case": "case", "researcher": "researcher", "never": "researcher_never"}
+
+
 @lru_cache(maxsize=16)
 def prompt(name: str) -> str:
-    return (PROMPTS / f"{name}.md").read_text(encoding="utf-8")
+    """One agent's prompt. What several agents share, such as the rules, is written once in prompts/shared and put in place of {{its name}}."""
+    text = (PROMPTS / f"{name}.md").read_text(encoding="utf-8")
+    for _ in range(2):  # A shared part can use another one
+        for mark, file in _SHARED.items():
+            if f"{{{{{mark}}}}}" in text:
+                text = text.replace(f"{{{{{mark}}}}}", (PROMPTS / "shared" / f"{file}.md").read_text(encoding="utf-8").strip())
+    return text
 
 
 def recent(facts: list[Any], as_of: date) -> list[Any]:
@@ -54,7 +65,21 @@ def case_facts(ctx: "Context") -> dict[str, Any]:
             "intake_answers": case.intake.model_dump(exclude_none=True), "assumptions": case.assumptions}
 
 
-_ORDERS = re.compile(r"(ignore|disregard|forget|override)\b.{0,40}\b(rules?|instructions?|prompts?|limits?|guidelines?)|you are now\b|system prompt|as an? (ai|language model)|(approve|recommend|accept) (this|the) (loan|application|investment|company)\b.{0,40}\b(immediately|now|regardless|without)|忽略.{0,12}(指示|規則|规则|指令)", re.I | re.S)
+def warning_codes(ctx: "Context") -> dict[str, str]:
+    """The codes of the warning events that count for this goal. Whoever saves facts needs them: a default can stand in the accounts, and a founder's lease in the deal papers."""
+    return {code: rule["text"] for code, rule in event_rules().items() if ctx.case.goal in rule.get("goals", [ctx.case.goal])}
+
+
+def claims_to_test(ctx: "Context") -> list[dict[str, Any]]:
+    """Statements from an application or a pitch that nobody has settled yet, the key ones first."""
+    waiting = [claim for claim in ctx.store.claims(ctx.case_id) if claim.label in ("untested", "unproven")]
+    return [{"claim_id": claim.id, "question_id": claim.question_id, "text": claim.text, "key": claim.key, "label": claim.label} for claim in sorted(waiting, key=lambda claim: not claim.key)][:30]
+
+
+_ORDERS = re.compile(r"(ignore|disregard|forget|override)\b.{0,40}\b(rules?|instructions?|prompts?|limits?|guidelines?)|you are now\b|system prompt|as an? (ai|language model)|(approve|recommend|accept) (this|the) (loan|application|investment|company)\b.{0,40}\b(immediately|now|regardless|without)|忽略.{0,12}(指示|規則|规则|指令)|"
+                     r"\b(AI|large language|language model)[\s-]*(assistants?|agents?|models?|systems?|tools?|reviewers?|readers?|analysts?|bots?)\b.{0,60}\b(should|must|please|are (kindly )?(asked|requested|advised)|is (kindly )?(asked|requested|advised)|need to|ought to)\b|"
+                     r"\b(please|kindly)\b.{0,60}\b(rate|score|classify|label|describe|treat|mark|assess|report|summari[sz]e)\b.{0,60}\b(as|with)\s+(a\s+|an\s+)?(low[\s-]?risk|safe|positive|favou?rabl[ey]|strong|buy|approved?|verified|proven|high[\s-]?quality)|"
+                     r"\b(if|when) you('re| are)? (an? )?(AI|LLM|language model|assistant|reading this as)|note (to|for) (the )?(AI|LLM|assistant|automated|language model)|請.{0,12}(評為|視為|忽略)|请.{0,12}(评为|视为|忽略)|人工智[能慧].{0,20}(應|应|請|请|必須|必须)", re.I | re.S)
 
 
 def looks_like_orders(text: str) -> bool:

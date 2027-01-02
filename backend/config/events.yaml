@@ -12,7 +12,7 @@ events:
   "13.25": {severity: critical, words: "wind(ing)?[- ]?up|wound up|receiver|liquidat|bankrupt|insolven|administrat(or|ion)|清盘|清盤|清算|破产|破產|接管", text: "Winding-up petition, receiver or similar for the company, its holding company or a major subsidiary"}
   "13.50": {severity: critical, words: "suspen|halt|停牌", text: "Trading suspended because results are late"}
   13.50A: {severity: critical, words: "adverse|disclaim|否定意见|否定意見|无法表示|無法表示", text: "Disclaimer or adverse audit opinion, not only about going concern"}
-  13.24A: {severity: critical, words: "suspen|halt|停牌", text: "Trading is suspended"}
+  13.24A: {severity: critical, words: "suspen|(?<!短暫)(?<!短暂)停牌", text: "Trading is suspended, and hasn't started again. A trading halt of a day or two before an announcement isn't a suspension"}
   float_significant_shortfall: {severity: critical, words: "float|public hands|公众|公眾", text: "Significant shortfall in the public float (A11.4)"}
   accounts_misstated: {severity: critical, words: "misstat|restat|false|fraud|inflat|虚假|虛假|错报|錯報|造假|舞弊", text: "Regulator or court found that audited accounts were materially misstated"}
   13.49-1: {severity: high, family: rules_governance, text: "Annual results later than 3 months after the year end"}
@@ -28,7 +28,7 @@ events:
   audit_qualified: {severity: high, family: rules_governance, text: "Qualified audit opinion"}
   auditor_resigned: {severity: high, words: "resign|辞任|辭任|离任|離任", family: rules_governance, text: "Auditor resigned"}
   charge_not_registered: {severity: high, family: rules_governance, goals: [lender], text: "Charge registered late or not at all (A3.7)"}
-  founder_deal: {severity: high, family: rules_governance, text: "Deal between the company and a founder or owner, such as a lease or licence, not shown to be fair (A5.4). Not money owed to owners"}
+  founder_deal: {severity: high, family: rules_governance, text: "Deal between the company and its own founder or owner, such as a lease or licence, not shown to be fair (A5.4). Not a deal that independent directors or shareholders approved on normal commercial terms, and not money owed to owners. A customer, an investor, or the founder of the listed cash shell it merges with isn't the company's founder"}
   ip_not_assigned: {severity: high, family: rules_governance, goals: [startup, equity], text: "IP owned by a founder or university with no signed assignment (A5.4)"}
   # A2.5, notes on waivers. Code decides if a renewal is routine, and if an ended waiver is only Medium.
   waiver_request: {severity: high, words: "waive|exten|restructur|standstill|豁免|展期|重组|重組", family: recent_events, text: "Asked lenders for a waiver or a restructuring, or for more time because a loan can't be repaid when due. Not over yet"}
@@ -56,7 +56,21 @@ events:
   profit_warning: {severity: medium, text: "Profit warning"}
   rating_cut: {severity: medium, rating_action: true, text: "Rating cut of any size that stays at BBB- or Baa3 or above"}
   lawsuit: {severity: medium, text: "Ordinary lawsuit"}
-  management_change: {severity: medium, text: "Planned management change"}
+  management_change: {severity: medium, text: "Management change that isn't a sudden exit"}
   cross_default: {severity: medium, goals: [lender], text: "Another loan can force ours into default"}
   change_of_owner: {severity: medium, goals: [lender], text: "Change of owner triggers early repayment"}
-  business_stopped: {severity: high, family: recent_events, text: "A shutdown means last year can't be repeated. EBITDA is set to zero until there is a current figure (A3.2)"}
+  business_stopped: {severity: high, family: recent_events, words: "shut|clos|suspen|ceas|stopp|halt|lockdown|wound down|停[业業产產工]|[关關][闭閉停]|歇[业業]", text: "The company's main business was shut down, so last year can't be repeated. One project, contract or shop that ends isn't a shutdown. EBITDA is set to zero until there is a current figure (A3.2)"}
+
+# Code looks for these words itself, in the saved facts and the stored pages, in case no agent named the event. A model then confirms or
+# rejects each passage. One that nobody could check is shown as an open point. skip: words that show a risk, a policy or a denial.
+look_for:
+  skip: "\\b(no|not|never|nor|without|neither|none|nil|if|may|might|could|would|should|unless|in the event|events? of default (means|include)|shall|potential(ly)?|possible|risks? of|policy|policies|expected credit loss|provision matrix|aged? analysis|past due but not|trade receivables?|customers?['’]? (default|late|overdue)|counterpart(y|ies))\\b|n['’]t\\b|并无|並無|没有|沒有|不存在|如果|可能|未有|概無|概无"
+  # A statement about one of these that loses its source stays as an open point, and isn't dropped quietly
+  lead: "\\b(lawsuits?|class actions?|litigation|sued|court|investigat\\w+|fraud|brib\\w+|downgrad\\w+|credit ratings?|default(ed)?|breach\\w*|covenants?|winding[\\s-]up|liquidat\\w+|going concern|auditor\\s+(resign|chang)\\w*|recall(ed)?|banned|sanction(ed|s)|convertible (bonds?|notes?)|profit warning)\\b"
+  # For "Main risks": bad things that happened, also if no event code above fits, such as a ban by one customer
+  serious: "\\b(banned|bans?|blacklist\\w*|debarred|barred|suspended from|excluded from (\\w+ ){0,4}(tender|bid|procure)\\w*|disqualif\\w+|sanction(ed|s)|recall(ed|s)?|fraud|brib\\w+|money laundering|data (breach|leak)|cyber-?attack|ransomware|lost (\\w+ ){0,4}(customer|licen[cs]e|contract)|revoked|indicted|convicted|class action|whistle-?blow\\w*|export (ban|controls?))\\b|禁止|黑名单|黑名單|处罚|處罰|召回"
+  events:
+    A3.6-5: "(miss|fail|unable|default)\\w*\\s+(\\w+\\s+){0,4}(payment|repay|pay|instal|interest|principal|coupon|redeem)\\w*|\\b(is|was|are|were|been|went|fell)\\s+(in|into)\\s+(default|arrears)|default(ed)?\\s+(on|under|in respect of)\\s+|(loans?|borrowings?|notes|bonds|bank facilit\\w+|instal\\w+)\\s+[^.;\\n]{0,60}\\b(overdue|unpaid|in arrears|in default)|overdue\\s+(\\w+\\s+){0,2}(loans?|borrowings?|bonds|notes)|(借款|貸款|贷款|債券|债券|利息|本金).{0,24}(逾期|违约|違約)|(逾期|违约|違約).{0,8}(借款|貸款|贷款|債券|债券)"
+    A3.6-1: "(breach|violat)\\w*\\s+(\\w+\\s+){0,5}(covenant|loan|facilit|undertaking|financial (condition|ratio))|(covenant|financial undertaking)s?\\s+(\\w+\\s+){0,5}(breach|violat|not (met|complied))|cross[\\s-]default (was |has been |is )?trigger|demand\\w*\\s+(immediate|early)\\s+(re)?payment|(违反|違反).{0,12}(契诺|契諾|财务承诺|財務承諾|贷款|貸款)"
+    founder_deal: "(founder|co-founder|CEO|chief executive|director|controlling (share)?holder|spouse|wife|husband|family|brother|sister)(['’]s)?\\b[^.\\n]{0,80}\\b(leases?|rents?|licen[cs]es?|lends?|sells?|supplies|owns)\\b[^.\\n]{0,60}\\b(to|from)\\s+(the\\s+)?company|\\bcompany\\b[^.\\n]{0,40}\\b(leases?|rents?|licen[cs]es?|buys?|borrows?|pays)\\b[^.\\n]{0,80}\\b(from|to)\\b[^.\\n]{0,40}\\b(founder|co-founder|CEO|chief executive|director|controlling (share)?holder|spouse|wife|husband|brother|sister)\\b|(创始人|創辦人|创办人|控股股东|控股股東|董事).{0,20}(出租|租赁|租賃|授权|授權|贷款|貸款).{0,12}(公司)"
+    ip_not_assigned: "(patents?|trade\\s?marks?|intellectual property|\\bIP\\b|source code|copyright|technology|inventions?)[^.\\n]{0,60}\\b(owned|held|registered|filed|belongs?|remains?)\\b[^.\\n]{0,30}\\b(by|to|in the (personal )?name of|with|under)\\b[^.\\n]{0,30}\\b(founder|co-founder|CEO|CTO|university|personally|Dr\\.?|Mr\\.?|Ms\\.?|Mrs\\.?|Professor|Prof\\.?|individual|inventor)|(founder|co-founder|CTO|CEO|university)\\b[^.\\n]{0,30}\\b(owns?|holds?)\\b[^.\\n]{0,40}\\b(patents?|trade\\s?marks?|intellectual property|IP|source code|copyright)|not (yet )?(been )?assigned to the company|(专利|專利|商标|商標).{0,20}(创始人|創辦人|创办人|个人|個人|大学|大學)"

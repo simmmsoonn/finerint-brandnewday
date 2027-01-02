@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import base64
+import json
 import re
 from datetime import date, timedelta
 from functools import lru_cache
@@ -11,15 +12,18 @@ from urllib.parse import unquote, urljoin, urlsplit
 from pydantic import Field
 
 from ..agents.common import looks_like_orders
-from ..data.net import Blocked, ServiceError, blocked_site
-from ..data.reader import Unreadable, file_date, html_blocks, html_pages, published_date, read_file
+from ..data.net import Blocked, ServiceError, blocked_site, sends_on
+from ..data.reader import UNREAD_SCAN, Unreadable, file_date, html_blocks, html_pages, published_date, read_file
 from ..data.store import DuplicateDocument, NotFound
-from ..rules.figures import company_words, same_company
+from ..data.structure import structured
+from ..rules.figures import company_words, similar_company
 from ..rules.sources import home_of, on_site, origin_of, tier_for, web_document_type
 from ..schemas import Company, Page
 from ..settings import CONFIG, config, figure_names, load_yaml
 from .base import Arguments, ToolProblem, clipped, tool
 from .companies import can_hold, fill_in, from_edgar, hong_kong_listing, listing_in, merge, owner_of, same_record, twice
+from .own_site import read_site
+from .report_files import another_company, is_error_page
 from .services import ANNUAL_FORMS, Filing, has_id_number
 
 if TYPE_CHECKING:
@@ -49,9 +53,9 @@ def find_company(ctx: "Context", agent: str, args: FindCompany) -> dict[str, Any
             matches += twice(look)
         except ServiceError as error:
             problems.append(str(error))
-    matches += [company for company in ctx.store.company_names() if company.confirmed_by_user and same_company(company.legal_name, args.name)]
+    matches += [company for company in ctx.store.company_names() if company.confirmed_by_user and similar_company(company.legal_name, args.name)]
     owner = owner_of(code)
-    if owner and same_company(owner.legal_name, args.name) and can_hold(Company(legal_name=args.name), code):
+    if owner and similar_company(owner.legal_name, args.name) and can_hold(Company(legal_name=args.name), code):
         matches.insert(0, owner)  # Most of these companies don't file with the SEC, so public records alone can't show their code
     merged = merge(matches) or [Company(legal_name=args.name, scope_evidence="No public record was found under this name")]
     listing = hong_kong_listing(services, args.name, code, next((company.cik for company in merged if company.cik), None), ctx.case.as_of_date)
@@ -118,15 +122,34 @@ def _find_page(ctx: "Context", args: ReadPage) -> Page:
         raise ToolProblem(f"There is no page with the ID {args.page_id}. IDs come from search_documents. To open a page by its number, give document_id and page") from None
 
 
-@tool("read_page", "Returns one stored page as text, or as a picture if it was scanned.", ReadPage)
+def _as_data(text: str, before: str) -> dict[str, Any]:
+    """A page with tables comes as structured data: each number beside the period of its own column. A page of plain words stays words."""
+    blocks = structured(text, before)
+    if not any("table" in block for block in blocks):
+        return {"text": text[:16000]}
+    shown, used = [], 0
+    for block in blocks:
+        used += len(json.dumps(block, ensure_ascii=False))
+        if used > 24000:
+            return {"content": shown, "rest_as_text": text[text.find(shown_end):][:8000] if (shown_end := _first_words(block)) and shown_end in text else ""}
+        shown.append(block)
+    return {"content": shown}
+
+
+def _first_words(block: dict[str, Any]) -> str:
+    return (block.get("heading") or block.get("text") or next((row["row"] for row in block.get("table", {}).get("rows", [])), "")).split("\n")[0]
+
+
+@tool("read_page", "Returns one stored page. A page with tables comes as data: each row with its exact words, and each number under the period of its own column. Quote the words of 'row'. A scanned page comes as a picture.", ReadPage)
 def read_page(ctx: "Context", agent: str, args: ReadPage) -> dict[str, Any]:
     page = _find_page(ctx, args)
     document = ctx.store.document(ctx.case_id, page.document_id)
-    result = {"note": NOTE, "page_id": page.id, "document": document.title, "document_id": document.id, "document_type": document.document_type, "page": page.number, "label": page.label, "tier": document.tier, "published_on": str(document.published_on), "text": page.text[:16000]}
+    result = {"note": NOTE, "page_id": page.id, "document": document.title, "document_id": document.id, "document_type": document.document_type, "page": page.number, "label": page.label, "tier": document.tier, "published_on": str(document.published_on)}
+    result |= _as_data(page.text, next((other.text for other in ctx.store.pages(ctx.case_id, page.document_id) if other.number == page.number - 1), ""))
     if looks_like_orders(page.text):
         result["warning"] = ORDERS
     if page.scanned:
-        result["scanned"] = "This page was scanned, so its text was read by a model. Check figures against the picture"
+        result["scanned"] = "This page is a picture, and its words couldn't be read. It isn't empty. Report a gap that asks for this page as text" if page.text.startswith(UNREAD_SCAN) else "This page was scanned, so its text was read by a model. Check figures against the picture"
         if args.as_image and (image := ctx.store.page_image(ctx.case_id, page.id)):
             result["image"] = "data:image/png;base64," + base64.b64encode(image).decode()
     return result
@@ -186,20 +209,30 @@ def web_search(ctx: "Context", agent: str, args: WebSearch) -> dict[str, Any]:
     left = ctx.use_search(agent)
     if left < 0:
         raise ToolProblem("This round's web searches are used up. Work with what is stored, or report a gap")
-    hits = [hit for hit in ctx.services.search.search(args.query, news=args.news, as_of=ctx.case.as_of_date) if not _by_hand_only(hit.url)]
+    hits = [hit for hit in ctx.services.search.search(args.query, news=args.news, as_of=ctx.case.as_of_date) if not by_hand_only(hit.url)]
     for hit in hits:
         ctx.search_hits[hit.url] = hit
     return {"note": NOTE, "searches_left": left, "results": [{"title": hit.title, "url": hit.url, "published_on": str(hit.published) if hit.published else None, "source": _kind_of(ctx, hit.url, hit.url), "extract": hit.extract[:700]} for hit in hits]}
 
 
-def _by_hand_only(url: str) -> bool:
+def by_hand_only(url: str) -> bool:
     """Price sites whose terms forbid automated collection. A person can open them, the app doesn't."""
     return on_site((urlsplit(url).hostname or "").lower(), config()["no_automated_reading"])
 
 
-def _closed_to_us(error: Exception) -> bool:
+def closed_to_us(error: Exception) -> bool:
     """Whether the whole site turns automatic visitors away, and not only this page is missing or slow."""
     return bool(re.search(r"HTTP (401|402|403|406|429|451|5[67]\d)", str(error)))  # robots.txt closes only some of a site's pages
+
+
+def words_of(ctx: "Context") -> Any:
+    """Copies the words of a scanned page with the same model as for an upload. A page that it can't copy stays marked as unread."""
+    def copy(image: bytes) -> str:
+        try:
+            return ctx.services.models.transcribe(ctx, image)
+        except Exception:  # Without its words the page is shown as a picture, and says so
+            return ""
+    return copy
 
 
 class FetchPage(Arguments):
@@ -219,27 +252,39 @@ def _fetch(ctx: "Context", args: FetchPage) -> dict[str, Any]:
     for document in ctx.store.documents(ctx.case_id):
         if document.url == args.url or (document.kind == "filing" and document.url and _file_key(document.url) == _file_key(args.url)):
             return _stored(ctx, document.id, "This page is already stored")
-    if _by_hand_only(args.url):
+    if on_site((urlsplit(args.url).hostname or "").lower(), config()["search_engines"]) and not sends_on(args.url):
+        raise ToolProblem("A search engine's page isn't a source. Use web_search. If its credits are used up, work with the stored documents, open a page whose address you know, or report a gap")
+    if by_hand_only(args.url):
         raise ToolProblem("This site doesn't allow automated collection. Use another source. The share price comes from the user")
     site = (urlsplit(args.url).hostname or "").lower()
+    if ctx.missing_pages[site] >= config()["limits"]["missing_pages_per_site"] and hit is None and args.url not in ctx.known_links and urlsplit(args.url).path.strip("/"):
+        raise ToolProblem(f"{ctx.missing_pages[site]} addresses on {site} didn't exist, so don't guess any more there. Open its home page or a link that a page gave you, use another source, or report a gap")
     try:
         if site in ctx.refused_sites:
             raise Blocked("This site has already refused automatic access in this run")
-        page = ctx.services.web.fetch(args.url)
+        page, result = ctx.ready_files.pop(args.url, (None, None))  # Code has just downloaded it
+        page = page or read_site(ctx.services.web, args.url)
     except (Blocked, ServiceError) as error:
-        if _closed_to_us(error):
+        if closed_to_us(error):
             ctx.refused_sites.add(site)
-        if hit and not blocked_site(args.url) and hit.extract:  # The search service's own extract still has a source and a link
-            return _store_web(ctx, args.url, f"{hit.title} (search extract)", hit.extract, hit.published, [hit.extract], note=f"The page itself couldn't be read ({error}), so the search extract was stored. It is a weak source: look for a second one before you rely on a figure from it")
+        if "doesn't exist" in str(error):
+            ctx.missing_pages[site] += 1
+        address = args.url if not sends_on(args.url) else getattr(error, "address", args.url)  # Where a search service's link led, even if that page doesn't let us in
+        if sends_on(address):
+            raise ToolProblem("This is a temporary link of a search service, and the page behind it couldn't be found. Use another source with its own address") from error
+        if hit and not blocked_site(address) and not by_hand_only(address) and hit.extract:  # The search service's own extract still has a source and a link
+            return _store_web(ctx, address, f"{hit.title} (search extract)", hit.extract, hit.published, [hit.extract], note=f"The page itself couldn't be read ({error}), so the search extract was stored. It is a weak source: look for a second one before you rely on a figure from it")
         raise
     kind = _kind_of(ctx, args.url, page.url)
     trusted = kind in ("regulator_record", "company_announcement", "marketing")
     title = hit.title if hit else urlsplit(page.url).path.rsplit("/", 1)[-1] or page.url
     if page.content[:5] == b"%PDF-" or "pdf" in page.content_type:
         try:
-            result = read_file(page.content, limit_mb=config()["limits"]["filing_mb"])
+            result = result or read_file(page.content, words_of(ctx) if trusted else None, limit_mb=config()["limits"]["filing_mb"])
         except Unreadable as error:
             raise ToolProblem(str(error)) from error
+        if result.problem:
+            raise ToolProblem(f"{result.problem}. Report a gap that asks the user for a file with text")
         published = hit.published if hit else None
         if trusted and published is None:
             made = file_date(page.content)
@@ -257,6 +302,8 @@ def _fetch(ctx: "Context", args: FetchPage) -> dict[str, Any]:
     links = page_links(page.content, page.url) if trusted else []
     if not text.strip():
         raise ToolProblem("This page has no readable text")
+    if is_error_page(" ".join(re.findall(r"<title[^>]*>([^<]{1,200})", page.content[:20000].decode("utf-8", "replace"), re.I)), text):
+        raise ToolProblem("This is an error page and not a source: the page that you asked for isn't there. Use another address")
     if kind == "regulator_record" or kind == "company_announcement":
         answer = _store_web(ctx, page.url, title, text[:300], published, [item.text for item in pages[:12]], kind=kind)
     else:
@@ -268,6 +315,7 @@ def _fetch(ctx: "Context", args: FetchPage) -> dict[str, Any]:
         if both:
             answer["search_extract_page_id"] = ctx.store.page_ids(ctx.case_id, answer["document_id"])[-1]
             answer["search_extract"] = seen[:1500]
+    ctx.known_links.update(link["url"] for link in links)
     return {**answer, "links_on_this_page": links} if links else answer
 
 
@@ -341,7 +389,7 @@ def _store_web(ctx: "Context", url: str, title: str, extract: str, published: da
     return _stored(ctx, document_id, note)
 
 
-_AUDIT_REPORT = re.compile(r"independent\s+auditor\W{0,3}s?\s+report\W+to\s+the\s+(share|stock|members|board|equity)", re.I)
+_AUDIT_REPORT = re.compile(r"independent\s+auditor\W{0,3}s?\s+report(?:\W|[^\x00-\x7f]){1,60}to\s+the\s+(share|stock|members|board|equity)", re.I)  # A bilingual report has the Chinese heading in between
 
 
 def is_annual_report(pages: list[str]) -> bool:
@@ -351,7 +399,8 @@ def is_annual_report(pages: list[str]) -> bool:
     """
     front = " ".join(pages[:12]).casefold()
     announced = re.search(r"(annual|interim|final|quarterly) results(\s+announcement)?", " ".join(pages[:2]).casefold())
-    return "annual report" in front and not announced and any(_AUDIT_REPORT.search(page) for page in pages)
+    cover = len(pages[0]) < 700 and "annual report" in pages[0].casefold() if pages else False  # A calendar behind the cover can name the interim results
+    return "annual report" in front and (cover or not announced) and any(_AUDIT_REPORT.search(page) for page in pages)
 
 
 def _store_file(ctx: "Context", url: str, title: str, content: bytes, result: Any, kind: str, published: date | None) -> dict[str, Any]:
@@ -361,7 +410,8 @@ def _store_file(ctx: "Context", url: str, title: str, content: bytes, result: An
     elif kind == "regulator_record":
         document_type = kind
     else:
-        document_type = "interim_results" if re.search(r"interim report|interim results", start) else "results_announcement" if "results" in start else "company_announcement"
+        titled = sum("interim report" in page.text.casefold() for page in result.pages)  # Some covers hold only pictures, but each page repeats the title
+        document_type = "interim_results" if re.search(r"interim report|interim results", start) or (titled >= 5 and titled >= len(result.pages) / 3) else "results_announcement" if "results" in start else "company_announcement"
     host = (urlsplit(url).hostname or "").removeprefix("www.")
     document_id = _store(ctx, title=title, kind="filing", document_type=document_type, content=content, pages=[page.as_row() for page in result.pages], published_on=published, publisher=host, url=url)
     return _stored(ctx, document_id, None)
@@ -386,6 +436,10 @@ def _stored(ctx: "Context", document_id: str, note: str | None) -> dict[str, Any
         result["next"] = f"Use search_documents with document_id {document.id} to find the right page"
     if note:
         result["how"] = note
+    if any(looks_like_orders(page.text) for page in pages[:400]):
+        result["warning"] = ORDERS  # Said at once, and not only when that page is opened later
+    if other := another_company([page.text for page in pages], ctx.case.company.legal_name):
+        result["whose"] = f"These are the accounts of {other}, and not of {ctx.case.company.legal_name}. Give {other} as the company of every figure from here"
     return result
 
 
@@ -405,7 +459,7 @@ def edgar_search(ctx: "Context", agent: str, args: EdgarSearch) -> dict[str, Any
         if not filings:
             raise ToolProblem(f"No annual report{f' for {args.year}' if args.year else ''} was filed with the SEC by {as_of}")
         filing = filings[0]
-        return {"stored": [_import_filing(ctx, filing, filing.main_document, "annual_report", f"Form {filing.form} for the year to {filing.period}")]}
+        return {"stored": [import_filing(ctx, filing, filing.main_document, "annual_report", f"Form {filing.form} for the year to {filing.period}")]}
     hits = _find_exhibits(ctx, cik, args)
     if not hits:
         raise ToolProblem("No matching filing was found by the cut-off date. Try other words, or another source")
@@ -413,7 +467,7 @@ def edgar_search(ctx: "Context", agent: str, args: EdgarSearch) -> dict[str, Any
     for hit in hits[:2]:
         filing = Filing(cik, hit["form"], date.fromisoformat(hit["filed"]), None, hit["accession"], hit["file"])
         kind = {"results": "results_announcement", "loan_agreement": "loan_agreement"}.get(args.kind) or _other_type(hit)
-        stored.append(_import_filing(ctx, filing, hit["file"], kind, f"Form {hit['form']} {hit['file_type']}, filed {hit['filed']}"))
+        stored.append(import_filing(ctx, filing, hit["file"], kind, f"Form {hit['form']} {hit['file_type']}, filed {hit['filed']}"))
     return {"stored": stored}
 
 
@@ -487,7 +541,7 @@ def _other_type(hit: dict[str, Any]) -> str:
     return "annual_report" if form in ANNUAL_FORMS and not exhibit.startswith("EX") else "company_announcement"
 
 
-def _import_filing(ctx: "Context", filing: Filing, name: str, document_type: str, title: str) -> dict[str, Any]:
+def import_filing(ctx: "Context", filing: Filing, name: str, document_type: str, title: str) -> dict[str, Any]:
     if not re.fullmatch(r"[\w.\-/]+", name):
         raise ToolProblem("This filing has an unusual file name and wasn't opened")
     url = f"{filing.folder}/{name}"

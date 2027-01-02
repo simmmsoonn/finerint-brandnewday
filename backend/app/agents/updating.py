@@ -16,7 +16,7 @@ from ..schemas import Case, DecimalText, Gap, Question
 from ..settings import checklist, config
 from ..tools.records import page_sources, plan_rules
 from .checking import confirm_events, confirm_passages, possible_differences, settle
-from .common import as_json, case_facts, prompt
+from .common import as_json, case_facts, claims_to_test, prompt, warning_codes
 from .crucial import refresh_without
 from .intake import ASSUMPTIONS, NO_LOAN, stated_assumptions
 from .models import ModelFailed, run_agent
@@ -140,7 +140,7 @@ def run_update(ctx: "Context", told: dict[str, Any]) -> None:
     files = [document_id for document_id in told.get("files") or [] if any(document.id == document_id for document in ctx.store.documents(ctx.case_id))]
     if files:
         _read_files(ctx, files)
-    if {"share_price", "share_price_currency", "share_price_date"} & set(told.get("changed") or []):
+    if {"share_price", "share_price_currency", "share_price_date", "amount", "currency"} & set(told.get("changed") or []):
         from .research import fill_all, fill_exchange_rate
 
         fill_all(ctx, fill_exchange_rate)  # A price in another currency, or of another season, needs its own official rate
@@ -227,7 +227,8 @@ def _read_files(ctx: "Context", files: list[str]) -> None:
     questions, gaps = ctx.store.questions(ctx.case_id), ctx.store.gaps(ctx.case_id)
     ctx.working_on = [question.id for question in questions]
     user = as_json({**case_facts(ctx), "new_documents": [{"document_id": document.id, "title": document.title, "type": document.document_type, "tier": document.tier, "pages": document.page_count} for document in documents],
-                    "still_missing": [{"question_id": gap.question_id, "what": gap.item, "request": gap.request} for gap in gaps], "questions": [{"id": question.id, "text": question.text} for question in questions]})
+                    "still_missing": [{"question_id": gap.question_id, "what": gap.item, "request": gap.request} for gap in gaps], "questions": [{"id": question.id, "text": question.text} for question in questions],
+                    "warning_event_codes": warning_codes(ctx), **({"claims_to_test": claims} if (claims := claims_to_test(ctx)) else {})})
     try:
         run_agent(ctx, "updater", "research", prompt("updater"), user, steps=config()["limits"]["update_steps"], finished=lambda: False, unfinished=lambda: None, minutes=config()["limits"]["update_minutes"])
     except ModelFailed as error:
