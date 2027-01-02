@@ -3,13 +3,14 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
+from typing import Annotated
 
 from fastapi import APIRouter, BackgroundTasks, Request, Response
 from fastapi.responses import HTMLResponse
 from limits import parse
 from limits.storage import MemoryStorage
 from limits.strategies import MovingWindowRateLimiter
-from pydantic import BaseModel, ConfigDict, Field, SecretStr
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, SecretStr
 from zxcvbn import zxcvbn
 
 from ..data.accounts import EmailTaken, UnlockedOwner, WrongLogin
@@ -23,6 +24,18 @@ router = APIRouter(prefix="/api/auth", tags=["auth"])
 page = APIRouter(include_in_schema=False)
 
 
+def _writable(value: SecretStr) -> SecretStr:
+    """Half of an emoji, such as a broken copy can leave, is text that can't be hashed. It is a wrong input and not a fault of the server."""
+    try:
+        value.get_secret_value().encode()
+    except UnicodeEncodeError:
+        raise ValueError("it has a character that can't be used") from None
+    return value
+
+
+Secret = Annotated[SecretStr, AfterValidator(_writable)]
+
+
 class GoogleSetup(BaseModel):
     client_id: str
     nonce: str = Field(description="Use it once, within 10 minutes. Give it to Google's button")
@@ -30,7 +43,7 @@ class GoogleSetup(BaseModel):
 
 class GoogleCredential(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    credential: SecretStr = Field(min_length=1, max_length=8000, description="What Google's button gives back")
+    credential: Secret = Field(min_length=1, max_length=8000, description="What Google's button gives back")
 
 
 class Forgot(BaseModel):
@@ -39,18 +52,18 @@ class Forgot(BaseModel):
 
 
 class Login(Forgot):
-    password: SecretStr = Field(min_length=1, max_length=200)
+    password: Secret = Field(min_length=1, max_length=200)
 
 
 class Register(Forgot):
-    password: SecretStr = Field(max_length=200, description="10 characters or more")
+    password: Secret = Field(max_length=200, description="10 characters or more")
     name: str | None = Field(default=None, max_length=120)
 
 
 class NewPassword(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    code: SecretStr = Field(max_length=200, description="From the link in the email, after #code=")
-    password: SecretStr = Field(max_length=200, description="10 characters or more")
+    code: Secret = Field(max_length=200, description="From the link in the email, after #code=")
+    password: Secret = Field(max_length=200, description="10 characters or more")
 
 
 class Message(BaseModel):

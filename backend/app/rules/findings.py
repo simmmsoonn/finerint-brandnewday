@@ -105,7 +105,7 @@ def trend_findings(yearly: list[list[Ratio]], shown: list[Ratio] | None = None, 
         fall = -changes[0] / values[1]
         years = rule["years_in_a_row"]
         if fall >= rule["worse_in_one_year"]:
-            text = f"{now.code} {now.name} got worse by {(fall * 100).quantize(Decimal(1))}% in one year, to {now.display}"
+            text = f"{now.code} {now.name} got worse by {fall * 100:.0f}% in one year, to {now.display}"
         elif len(changes) >= years and all(change < 0 for change in changes[:years]):
             text = f"{now.code} {now.name} got worse in each of the last {years} years, to {now.display}"
         else:

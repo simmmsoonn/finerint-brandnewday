@@ -437,7 +437,7 @@ def covers(base: Base, case: str = "base", **choices) -> dict[str, Decimal | Non
 def _with_shortfall(cover: Fig | None, now: Strain) -> Fig | None:
     """The amount that is missing for the interest, for the table of worse cases. It changes no ratio and no level."""
     cash, interest = now.before_debt, now.interest
-    return cover.noted(f"Shortfall after interest: {(interest.value - cash.value).quantize(Decimal(1)):f}") if cover and cash and interest and cash.value < interest.value else cover
+    return cover.noted(f"Shortfall after interest: {interest.value - cash.value:.0f}") if cover and cash and interest and cash.value < interest.value else cover
 
 
 def cash_before_interest(figures: Figures | None) -> tuple[Fig | None, bool]:
@@ -734,7 +734,8 @@ class CovenantResult:
 
     @property
     def headroom(self) -> Decimal:
-        change = (self.value.value - self.limit.value) / self.limit.value
+        gap, limit = self.value.value - self.limit.value, abs(self.limit.value)
+        change = gap / limit if limit else Decimal((gap > 0) - (gap < 0))  # Of a limit of zero, such as "no net debt", there is no percentage
         return change if self.covenant.kind == "min" else -change
 
 

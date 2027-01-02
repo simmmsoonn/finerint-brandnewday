@@ -52,7 +52,7 @@ def _capital(history: History, required: Fig | None, as_of: date | None) -> list
         notes.append(words)
         more.append(make_ratio("K1", capital, level=grade("K1", margin), variant=f"against {percent(coming[1].value)}, from {coming[0]}", sets_level=False, inputs=coming[1].facts, notes=(words, *coming[1].notes)))
     base, raised = history.current.get("cet1_capital"), history.current.get("cet1_capital_raised_after")
-    if base and raised and capital.value > 0 and dates.get("cet1_capital") == dates.get("cet1_ratio") and (dates.get("cet1_capital_raised_after") or date.min) > (dates.get("cet1_ratio") or date.max):
+    if base and raised and base.value > 0 and capital.value > 0 and dates.get("cet1_capital") == dates.get("cet1_ratio") and (dates.get("cet1_capital_raised_after") or date.min) > (dates.get("cet1_ratio") or date.max):
         after = ((base + raised) / (base / capital)).noted(f"The capital of {dates['cet1_ratio']} plus the shares sold on {dates['cet1_capital_raised_after']}, with the same risk-weighted assets", estimate=True)
         more.append(make_ratio("K1", after, level=grade("K1", after.value - required.value), variant="with the shares sold since", sets_level=False))
     return [make_ratio("K1", capital, level=grade("K1", capital.value - required.value), inputs=required.facts, notes=(*notes, *required.notes)), *more]

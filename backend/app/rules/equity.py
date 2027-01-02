@@ -155,7 +155,7 @@ def in_price_currency(history: History, item: str, amount: Fig, price_rate: Fig 
 
 def missing_rate(history: History, intake: Intake) -> str:
     currency = price_currency(history, intake)
-    return f"Exchange rate from {currency} to {code(history.current.currency)} at the date of the share price" if currency else "The currency of the share price"
+    return f"Exchange rate from {currency} to {code(history.current.currency) or 'the currency of the accounts'} at the date of the share price" if currency else "The currency of the share price"
 
 
 def wacc(figures: Figures, base: Base, equity_cost: Fig | None, market_value: Fig | None) -> Fig | None:
