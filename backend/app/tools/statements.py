@@ -612,7 +612,8 @@ def _year_columns(head: str, periods: dict[int, tuple[date | None, date]]) -> li
 
 def lease_notes(pages: list[tuple[str, str]], printed: list[Line]) -> list[Line]:
     """Lease debt from the note on financing liabilities, for a company whose balance sheet has no row for it. Lenovo keeps it inside "other payables"."""
-    days = {line.end.year: (None, line.end) for line in printed if line.item == "total_assets"}
+    ends = {line.end for line in printed if line.item == "total_assets"}
+    days = {end.year: (None, end) for end in sorted(ends)}
     for page_id, text in pages:
         if not re.search(r"reconciliation of (financing )?liabilities|financing liabilities", text[:1200], re.I):
             continue
@@ -621,7 +622,10 @@ def lease_notes(pages: list[tuple[str, str]], printed: list[Line]) -> list[Line]
         if len(held) != 2:
             continue
         head = "\n".join(rows[: rows.index(held[0][1])][:16])
-        columns, money = _year_columns("\n".join(row for row in head.split("\n") if not _ROW.match(row)), days), _money(head)
+        above, money = "\n".join(row for row in head.split("\n") if not _ROW.match(row)), _money(head)
+        columns = _year_columns(above, days)
+        if columns is None and (dated := _columns("balance", above)) and all(end in ends for _, end in dated):  # An interim note: "September 30, March 31," above "2026 2026"
+            columns = dated
         if columns and money:
             return [Line("lease_liabilities_noncurrent" if "non" in match["label"].lower() else "lease_liabilities_due_12m", value, amount, *money, *period, page_id, row)
                     for match, row in held for value, period in zip((match["now"], match["before"]), columns) if (amount := _amount(value)) is not None]

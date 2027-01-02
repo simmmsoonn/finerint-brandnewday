@@ -59,3 +59,16 @@ Why Techtronic moves: the combined code finds the change in working capital of b
 1. **The note about the project.** Yohanes switched it off in every report (`show_disclosure: false`). Rule A2.7 asks for it. I kept Yohanes's setting.
 2. **Cost and speed.** Yohanes set most agents to think harder, with more steps and twice as many calls at once. A run can cost more. I kept this.
 3. **Rule changes from Yohanes** that Hans and Dixon haven't reviewed here: a share is never worth less than zero, dividend cover never compares two different years, the US rent rule needs a clear statement, a start-up's runway includes its capital spending.
+
+## 6. Four mistakes from the first real run, fixed on 2 January 2027
+
+One real run with AI (Lenovo, loan) on the combined code gave "Lend with conditions" and showed four mistakes. The fixes are general, with no company names in the rules.
+
+| Mistake | Now |
+|---|---|
+| A loan of HK$10,000,000 was saved as 10,000,000 million | Code refuses a loan amount, collateral value or round size "in millions" or "in thousands" if the page doesn't say so, and tells the agent what to do |
+| The main risks named a bond that was already converted, and notes due after our loan ends | A debt is left out only if the text says that this very debt has ended as a whole, or if its full date is after our loan. In doubt it stays. Amounts such as "HK$500M" and "US$2bn" are now understood too |
+| The size of the world's server market was set against the company's sales as a contradiction | Only the company's own claims and uploaded papers are compared with its accounts, and a market size never is |
+| Lease debt of March was used although the interim report has September | The note of an interim report, with two dates in one year, is now read |
+
+Stored runs, before and after: only the Lenovo run above moves (L3 0.00x, was 0.01x. L4 1.92x, was 1.93x. L8 0.1%, was 0.6%). **No decision changes.** Backend tests: all 1,803 pass. The fixes haven't been tried in a new run with AI.

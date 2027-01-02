@@ -99,17 +99,68 @@ def large_debts(facts: list[Fact], company: str, as_of: date, months: int) -> li
     return [fact for _, fact in sorted(by_year.items()) if everything and abs(fact_amount(fact)) >= everything * config()["large_debt_share"]]
 
 
+_MONTH = r"(?:January|February|March|April|May|June|July|August|September|October|November|December)"
+_DUE = re.compile(rf"\b(?:due|matur\w+|repayable|be redeemed|redeem(?!ed)\w*|expir\w+)\b[^.;]{{0,40}}?\b(\d{{1,2}} {_MONTH} 20\d\d|{_MONTH} \d{{1,2}}, 20\d\d|{_MONTH} 20\d\d|20\d\d)\b", re.I)
+_ENDED = r"(?:was|were|(?:has|have|had)\s+been)\s+(?:(?:since|already|all|early|fully|completely|entirely|then|subsequently)\s+)*(?:redeemed|repaid|cancell?ed|extinguished|retired|converted(?!\s+(?:at\b|(?:in)?to\s+(?:an?\b|US|HK|RMB|dollars))))\b"
+_THE_END = r"(?:full|entire|complete)\s+(?:early\s+)?(?:conversion|redemption|cancellation|repayment)(?:\s+and\s+\w+)?\s+of"
+_SAME_DEBT = r"(?:notes?|bonds?|debentures?|loans?|facilit(?:y|ies)|debts?|borrowings?|them)"
+_ENDS_HERE = re.compile(rf"^\)?\s*(?:\([^()]{{0,60}}\)\s*)?(?:,[^,.;]{{0,60}},\s*)?(?:{_ENDED}|(?:is|are|was|were)\s+no longer outstanding\b)", re.I)
+_ENDS_BEFORE = re.compile(rf"\b{_THE_END}\s+(?:its|the|all|those|these)\b[^.;]{{0,100}}$", re.I)
+_ENDS_LATER = re.compile(rf"\b{_THE_END}\s+(?:those|these|the|all)\s+(?:same\s+)?(?:\w+\s+)?{_SAME_DEBT}\b(?!\s+of\b)|(?:^|[.;])\s*(?:They|These|Those|All of (?:them|these|those))\s+(?:{_SAME_DEBT}\s+)?{_ENDED}", re.I)
+_ONLY_PLANNED = re.compile(r"\b(?:not?|none|never|nor|if|unless|until|once|when|before|after|will|would|may|might|can|could|shall|should|plan\w*|propos\w+|intend\w*|consider\w*|seek\w*|expect\w*|agree\w*|offer\w*|fail\w*|option|right|interest|coupon|guarantee\w*|warrants?)\b|n['’]t\b", re.I)
+_ONLY_PART = re.compile(r"\b(?:part(?:s|ly|ial|ially)?|half|some|certain|most|majority|portion|third|quarter|balance|remain\w*|outstanding|except|as to)\b|\d\s*%|\d\s*(?:million|billion|bn|mn|m)?\s+(?:in\s+)?(?:(?:aggregate\s+)?principal amount\s+)?of (?:the|its|these|those)\b|\bby\s+(?:US|HK|RMB|\$|\d)", re.I)
+_IN_FULL = re.compile(r"\bin full\b|\bfully\b|\bcompletely\b|\bentirely\b", re.I)
+
+
+def _has_ended(before: str, after: str) -> bool:
+    """Whether the words around a due date say that this very debt has ended, as a whole. A plan, a right, a part or another debt doesn't count: in doubt the debt stays in the report."""
+    before = re.split(r"[.;]\s", before)[-1]
+    rest = re.split(r"[.;](?:\s|$)", after)[0]
+    if _ENDS_HERE.search(after):
+        ended_in_part = re.search(r"\bremain\w*|\bin part\b", rest, re.I) or (_ONLY_PART.search(re.sub(r"no longer outstanding", "", rest)) and not _IN_FULL.search(rest))
+        return not (_ONLY_PLANNED.search(before) or _ONLY_PART.search(before) or ended_in_part)
+    if found := _ENDS_BEFORE.search(before):
+        return not (_ONLY_PLANNED.search(before) or _ONLY_PART.search(before[found.end() - len(found[0]):]) or re.search(r"\bremain\w*", rest, re.I))
+    if found := _ENDS_LATER.search(after):
+        lead = re.split(r"[.;]\s", after[: found.start()])[-1]
+        told = found[0] + re.split(r"[.;](?:\s|$)", after[found.end():])[0]
+        return not (_ONLY_PLANNED.search(lead) or _ONLY_PLANNED.search(found[0]) or re.search(r"\bremain\w*|\bin part\b|\bpartly\b", told, re.I) or (_ONLY_PART.search(told) and not re.search(_THE_END, told, re.I) and not _IN_FULL.search(told)))
+    return False
+
+
+def _first_day(written: str) -> date:
+    """The first day that "2029", "May 2029" or "8 May 2029" can mean."""
+    year, month, day = re.search(r"20\d\d", written), re.search(_MONTH, written, re.I), re.search(r"\b\d{1,2}\b", written)
+    number = 1 + next(place for place, name in enumerate(re.findall(r"[A-Z]\w+", _MONTH)) if name.casefold() == month[0].casefold()) if month else 1
+    try:
+        return date(int(year[0]), number, int(day[0]) if day else 1)
+    except ValueError:
+        return date(int(year[0]), number, 1)
+
+
+def _still_due(text: str, as_of: date, until: date) -> list[str]:
+    """The due dates in a text, as written, of debts that haven't ended and that fall due while our loan is out.
+
+    A live report said that the company must still repay a bond, in the same sentence that told of its full conversion, and named notes that fall due after our loan has ended.
+    """
+    dates, found = list(_DUE.finditer(text)), []
+    for place, match in enumerate(dates):
+        written = match[1]
+        before = text[dates[place - 1].end() if place else 0: match.start()]
+        after = text[match.end(): dates[place + 1].start() if place + 1 < len(dates) else len(text)]
+        if int(re.search(r"20\d\d", written)[0]) >= as_of.year and _first_day(written) <= until and not _has_ended(before, after):
+            found.append(written)
+    return found
+
+
+def _ends(as_of: date, months: int) -> date:
+    return as_of + timedelta(days=round(months * 30.44))
+
+
 def _dated_notes(facts: list[Fact], company: str, as_of: date, months: int) -> list[Fact]:
     """Facts in words about a bond, note or loan with an amount that falls due while our loan is out."""
-    last = (as_of + timedelta(days=round(months * 30.44))).year
-    found = []
-    for fact in facts:
-        text = fact.text_value or ""
-        if fact.value is None and same_company(fact.company, company) and re.search(r"\b(notes?|bonds?|debentures?|loans?|facilit(y|ies))\b", text, re.I) and re.search(r"\b(million|billion|bn|mn)\b|\d,\d{3},\d{3}", text, re.I):
-            years = {int(year) for year in re.findall(r"\b(?:due|matur\w+|repayable|redeem\w*|expir\w+)\b[^.;]{0,40}?\b(20\d\d)\b", text, re.I)}
-            if years and min(years) <= last and max(years) >= as_of.year:
-                found.append(fact)
-    return found
+    return [fact for fact in facts if fact.value is None and same_company(fact.company, company) and (text := fact.text_value or "") and re.search(r"\b(notes?|bonds?|debentures?|loans?|facilit(y|ies))\b", text, re.I)
+            and re.search(r"\b(million|billion|bn|mn)\b|\d\s?(m|mn|bn|b)\b|\d,\d{3},\d{3}", text, re.I) and _still_due(text, as_of, _ends(as_of, months))]
 
 
 def _serious(facts: list[Fact], company: str, as_of: date) -> list[Fact]:
@@ -126,14 +177,10 @@ def _serious(facts: list[Fact], company: str, as_of: date) -> list[Fact]:
     return found
 
 
-_MONTH = r"(?:January|February|March|April|May|June|July|August|September|October|November|December)"
-
-
-def _falls_due(fact: Fact) -> str:
+def _falls_due(fact: Fact, as_of: date, months: int) -> str:
     """The day on which a debt described in words falls due. The date of the fact itself can be that of the balance sheet."""
-    text = fact.text_value or ""
-    found = re.search(rf"\b(?:due|matur\w+|repayable|redeem\w*|expir\w+)\b[^.;]{{0,40}}?\b(\d{{1,2}} {_MONTH} 20\d\d|{_MONTH} \d{{1,2}}, 20\d\d|{_MONTH} 20\d\d|20\d\d)\b", text, re.I)
-    return f"By {found.group(1)}" if found else f"By {_day(fact)}" if fact.period_end else "See the text"
+    found = _still_due(fact.text_value or "", as_of, _ends(as_of, months))
+    return f"By {found[0]}" if found else f"By {_day(fact)}" if fact.period_end else "See the text"
 
 
 def main_risk_instead(ctx: "Context", cited: set[str]) -> Sentence | None:
@@ -192,7 +239,7 @@ def missing_risks(ctx: "Context") -> list[Sentence]:
         for fact in [*large_debts(list(facts.values()), case.company.legal_name, case.as_of_date, months), *_dated_notes(list(facts.values()), case.company.legal_name, case.as_of_date, months)[:2]]:
             if not told_already(fact.id):
                 text = in_words(fact) if fact.value is None else f"A large part of the debt falls due {out}: {in_words(fact)}"
-                add(_row(text, "On the repayment schedule", "The company must repay or refinance it", f"By {_day(fact)}" if fact.value is not None else _falls_due(fact), facts=[fact.id]))
+                add(_row(text, "On the repayment schedule", "The company must repay or refinance it", f"By {_day(fact)}" if fact.value is not None else _falls_due(fact, case.as_of_date, months), facts=[fact.id]))
     for fact in _serious(list(facts.values()), case.company.legal_name, case.as_of_date)[:3]:
         if not told_already(fact.id):
             add(_row(in_words(fact), "It has happened", "It can hurt sales, costs or trust", _day(fact), facts=[fact.id]))

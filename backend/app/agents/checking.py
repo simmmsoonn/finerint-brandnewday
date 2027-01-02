@@ -129,20 +129,31 @@ _SUM = re.compile(r"(?<![\d.])(\d[\d,]*(?:\.\d+)?)\s*(thousand|million|billion|k
 _SIZE = {"thousand": 10**3, "k": 10**3, "million": 10**6, "m": 10**6, "mn": 10**6, "billion": 10**9, "bn": 10**9, "b": 10**9}
 
 
+_OF_A_MARKET = re.compile(r"\b(?:market|industry|sector)\b(?!\s+(?:leader|leading|share|position))(?![^,]*,)", re.I)
+
+
+def _about_a_market(text: str, place: int, end: int) -> bool:
+    """Whether an amount is the size of a market and not the company's own sales: "puts the worldwide server market at US$122.6 billion", or "a US$9 billion industry"."""
+    return bool(_OF_A_MARKET.search(text[max(0, place - 80): place]) or re.match(r"\s*(?:[\w-]+\s+){0,3}?(?:market|industry|sector)\b(?!\s+(?:leader|leading|share|position))", text[end:], re.I))
+
+
 def deck_against_accounts(ctx: "Context") -> list[dict[str, Any]]:
-    """Sales in the pitch or application beside sales in the accounts, for the same year, whatever name each was saved under."""
+    """Sales in the pitch or application beside sales in the accounts, for the same year, whatever name each was saved under.
+
+    A web page isn't the company's own paper. A live report set the size of the world's server market, from a news page, against the company's sales, and called it a contradiction.
+    """
     sources = page_sources(ctx)
     facts = ctx.store.facts(ctx.case_id)
     held = {fact.period_end.year: fact for fact in sorted(facts, key=lambda fact: sources[fact.page_id][0].tier, reverse=True)
             if fact.item == "revenue" and fact.value and fact.period_end and fact.period_start and 350 <= (fact.period_end - fact.period_start).days <= 380 and sources[fact.page_id][0].tier in ("A", "B") and same_company(fact.company, ctx.case.company.legal_name)}
     told = [(claim.text, claim.question_id, claim.id) for claim in ctx.store.claims(ctx.case_id)]
-    told += [(fact.text_value, fact.question_id, fact.id) for fact in facts if fact.text_value and sources[fact.page_id][0].tier == "D"]
+    told += [(fact.text_value, fact.question_id, fact.id) for fact in facts if fact.text_value and sources[fact.page_id][0].kind == "upload" and sources[fact.page_id][0].tier == "D" and same_company(fact.company, ctx.case.company.legal_name)]
     found = []
     for text, question_id, name in told:
         years = {int(year) for year in re.findall(r"\b(20\d\d)\b", text)}
         if not _SALES.search(text) or len(years) != 1 or re.search(r"forecast|expect|project(ed|ion)|target|plan|will|grew|growth|%", text, re.I) or not (account := held.get(years.pop())):
             continue
-        amounts = [Decimal(number.replace(",", "")) * _SIZE.get((word or "").casefold(), 1) for number, word in _SUM.findall(text) if not re.fullmatch(r"20\d\d", number)]
+        amounts = [Decimal(number.replace(",", "")) * _SIZE.get((word or "").casefold(), 1) for match in _SUM.finditer(text) for number, word in [match.groups()] if not re.fullmatch(r"20\d\d", number) and not _about_a_market(text, match.start(), match.end())]
         printed = fact_amount(account)
         amounts = [amount for amount in amounts if amount >= 1000]
         if len(amounts) == 1 and printed > 0 and abs(amounts[0] / printed - 1) > Decimal("0.05") and not _other_currency(text, account.currency):

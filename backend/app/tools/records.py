@@ -52,6 +52,18 @@ def page_scales(text: str) -> set[str]:
     return {scale for scale, words in _UNITS.items() if re.search(words, text, re.I)}
 
 
+# Money that somebody asks for or offers. A form or a term sheet prints it in full, and no table of accounts stands around it to check it against
+_ASKED_FOR = {"new_loan_amount", "collateral_value", "pre_money_valuation", "new_investment"}
+
+
+def _check_asked_for(args: "SaveFact", value: str, page: str) -> None:
+    """A live run saved a loan of "HK$10,000,000" as 10,000,000 million. The quote has to name the unit, or a small number has to stand on a page that names it."""
+    if args.item not in _ASKED_FOR or args.scale == "one" or re.search(_SAYS.get(args.scale, r"(?!)"), args.quote, re.I):
+        return
+    if abs(Decimal(value)) >= 100_000 or args.scale not in page_scales(page):
+        raise ToolProblem(f"Nothing in the quote says that {value} is in {args.scale}s. If the page prints the amount in full, set scale to one. If it counts in {args.scale}s, quote the words that say so")
+
+
 def _summed_by_code(ctx: "Context", args: "SaveFact", value: str) -> str | None:
     """What code added up for the same figure and period, if the agent's figure is another one."""
     months = lambda start, end: round((end - start).days / 30.4) if start and end else 0  # noqa: E731
@@ -314,6 +326,7 @@ def save_fact(ctx: "Context", agent: str, args: SaveFact) -> dict[str, Any]:
             raise ToolProblem("This is a special dividend, which may never come again. Save it as special_dividend_per_share, and look for the ordinary one for dividend_per_share")
         _check_meaning(args)
         _check_write_off(args, value)
+        _check_asked_for(args, value, _text_of(ctx, args.page_id))
         if args.item == "undrawn_committed_lines" and args.period_end and (ends := _line_ends(args.quote, value)) and ends <= args.period_end + timedelta(days=366):
             raise ToolProblem(f"This bank line ends on {ends}, within 12 months after {args.period_end}, so it can't count as cash for that year. Save it as a fact in words with its end date, and save only lines that run longer as undrawn_committed_lines")
         if args.item == "interest_expense" and not args.parts and re.search(r"\bnet\s+(finance|interest|financial)\s+(costs?|expenses?)", args.quote, re.I) and (place := _interest_rows(ctx, args.page_id)):
