@@ -25,7 +25,7 @@ Copy-Item .env.example .env
 Fill in `.env`, then start the server:
 
 ```powershell
-& $HOME\.venvs\finerint\Scripts\python -m uvicorn app.main:app --port 8000
+& $HOME\.venvs\finerint\Scripts\python -m uvicorn app.main:app --port 8000 --timeout-keep-alive 75
 ```
 
 The server is at <http://localhost:8000>, and its description is at `/docs` and `/openapi.json`. Without the master key in `.env`, no owner's data can be read, so keep a copy of it somewhere safe.

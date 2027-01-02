@@ -51,6 +51,9 @@ def site_score(host: str, name: str) -> float:
     return 0.8 if len(initials) >= 3 and (core.startswith(initials) or core in (f"hk{initials}", f"{initials}hk")) else 0  # hkbea.com for The Bank of East Asia
 
 
+_TECHNICAL = re.compile(r"(^|[.-])(api|cdn\d*|static|media|files?|doc|docs|download|downloads|assets?|img|images?|upload|uploads|storage|oss|cos|s3|fds)[.-]", re.I)  # Places that hold files, not a site for people
+
+
 def find_website(ctx: "Context") -> str | None:
     """The company's own site, if a search finds one that carries its name, and a page of it that names the company or its stock code.
 
@@ -78,9 +81,13 @@ def find_website(ctx: "Context") -> str | None:
             unlike.append(home_of(host))
         if score >= 0.5 and named:
             ranked[host] = max(ranked.get(host, 0), score + (0.1 if code and re.search(rf"(?<!\d)0*{code}\s*\.?\s*HK|(stock|share)\s+code\W+0*{code}(?!\d)", said, re.I) else 0))
-    best = max(ranked, key=ranked.get, default=None)
+    best = max(ranked, key=lambda host: (ranked[host] >= 0.6 and not _TECHNICAL.search(host), ranked[host]), default=None)  # A site for people before a file server
     if best and ranked[best] >= 0.6:
-        return f"www.{home_of(best)}" if best.split(".")[0] in ("static", "media", "cdn", "files", "doc", "download") else best
+        if not _TECHNICAL.search(best):
+            return best
+        labels = best.split(".")
+        plain = [".".join(labels[place:]) for place in range(len(labels)) if site_score(".".join(labels[place:]), company.legal_name) >= 0.5]
+        return _from_wikidata(ctx) or f"www.{plain[-1]}"  # The reports of Xiaomi lie on cnbj1.fds.api.xiaomi.com, which has no page that lists them
     return _from_wikidata(ctx) or next((f"www.{home}" for home in dict.fromkeys([*unlike[:4], *_likely_homes(company.legal_name)]) if _calls_itself(ctx, home, company.legal_name)), None)
 
 

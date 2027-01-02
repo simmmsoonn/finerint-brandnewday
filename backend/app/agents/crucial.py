@@ -164,7 +164,7 @@ _WHOLE = re.compile(rf"(?:total\s+(?:number\s+of\s+)?issued\s+(?:ordinary\s+)?sh
 
 
 # The note on earnings per share: "Weighted average number of outstanding ordinary shares (thousand shares) 25,656,635"
-_AVERAGE = re.compile(r"weighted\s+average\s+number\s+of\s+(?P<words>[^\d]{0,140}?)(?P<number>\d{1,3}(?:,\d{3})+|\d{2,6}(?:\.\d+)?)(?![\d,])", re.I)
+_AVERAGE = re.compile(r"weighted\s+average\s+number\s+of\s+(?P<words>[^\d]{0,140}?)(?P<number>\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d{2,6}(?:\.\d+)?)(?![\d,])", re.I)
 
 
 def _average_count(pages: list[Any]) -> tuple[int, int] | None:
@@ -174,8 +174,8 @@ def _average_count(pages: list[Any]) -> tuple[int, int] | None:
         for match in _AVERAGE.finditer(page.text):
             near = f"{page.text[max(0, match.start() - 400): match.start()]} {match['words']}"
             units = 1_000_000 if re.search(r"\(?in\s+millions?|million\s+shares|[’']?m\s+shares", match["words"], re.I) else 1000 if re.search(r"thousand|[’'‘`]\s*000", match["words"], re.I) else 1
-            if units == 1 and len(match["number"].replace(",", "")) < 9:
-                units = 1000 if re.search(r"thousand\s+shares|number\s+of\s+shares\s*\(?[’'‘`]\s*000", near, re.I) else 0
+            if units == 1 and len(match["number"].split(".")[0].replace(",", "")) < 9:  # The unit stands above the table, as in New World's "Number of shares (million)"
+                units = 1000 if re.search(r"thousand\s+shares|number\s+of\s+shares\s*\(?[’'‘`]\s*000", near, re.I) else 1_000_000 if re.search(r"number\s+of\s+shares\s*\(?\s*(in\s+)?millions?|million\s+shares", near, re.I) else 0
             if units:
                 found.append((int(Decimal(match["number"].replace(",", "")) * units), page.number))
     return found[0] if found else None

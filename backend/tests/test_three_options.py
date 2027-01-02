@@ -18,7 +18,7 @@ from app.tools.own_site import find_website, own_reports
 from app.rules.figures import SourceInfo, build_history, fact_amount
 from app.rules.startup import startup_ratios
 from app.tools.records import _without_examples
-from app.tools.services import Filing, Wikidata
+from app.tools.services import Filing, SearchHit, Wikidata
 from app.tools.statements import cash_notes, filing_figures, lease_notes, share_counts, statement_figures
 
 from .builders import fact
@@ -324,3 +324,23 @@ def test_a_plan_names_nobody_from_memory():
     assert _without_examples("Are the founders' (e.g. Philip Ching, Zack Li) experience and key claims proven?", known) == "Are the founders' experience and key claims proven?"
     assert _without_examples("How much revenue (e.g. CircleDNA) is signed?", known) == "How much revenue (e.g. CircleDNA) is signed?"
     assert _without_examples("Do the unit economics work (gross margin per test)?", known) == "Do the unit economics work (gross margin per test)?"
+
+
+# ------------------------------------------------------------------ with live web search, 2 January 2027
+def test_a_file_server_is_not_the_companys_website(store):
+    """The search gave cnbj1.fds.api.xiaomi.com. Nothing lists reports there, so the newest annual report in the case was of 2019."""
+    xiaomi = Company(legal_name="Xiaomi Corporation", stock_code="1810.HK", listed_on_hkex=True, confirmed_by_user=True)
+    hits = [SearchHit("Xiaomi Corporation 2019 annual report", "https://cnbj1.fds.api.xiaomi.com/company/2019.pdf", "Xiaomi Corporation Stock Code: 1810", None)]
+    front = web({"https://www.mi.com/": httpx.Response(200, html="<title>Xiaomi Corporation</title>")})
+    case = store.add_case(make_case(company=xiaomi))
+    assert find_website(make_context(store, case, search=FakeSearch(hits), wikidata=wikidata(listed("1810", claim("https://www.mi.com"))), web=front)) == "www.mi.com"
+    assert find_website(make_context(store, case, search=FakeSearch(hits), wikidata=wikidata(), web=web({}))) == "www.xiaomi.com"
+    people = [SearchHit("Xiaomi Corporation investors", "https://ir.xiaomi.com/reports", "Xiaomi Corporation Stock Code: 1810", None)]
+    assert find_website(make_context(store, case, search=FakeSearch([*hits, *people]), wikidata=wikidata(), web=web({}))) == "ir.xiaomi.com"
+
+
+def test_shares_in_millions_with_the_unit_above_the_table(store):
+    """New World prints "Number of shares (million)" and then 2,516.6. A wrong number made the whole company worth HKD 87.9 million."""
+    note = "Number of shares (million)\n2026 2025\nWeighted average number of shares for calculating\nbasic and diluted losses per share 2,516.6 2,516.6"
+    wrong = "As at 30 June 2026, the total number of issued shares held by the trust was 34,812,500"
+    assert share_count(store, shares_case(store, wrong, note)).count == "2516600000"
