@@ -49,9 +49,9 @@ Why Techtronic moves: the combined code finds the change in working capital of b
 
 ## 4. Tests
 
-- Backend: 1,767 of 1,769 pass on a clean copy. The other two are login tests (see below). All tests of both sides are kept. Yohanes replaced one of them (`test_the_long_note_is_gone`) with a stricter one.
+- Backend: all 1,769 pass. All tests of both sides are kept. Yohanes replaced one of them (`test_the_long_note_is_gone`) with a stricter one.
 - Web app: 104 pass, and the types are clean.
-- **Not really tested yet:** the login. Yohanes's version needs two new packages, `limits` and `zxcvbn`, that aren't on this Mac. Simple stand-ins took their place, and two login tests fail with them.
+- Login: tested with the real packages `limits` 5.8.0 and `zxcvbn` 4.5.0. Everybody who runs the backend has to install the requirements again, or it won't start.
 - **Not tested:** a new run with AI. The stored runs only test the reading and the calculation.
 
 ## 5. To decide together
