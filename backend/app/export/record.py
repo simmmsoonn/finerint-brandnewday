@@ -652,6 +652,10 @@ class Builder:
         if shown:
             cells = [[f"{e(ratio.name)}{', estimate' if ratio.estimate else ''}<br>{e(self._as_at(ratio))}".removesuffix("<br>"), f"<b>{e(self._result(ratio))}</b>", LEVELS[ratio.level] if ratio.level else "–", " ".join(filter(None, [" ".join(map(self.words, said.get(ratio.id, []))), e(self._meaning(ratio))]))] for ratio in shown]
             made += [_table("The ratios that matter", [("Check", 26), ("Result", 15), ("Level", 13), ("What it means", 46)], cells), _note(f"{e(stop(self.verdict.review_status))} The appendix shows how each one is worked out.")]
+        added, whole = (next((ratio for ratio in base if ratio.code == code and ratio.value is not None), None) for code in ("INTANGIBLES_IMPAIRED", "EBITDA"))
+        if added and whole:  # Dixon and Hans, 2 January 2027: it counts as a loss without cash, but the reader has to see it
+            without = whole.model_copy(update={"value": format(left := D(whole.value) - D(added.value), "f"), "display": f"{left:,.2f}"})
+            made.append(_p(f"<b>Impairment of intangibles: {e(self._result(added))}.</b> It is added back to EBITDA, because it used no cash, but it can mean that an investment failed. EBITDA is {e(self._result(whole))} with it added back, and {e(self._result(without))} without."))
         if missing := list(dict.fromkeys(ratio.name for ratio in base if ratio.result == "not_found")):
             made.append(_p(f"Not found: {e(', '.join(missing))}. A figure that they need isn’t in the sources."))
         made += [_p(re.sub(r"\d{4}-\d\d-\d\d", lambda found: short_date(date.fromisoformat(found[0])), plain(text))) for text in self.data.left_out]
@@ -722,7 +726,7 @@ class Builder:
         valuation = self.data.valuation
         if not valuation or not valuation.methods:
             lacking = f" Missing: {e('; '.join(valuation.missing))}." if valuation and valuation.missing else ""
-            return [_p(f"Not found. The shares couldn’t be valued, so there is no estimated value, return or target price, and no chart.{lacking}")]
+            return [_p(f"Not found. The shares couldn’t be valued, so there is no estimated value, return or target price, and no chart.{lacking}"), *self._unchecked_value()]
         rule, money_ = config()["equity"]["dcf"], e(valuation.currency or "")
         step = _round(rule["bear_bull_points"] * 100)
         cells, growth = [], {"bear": f"First-year growth {step} points lower", "base": "Growth as in our rule", "bull": f"First-year growth {step} points higher"}
@@ -748,10 +752,20 @@ class Builder:
             made.append(_table("What happens if the main assumptions change", [("Change", 50), ("Value", 25), ("Yearly return", 25)], [[e(name), f"{money_} {_each(value)}", back(value)] for name, value in change if value]))
             if dcf.growth_the_price_needs:
                 made.append(_p(f"<b>What the price expects.</b> Today’s price needs sales to change by about {_percent(dcf.growth_the_price_needs)} in the first year. Last year they changed by {_percent(dcf.last_growth)}."))
+        made += self._unchecked_value()
         made += [_p(f"<b>12-month target.</b> {text}") for text in [self._target()] if text]
         if valuation.second_look:
             made.append(_p(f"<b>A second look.</b> {plain(valuation.second_look)}"))
         return made
+
+    def _unchecked_value(self) -> list[Item]:
+        """The 8% floor stands in for a missing cost of equity, and it can make a share look too cheap."""
+        valuation = self.data.valuation
+        if not valuation or not (shown := valuation.unchecked):
+            return []
+        money_, used = e(valuation.currency or ""), next((method.value for method in valuation.methods if method.name == shown.method), None)
+        return [_p(f"<b>At an unchecked rate.</b> No checked source gives the cost of equity{f', so our minimum of {_percent(valuation.required_return)} is used' if used and valuation.required_return else ''}. Web pages that nobody has checked give {_percent(shown.cost_of_equity)}. "
+                   f"At that rate, one share would be worth {money_} {_each(shown.value)}{f' instead of {money_} {_each(used)}' if used else ''}. This is only shown. It never counts in the decision.")]
 
     def _target(self) -> str:
         target = self.data.valuation.target if self.data.valuation else None

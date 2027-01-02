@@ -218,7 +218,7 @@ def equity_ratios(history: History, intake: Intake) -> list[Ratio]:
     else:
         add("E3", gains / before_tax if gains and before_tax else None)
         if gains and cash and profit:
-            losses = plus(get("impairment_losses"), get("one_off_losses"))
+            losses = plus(get("impairment_losses"), get("impairment_of_intangibles"), get("one_off_losses"))
             underlying = profit - gains + losses if losses else profit - gains
             if grade("E3", (gains / before_tax).value) == "high" if before_tax else False:
                 if underlying.value > 0:
@@ -314,6 +314,7 @@ class Valuation:
     price_date: date | None = None
     price_given: bool = False  # The user gave the price, so it has no stored source
     yearly: list[dict[str, Any]] = field(default_factory=list)  # What the return means after 1, 2 and 3 years, for each method (A4.7). Display only
+    unchecked: dict[str, Any] | None = None  # The leading method at a cost of equity from web pages that nobody has checked. Display only
     dcf: dict[str, Decimal] = field(default_factory=dict)  # Discount rate, growth and the values at other rates, for the report
 
 
@@ -324,7 +325,7 @@ def describe_valuation(valuation: Valuation) -> dict[str, Any]:
     return {"currency": valuation.price_currency or None, "price": text(price.value) if price else None, "price_date": str(valuation.price_date) if valuation.price_date else None, "price_fact_ids": list(price.facts) if price else [], "price_given_by_user": valuation.price_given,
             "leading_method": valuation.source, "expected_return": text(valuation.expected_return), "required_return": text(valuation.required_return), "required_is_estimate": valuation.required_is_estimate, "bear_return": text(valuation.bear_return),
             "methods": [{"name": method.name, "value": text(method.value), "cases": {name: text(value) for name, value in method.cases.items()}, "fact_ids": list(method.facts), "notes": list(method.notes)} for method in valuation.methods],
-            "methods_agree": valuation.agree, "dcf": {name: text(value) for name, value in valuation.dcf.items()}, "yearly": valuation.yearly, "missing": list(valuation.missing), "limits_confidence": list(valuation.caps_confidence), "notes": list(valuation.notes), "second_look": valuation.second_look or valuation.hold_because, "target": valuation.target}
+            "methods_agree": valuation.agree, "dcf": {name: text(value) for name, value in valuation.dcf.items()}, "unchecked": valuation.unchecked, "yearly": valuation.yearly, "missing": list(valuation.missing), "limits_confidence": list(valuation.caps_confidence), "notes": list(valuation.notes), "second_look": valuation.second_look or valuation.hold_because, "target": valuation.target}
 
 
 def standing(value: Decimal, price: Decimal) -> str:
@@ -773,7 +774,20 @@ def target_price(history: History, intake: Intake, out: Valuation, returns: dict
             "dividends": text(paid) if dividend else None, "note": "An estimate, not a proven forecast" + ("" if dividend else ". Dividends weren't found, so none are taken off")}
 
 
-def value_shares(history: History, intake: Intake, *, financial: bool = False, suspended: bool = False) -> Valuation:
+def _at_unchecked_rate(history: History, intake: Intake, base: Base, price: Fig, rate: Decimal, out: Valuation, *, financial: bool) -> None:
+    """The same method at the cost of equity that stands only on web pages. The 8% floor can make a share look too cheap, so the reader sees both. It never counts."""
+    cost, apart = Fig(rate, (), True), Valuation()
+    required = max(rate, config()["equity"]["minimum_rate"])
+    found = fair_price_to_book(history, intake, cost, price, required, apart) if financial else dcf_method(history, intake, base, price, cost, required, apart)
+    if found is None:
+        return
+    method = found[0]
+    out.unchecked = {"method": method.name, "cost_of_equity": format(rate, "f"), "value": format(method.value, "f"), "yearly_return": format(found[1], "f")}
+    _add_value(out, make_ratio("VALUE", Fig(method.value, method.facts, True), name=f"Value per share: {method.name.lower()}", unit="currency", formula=method.name, variant="at an unchecked cost of equity", sets_level=False,
+                               notes=(f"At a cost of equity of {(rate * 100).quantize(Decimal('0.1'))}%, from web pages that nobody has checked. It is only shown, and it never counts in the result",)))
+
+
+def value_shares(history: History, intake: Intake, *, financial: bool = False, suspended: bool = False, unchecked_rate: Decimal | None = None) -> Valuation:
     figures, rule = history.current, config()["equity"]
     out = Valuation(price=share_price(figures, intake), agree=True, price_currency=price_currency(history, intake), price_date=price_day(history, intake), price_given=bool(intake.share_price))
     if out.price is None or out.price.value <= 0:
@@ -814,6 +828,8 @@ def value_shares(history: History, intake: Intake, *, financial: bool = False, s
         if peers := peer_method(history, intake, base, price, out):
             candidates.append((peers, yearly_return(peers.value, price.value, required), None))
 
+    if equity_cost is None and unchecked_rate:
+        _at_unchecked_rate(history, intake, base, price, unchecked_rate, out, financial=financial)
     unknown_rate = exchange(history, intake) is None
     if unknown_rate:
         out.notes.append(f"Not found: {missing_rate(history, intake)}. The accounts can't be compared with the share price without it")
@@ -850,8 +866,11 @@ def value_shares(history: History, intake: Intake, *, financial: bool = False, s
     return out
 
 
+def _add_value(out: Valuation, made: Ratio) -> None:
+    """Like the price, not like the accounts. A live report called a value in Hong Kong dollars "RMB 864.40"."""
+    out.ratios.append(made.model_copy(update={"display": f"{out.price_currency} {made.display}", "notes": [f"In {out.price_currency} a share, like the share price", *made.notes]}) if out.price_currency else made)
+
+
 def _list_values(out: Valuation) -> None:
     for method in out.methods:
-        made = make_ratio("VALUE", Fig(method.value, method.facts, False, method.notes), name=f"Value per share: {method.name.lower()}", unit="currency", formula=method.name, variant=method.name, sets_level=False)
-        # Like the price, not like the accounts. A live report called a value in Hong Kong dollars "RMB 864.40"
-        out.ratios.append(made.model_copy(update={"display": f"{out.price_currency} {made.display}", "notes": [f"In {out.price_currency} a share, like the share price", *made.notes]}) if out.price_currency else made)
+        _add_value(out, make_ratio("VALUE", Fig(method.value, method.facts, False, method.notes), name=f"Value per share: {method.name.lower()}", unit="currency", formula=method.name, variant=method.name, sets_level=False))

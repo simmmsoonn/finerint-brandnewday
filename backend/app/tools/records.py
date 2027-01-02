@@ -22,13 +22,14 @@ from ..rules.claims import bare_claim
 from .base import Arguments, ToolProblem, clipped, tool
 from .companies import fill_in, same_record
 from .services import has_id_number
+from .statements import INTANGIBLES_ROW
 
 if TYPE_CHECKING:
     from ..agents.context import Context
 
 _CURRENCIES = {"CNY": "RMB", "RMB": "RMB", "¥": "RMB", "US$": "USD", "$": "USD", "USD": "USD", "HK$": "HKD", "HKD": "HKD"}
 # Shown in brackets as money going out, but kept as positive amounts.
-_POSITIVE = {"capital_spending", "maintenance_capex", "impairment_losses", "one_off_losses", "one_off_losses_no_cash", "lease_payments", "dividends_paid", "dividends_and_distributions", "cost_of_sales", "interest_expense", "cash_tax",
+_POSITIVE = {"capital_spending", "maintenance_capex", "impairment_losses", "impairment_of_intangibles", "one_off_losses", "one_off_losses_no_cash", "lease_payments", "dividends_paid", "dividends_and_distributions", "cost_of_sales", "interest_expense", "cash_tax",
              "depreciation_amortisation", "short_term_debt", "long_term_debt", "total_debt_reported", "short_term_borrowings", "long_term_borrowings", "total_liabilities", "current_liabilities", "interest_capitalised", "unrealised_bond_losses", "interest_paid", "interest_received", "debt_due_by_year", "principal_due_12m", "debt_repayable_on_demand", "on_demand_due_after_12m", "one_off_gains_after_tax", "latest_quarter_one_off_gains"}
 
 
@@ -200,6 +201,16 @@ def _covenant_named(words: str, item: str) -> str | None:
     return next((name for name, pattern in _COVENANT_WORDS.items() if name != item and re.search(pattern, words, re.I)), None)
 
 
+def _check_write_off(args: "SaveFact", value: str) -> None:
+    """Impairment of intangibles has a name of its own, so the report can show it apart and no rule adds it back twice."""
+    rows = [f"{part.label} {part.quote}" for part in args.parts] or [row for row in args.quote.split("\n") if number_in_quote(value, row)] or [args.quote]
+    label = lambda row: re.sub(r"[\d,().–—-]+$", "", " ".join(row.split())).strip()  # noqa: E731
+    if args.item in ("impairment_losses", "one_off_losses", "one_off_losses_no_cash") and any(re.fullmatch(INTANGIBLES_ROW, label(row), re.I) for row in rows):
+        raise ToolProblem("This row is an impairment or write-off of intangibles. Save it apart, as impairment_of_intangibles, and leave it out of this figure. Code adds both back to EBITDA")
+    if args.item == "impairment_of_intangibles" and any(re.search(r"amorti[sz]ation", row, re.I) for row in rows):
+        raise ToolProblem("This row also holds amortisation, so it already counts as depreciation_amortisation. Save it there, as one of the parts, and don't save it a second time")
+
+
 @tool("save_fact", "Saves one fact with its page and an exact quote. Refused if the quote isn't on the page, the number isn't in the quote, or the document is newer than the cut-off date.", SaveFact)
 def save_fact(ctx: "Context", agent: str, args: SaveFact) -> dict[str, Any]:
     _question(ctx, args.question_id)
@@ -256,6 +267,7 @@ def save_fact(ctx: "Context", agent: str, args: SaveFact) -> dict[str, Any]:
         if args.item == "dividend_per_share" and _SPECIAL.search(args.quote) and not _NORMAL.search(args.quote):
             raise ToolProblem("This is a special dividend, which may never come again. Save it as special_dividend_per_share, and look for the ordinary one for dividend_per_share")
         _check_meaning(args)
+        _check_write_off(args, value)
         if args.item == "undrawn_committed_lines" and args.period_end and (ends := _line_ends(args.quote, value)) and ends <= args.period_end + timedelta(days=366):
             raise ToolProblem(f"This bank line ends on {ends}, within 12 months after {args.period_end}, so it can't count as cash for that year. Save it as a fact in words with its end date, and save only lines that run longer as undrawn_committed_lines")
         if args.item == "interest_expense" and not args.parts and re.search(r"\bnet\s+(finance|interest|financial)\s+(costs?|expenses?)", args.quote, re.I) and (place := _interest_rows(ctx, args.page_id)):

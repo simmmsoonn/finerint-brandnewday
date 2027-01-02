@@ -2075,6 +2075,20 @@ export interface components {
             /** Note */
             note?: string | null;
         };
+        /**
+         * UncheckedRate
+         * @description What one share would be worth at the cost of equity from web pages that nobody has checked. Shown beside the 8% floor, and never counted.
+         */
+        UncheckedRate: {
+            /** Method */
+            method: string;
+            /** Cost Of Equity */
+            cost_of_equity: string;
+            /** Value */
+            value: string;
+            /** Yearly Return */
+            yearly_return: string;
+        };
         /** Update */
         Update: {
             details?: components["schemas"]["Details"];
@@ -2235,6 +2249,7 @@ export interface components {
             /** Methods Agree */
             methods_agree: boolean;
             dcf: components["schemas"]["DcfDetails"] | null;
+            unchecked?: components["schemas"]["UncheckedRate"] | null;
             target?: components["schemas"]["TwelveMonthTarget"] | null;
             /** Yearly */
             yearly?: components["schemas"]["YearlyTable"][];

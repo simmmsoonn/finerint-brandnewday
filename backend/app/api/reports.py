@@ -121,6 +121,14 @@ class DcfDetails(BaseModel):
     second_look_return: str | None = None
 
 
+class UncheckedRate(BaseModel):
+    """What one share would be worth at the cost of equity from web pages that nobody has checked. Shown beside the 8% floor, and never counted."""
+    method: str
+    cost_of_equity: str
+    value: str
+    yearly_return: str
+
+
 class TwelveMonthTarget(BaseModel):
     """The 12-month target price, or why there is none. It never changes the decision. Prices are per share in `currency`, and differences are fractions."""
     kind: Literal["single", "range", "none"]
@@ -156,6 +164,7 @@ class ValuationView(BaseModel):
     methods_needed: int
     methods_agree: bool
     dcf: DcfDetails | None
+    unchecked: UncheckedRate | None = None  # Only if the cost of equity wasn't found in a checked source, and web pages give one
     target: TwelveMonthTarget | None = None  # Null for older runs
     yearly: list[YearlyTable] = Field(default_factory=list)  # Empty for older runs, and without a usable price or value
     second_look: str | None = None  # Why a second result makes this a Hold at best

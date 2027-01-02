@@ -416,6 +416,7 @@ def build_history(facts: list[Fact], sources: dict[str, SourceInfo], company: st
     _runway_figures(history, usable, choose)
     _newest_at_a_date(history, usable, choose)
     _part_years(history, usable)
+    _intangibles_once(history, usable)
     ends_of = {fact.id: fact.period_end for fact in usable}
     used_date = history.current.balance_date or history.current.period_end
     for item in ("funds_raised_after_year_end", "funds_raised_as_shares", "debt_repaid_after_year_end"):
@@ -516,7 +517,8 @@ _ANY_LENGTH = {"monthly_net_burn", "net_burn_period", "new_recurring_revenue_per
                "sales_marketing_spend", "capex_next_12m", "dividends_and_distributions", *_QUARTER}
 _CORE_FLOWS = ("revenue", "operating_profit", "depreciation_amortisation", "adjusted_ebitda", "interest_expense", "net_profit", "operating_cash_flow", "capital_spending", "income_tax_expense")  # Not cash_tax: a half-year's shortened cash flow statement rarely has that line
 _SAME_DEBT = {"short_term_debt": "short_term_borrowings", "short_term_borrowings": "short_term_debt", "long_term_debt": "long_term_borrowings", "long_term_borrowings": "long_term_debt"}
-_ONE_OFF_LOSSES = ("one_off_losses_no_cash", "impairment_losses")  # Losses that are added back to EBITDA
+_IMPAIRMENTS = ("impairment_losses", "impairment_of_intangibles")
+_ONE_OFF_LOSSES = ("one_off_losses_no_cash", *_IMPAIRMENTS)  # Losses that are added back to EBITDA
 _ONE_DATE = ("cash_unrestricted", "short_term_debt", "short_term_borrowings", "long_term_debt", "long_term_borrowings", "total_equity", "total_assets")
 
 
@@ -619,6 +621,36 @@ def _sits_below(usable: list[Fact], choose, span: tuple[date, date], loss: Fig) 
     return operating.value - before_tax.value - abs(interest.value) >= loss.value * Decimal("0.9")
 
 
+_LOST = re.compile(r"impair|write-?\s?off|written[- ]?off", re.I)
+_INTANGIBLE = re.compile(r"intangible|software|development (cost|expenditure)|trade ?mark|patent|licen[cs]e", re.I)
+_OTHER_ASSET = re.compile(r"property|plant|equipment|right-of-use|goodwill|\bland\b|lease|building|construction|mining|vessel|aircraft|stores?\b", re.I)
+
+
+def _holds_intangibles(fact: Fact) -> bool:
+    """True if this figure already has the write-off of intangibles in it, or could have it because its row names no kind of asset."""
+    if fact_amount(fact) == 0:
+        return False
+    rows = [f"{part.label} {part.quote}" for part in fact.parts] or fact.quote.split("\n")
+    lost = [row for row in rows if _LOST.search(row)]
+    if fact.item == "depreciation_amortisation":  # Such as "Amortisation/write-off of intangible assets"
+        return any(_INTANGIBLE.search(row) or not _OTHER_ASSET.search(row) for row in lost)
+    return any(_INTANGIBLE.search(row) for row in lost) or not any(_OTHER_ASSET.search(row) for row in rows)
+
+
+def _intangibles_once(history: History, usable: list[Fact]) -> None:
+    """Impairment of intangibles is added back once. If another figure already holds it, or may hold it, the careful choice is to leave it out."""
+    item, by_id = "impairment_of_intangibles", {fact.id: fact for fact in usable}
+    for figures in {id(each): each for each in filter(None, (history.current, *history.earlier, history.full_year, history.part_now, history.part_before))}.values():
+        held = figures.values.get(item)
+        if held is None or held.value <= 0:
+            continue
+        inside = next((other for other in ("depreciation_amortisation", "impairment_losses", "one_off_losses_no_cash") if other in figures.values and any(_holds_intangibles(by_id[fact]) for fact in figures.values[other].facts if fact in by_id)), None)
+        if inside:
+            del figures.values[item]
+            if figures is history.current:
+                history.notes.append(f"Impairment of intangibles isn't added back apart, because {inside.replace('_', ' ')} already has it in it, or may have it")
+
+
 def _last_twelve_months(history: History, usable: list[Fact], kinds: dict, choose, year_end: date | None) -> None:
     """Latest year + latest part-year - same part of last year (A2.1 #2). Used only if every main figure allows it."""
     if year_end is None:
@@ -684,7 +716,7 @@ def _twelve_months_to(end: date, parts: list[Fact], history: History, usable: li
             elif held.value:
                 left = held.noted(f"{item} holds the loss of the last full year. No source shows how much of it is older than 12 months")
             updated[item] = left + now_part if now_part else left
-        elif now_part and (item == "impairment_losses" or _wont_repeat(usable, now_part)):
+        elif now_part and (item in _IMPAIRMENTS or _wont_repeat(usable, now_part)):
             updated[item] = now_part
         elif now_part:  # No source says that it won't repeat, so it is shown beside the ratios that decide
             history.part_year_loss = now_part

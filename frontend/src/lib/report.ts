@@ -439,7 +439,8 @@ export function valuationOf(view: ReportView): Valuation | null {
         { label: "If sales don't grow at first", value: money(cents(dcf.value_without_growth), currency), note: compared(dcf.value_without_growth) },
       ]
     : [];
-  const { target } = saved;
+  const { target, unchecked } = saved;
+  if (unchecked) tiles.push({ label: `At an unchecked cost of equity of ${percentOf(unchecked.cost_of_equity)}`, value: money(cents(unchecked.value), currency), note: "From web pages that nobody has checked. It never counts" });
   const change = (part: string) => `${Number(part) > 0 ? "+" : ""}${percentOf(part)} against today's price`;
   if (target?.kind === "single" && target.price) tiles.unshift({ label: "12-month target price", value: money(target.price, currency), note: `${change(target.difference![0]!)}. An estimate` });
   if (target?.kind === "range" && target.low && target.high) tiles.unshift({ label: "12-month target range", value: `${money(target.low, currency)} to ${money(target.high, currency)}`, note: "The methods disagree, so there is no single target" });

@@ -108,19 +108,28 @@ def is_secured(case: Case) -> bool:
 _NO_SECURITY = re.compile(r"(no|none|nil|without|non)\b[\s-]*(any\s+)?(security|collateral|guarantee|secured|offered|provided|applicable|at all|unsecured|[,;.]|\s)*|unsecured( loan| facility)?|clean( loan)?|n/?a|not (secured|applicable|offered|provided|available)|無|无|沒有|没有|無抵押|无抵押", re.I)
 
 
-def _unchecked_rate(evidence: Evidence) -> str | None:
-    """What the cost of equity would be with figures that stand only on web pages. They never count in the result, but "wasn't found" would be wrong."""
-    found: dict[str, Fact] = {}
+def _web_page_rates(evidence: Evidence) -> dict[str, Decimal]:
+    """The parts of the cost of equity that stand only on web pages that nobody has checked."""
+    found: dict[str, Decimal] = {}
     for fact in evidence.facts:
         document = evidence.documents.get(fact.page_id)
         if fact.item in ("beta", "risk_free_rate", "equity_risk_premium") and fact.value is not None and document and document.tier == "D":
-            found[fact.item] = fact
+            found[fact.item] = fact_amount(fact)
+    return found
+
+
+def _unchecked_cost(evidence: Evidence) -> Decimal | None:
+    found = _web_page_rates(evidence)
+    return found["risk_free_rate"] + found["beta"] * found["equity_risk_premium"] if len(found) == 3 else None
+
+
+def _unchecked_rate(evidence: Evidence) -> str | None:
+    """What the cost of equity would be with figures that stand only on web pages. They never count in the result, but "wasn't found" would be wrong."""
+    found = _web_page_rates(evidence)
     if "beta" not in found:
         return None
-    share = lambda name: fact_amount(found[name])  # noqa: E731
-    words = f"The beta ({share('beta').normalize():f}) stands only on a web page that nobody has checked, so the cost of equity isn't used and the return can't be shown to be high enough"
-    if len(found) == 3:
-        rate = share("risk_free_rate") + share("beta") * share("equity_risk_premium")
+    words = f"The beta ({found['beta'].normalize():f}) stands only on a web page that nobody has checked, so the cost of equity isn't used and the return can't be shown to be high enough"
+    if rate := _unchecked_cost(evidence):
         words += f". With the unchecked figures it would be about {(rate * 100).quantize(Decimal('0.1'))}% a year"
     return words
 
@@ -305,7 +314,7 @@ def _calculate(evidence: Evidence, prefer: tuple[str, ...] = ()) -> Results:
     if case.goal == "lender" and kind == "ordinary":
         exception = _lender_tests(evidence, inputs, history, ratios, assumptions, base, requested, stopped=stopped)
     if case.goal == "equity":
-        valuation = value_shares(history, intake, financial=kind != "ordinary", suspended=suspended)
+        valuation = value_shares(history, intake, financial=kind != "ordinary", suspended=suspended, unchecked_rate=_unchecked_cost(evidence))
         ratios += valuation.ratios
         _equity_tests(inputs, valuation)
         inputs.unchecked_rate = _unchecked_rate(evidence) if inputs.required_is_estimate else None

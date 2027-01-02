@@ -25,7 +25,8 @@ figures:
   income_tax_expense: {kind: flow, text: "Income tax expense in the income statement"}
   cash_tax: {kind: flow, text: "Income tax actually paid, from the cash flow statement"}
   current_tax_charge: {kind: flow, text: "Current income tax charge for the year, without deferred tax, from the tax note"}
-  impairment_losses: {kind: flow, text: "Impairment of fixed assets, land use rights or goodwill, as a positive number. Not inventory write-downs"}
+  impairment_losses: {kind: flow, text: "Impairment of fixed assets, land use rights or goodwill, as a positive number. Not inventory write-downs, and not intangibles"}
+  impairment_of_intangibles: {kind: flow, text: "Impairment or write-off of intangible assets, such as software, development costs, trademarks and licences, as a positive number. Not goodwill, and not a row that also holds amortisation"}
   one_off_gains_in_operating_profit: {kind: flow, rare: true, text: "The part of the one-off gains that sits INSIDE operating profit, such as a released provision. 0 if they are all shown below it"}
   one_off_losses_no_cash: {kind: flow, rare: true, text: "One-off losses inside operating profit that used no cash, and that a source says won't repeat, as a positive number. Not impairments"}
   one_off_gains: {kind: flow, text: "One-off gains, such as a gain on deconsolidation, on a disposal or on buying another bank"}

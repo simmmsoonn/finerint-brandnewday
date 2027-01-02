@@ -25,6 +25,9 @@ _ROW = re.compile(rf"^(?P<label>[^\d]*?[A-Za-z)][^\d]*?)\s+(?:(?:\d{{1,2}}(?:\([
 # What the business wrote off on its assets. Writing off the costs of a loan is interest, and a grant or a discount is income
 _WRITTEN_OFF_ROW = (r"(?!.*\b(grants?|income|discounts?|premiums?|subsid\w+|fees?|(?<!development )(?<!software )costs?)\b)"
                     r"(?!.*\bamorti[sz]ation\b.*\b(finance|interest|issue|issuance|loans?|borrowings?|facilit(y|ies)|notes?(?!\s*\d)|bonds?|debts?|(bank|arrangement|upfront) charges?)\b)(total )?(depreciation|amorti[sz]ation)\b.*")
+# A row about intangibles alone. One that also holds amortisation, goodwill or fixed assets can't be split
+INTANGIBLES_ROW = (r"(?!.*\b(amorti[sz]ation|goodwill|property|plant|equipment|right-of-use|revers\w+|receivables?|inventor(y|ies)|gains?)\b)(?=.*\b(impairments?|impaired|write-?\s?offs?|written[- ]?off)\b)"
+                   r"(?=.*\b(intangibles?|software|development (costs?|expenditures?)|trade ?marks?|patents?|licen[cs]es?)\b).*")
 # (statement, section or None, pattern of the label, figure name). The first that fits wins.
 _LINES: tuple[tuple[str, str | None, str, str], ...] = (
     ("income", None, r"(operating|total|net|total operating|total net)?\s*revenues?|turnover", "revenue"),
@@ -57,7 +60,7 @@ _LINES: tuple[tuple[str, str | None, str, str], ...] = (
 # Figures that many Hong Kong companies print in several rows without a total. Code adds the rows of one statement up.
 _PARTS: tuple[tuple[str, str, str], ...] = (
     ("financing activities", r"(interim |final |special )?(dividends?|distributions?) (paid|made)?.*(?<!received)", "dividends_and_distributions"),
-    ("operating activities", _WRITTEN_OFF_ROW, "depreciation_amortisation"),
+    ("operating activities", _WRITTEN_OFF_ROW, "depreciation_amortisation"), ("operating activities", INTANGIBLES_ROW, "impairment_of_intangibles"),
     ("investing activities", r"((purchases?|additions?|payments?|acquisitions?|prepayments?) (of|to|for|on)( the)?( (purchases?|acquisitions?|additions?) (of|to))?( obtaining)? (?!.*(subsidiar|associate|joint venture|business|financial|investments?\b))(.*(property|plant|equipment|construction[- ]in[- ]progress|intangible|land use|leasehold land|right-of-use|software|investment propert)).*|capital expenditures?( paid)?)", "capital_spending"),
 )
 # Money that customers paid in advance stands among the current and among the non-current liabilities. Only both together are the figure
@@ -462,16 +465,17 @@ def _compare(found: dict[tuple[str, date], Line]) -> None:
 _RECONCILED = re.compile(r"(\(?(profit|loss|gain)\)?\s*/?\s*)+(before|for the)\b.*", re.I)
 _TO_CASH = re.compile(r"(net )?cash (flows? )?(generated|used|inflow|from|\(used)\b.*\boperati(ons|ng activities).*", re.I)
 _WRITTEN_OFF = re.compile(_WRITTEN_OFF_ROW, re.I)
+_INTANGIBLES = re.compile(INTANGIBLES_ROW, re.I)
 
 
 def depreciation_in_notes(pages: list[tuple[str, str]], lines: list[Line]) -> list[Line]:
-    """Depreciation and amortisation from the note that leads from the profit to the cash from operations.
+    """Depreciation and amortisation, and impairment of intangibles, from the note that leads from the profit to the cash from operations.
 
     Many companies print it only there, in two to five rows without a total. The note proves itself: all its rows have to come to its last one.
     """
     lengths = {(line.start, line.end) for line in lines if line.start}
     rows = [(page_id, printed, plain_row(printed)) for page_id, text in pages for printed in (" ".join(row.split()) for row in text.split("\n")) if printed]
-    made: dict[date, Line] = {}
+    made: dict[tuple[str, date], Line] = {}
     two = re.compile(rf"^(?P<label>.*?[A-Za-z)].*?)\s+(?:\d{{1,2}}(?:\([a-z]+\))*\s+)?(?P<now>{_NUMBER})\s+(?P<before>{_NUMBER})$")
     for first, (_, _, row) in enumerate(rows):
         start = two.match(row)
@@ -488,7 +492,7 @@ def depreciation_in_notes(pages: list[tuple[str, str]], lines: list[Line]) -> li
             money = next(((line.currency, line.scale) for line in lines), None)
         if columns is None or None in columns or money is None:
             continue
-        running, held, label_above, done = [Decimal(0), Decimal(0)], [], [], False
+        running, held, intangibles, label_above, done = [Decimal(0), Decimal(0)], [], [], [], False
         for page_id, printed, plain in rows[first: first + 75]:
             match = two.match(plain)
             if not match:
@@ -506,18 +510,20 @@ def depreciation_in_notes(pages: list[tuple[str, str]], lines: list[Line]) -> li
                 break
             if not subtotal:
                 running = [one + other for one, other in zip(running, amounts)]
-                if name := next((words for words in (label, full) if _WRITTEN_OFF.fullmatch(words)), None):
-                    source = printed if _WRITTEN_OFF.fullmatch(label) else "\n".join([*(line for line, _ in label_above), printed])
-                    held.append((name, (match["now"], match["before"]), page_id, source))
+                for wanted, into in ((_WRITTEN_OFF, held), (_INTANGIBLES, intangibles)):
+                    if name := next((words for words in (label, full) if wanted.fullmatch(words)), None):
+                        source = printed if wanted.fullmatch(label) else "\n".join([*(line for line, _ in label_above), printed])
+                        into.append((name, (match["now"], match["before"]), page_id, source))
+                        break
             label_above = []
         if not held or (not done and len(held) < 2):
             continue
-        for column, (begin, end) in enumerate(columns):
-            pieces = tuple(Piece(name, values[column].strip("()"), page_id, source) for name, values, page_id, source in held if _amount(values[column]) is not None)
-            if not pieces or end in made and made[end].check:
+        for item, rows_held, column, (begin, end) in ((item, rows_held, column, span) for item, rows_held in (("depreciation_amortisation", held), ("impairment_of_intangibles", intangibles)) for column, span in enumerate(columns)):
+            pieces = tuple(Piece(name, values[column].strip("()"), page_id, source) for name, values, page_id, source in rows_held if _amount(values[column]) is not None)
+            if not pieces or (item, end) in made and made[item, end].check:
                 continue
             total = sum(abs(_amount(piece.value)) for piece in pieces)
-            made[end] = Line("depreciation_amortisation", pieces[0].value if len(pieces) == 1 else str(total), total, *money, begin, end, pieces[0].page_id, pieces[0].row, " + ".join(piece.value for piece in pieces) if len(pieces) > 1 else None,
+            made[item, end] = Line(item, pieces[0].value if len(pieces) == 1 else str(total), total, *money, begin, end, pieces[0].page_id, pieces[0].row, " + ".join(piece.value for piece in pieces) if len(pieces) > 1 else None,
                              pieces if len(pieces) > 1 else (), "Every row of the note was read: together they lead from the profit to the cash from operations" if done else None)
     return list(made.values())
 
