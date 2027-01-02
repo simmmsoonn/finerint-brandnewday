@@ -7,6 +7,7 @@ from __future__ import annotations
 import re
 from collections import Counter
 from datetime import date
+from decimal import Decimal
 from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import BaseModel
@@ -162,6 +163,24 @@ _CAPITAL_NOTE = re.compile(rf"^\W*(?:at|balance at|as at)\s+(?:the\s+)?end\s+of\
 _WHOLE = re.compile(rf"(?:total\s+(?:number\s+of\s+)?issued\s+(?:ordinary\s+)?shares?|issued\s+share\s+capital|number\s+of\s+(?:total\s+)?(?:issued\s+)?shares(?:\s+in\s+issue)?)[^.]{{0,110}}?{_COUNT}|{_COUNT}\s+(?:ordinary\s+|issued\s+)*shares\s+(?:were\s+|are\s+)?(?:in\s+issue|issued\s+and)", re.I)
 
 
+# The note on earnings per share: "Weighted average number of outstanding ordinary shares (thousand shares) 25,656,635"
+_AVERAGE = re.compile(r"weighted\s+average\s+number\s+of\s+(?P<words>[^\d]{0,140}?)(?P<number>\d{1,3}(?:,\d{3})+|\d{2,6}(?:\.\d+)?)(?![\d,])", re.I)
+
+
+def _average_count(pages: list[Any]) -> tuple[int, int] | None:
+    """(shares, page) of the average number in issue, which the company prints beside its earnings per share. It counts every class of ordinary shares."""
+    found = []
+    for page in pages:
+        for match in _AVERAGE.finditer(page.text):
+            near = f"{page.text[max(0, match.start() - 400): match.start()]} {match['words']}"
+            units = 1_000_000 if re.search(r"\(?in\s+millions?|million\s+shares|[’']?m\s+shares", match["words"], re.I) else 1000 if re.search(r"thousand|[’'‘`]\s*000", match["words"], re.I) else 1
+            if units == 1 and len(match["number"].replace(",", "")) < 9:
+                units = 1000 if re.search(r"thousand\s+shares|number\s+of\s+shares\s*\(?[’'‘`]\s*000", near, re.I) else 0
+            if units:
+                found.append((int(Decimal(match["number"].replace(",", "")) * units), page.number))
+    return found[0] if found else None
+
+
 class ShareCount(BaseModel):
     """How many shares the company has, as its own newest report says. Price x shares stands beside the price box, so a typing mistake is easy to see (A1.2)."""
     count: str
@@ -181,6 +200,12 @@ def share_count(store: OwnerStore, case: Case) -> ShareCount | None:
         # Of several sentences the largest number is the whole: the others are holdings, grants or limits
         said = [(match[1] or match[2], page.number) for page in pages for match in _WHOLE.finditer(page.text) if not re.search(r"authori[sz]ed", match[0], re.I)]
         found = [entry for entry in note if size(entry[0]) >= max((size(number) for number, _ in said), default=0) / 2] or said
+        # A company with two classes of shares names each class by itself. Xiaomi's 4.4 billion Class A shares were taken for all its 25.8 billion, and its value was 6 times too low
+        average = _average_count(pages)
+        if average and not any(Decimal("0.6") <= Decimal(size(number)) / average[0] <= Decimal("1.7") for number, _ in found):
+            return ShareCount(count=str(average[0]), source=f"{document.title}, page {average[1]}, the average number of shares")
+        if average:
+            found = [entry for entry in found if Decimal("0.6") <= Decimal(size(entry[0])) / average[0] <= Decimal("1.7")]
         if found:
             number, place = max(found, key=lambda entry: size(entry[0]))
             return ShareCount(count=str(size(number)), source=f"{document.title}, page {place}")

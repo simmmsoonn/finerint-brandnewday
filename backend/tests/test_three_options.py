@@ -7,17 +7,18 @@ from types import SimpleNamespace
 import httpx
 import pytest
 
-from app.agents.crucial import fetch_price
+from app.agents.crucial import fetch_price, share_count
 from app.agents.intake import ASSUMPTIONS, _look_in_the_group, _said_once
 from app.agents.research import bring_own_reports, fill_statements
 from app.agents.scope import in_scope
 from app.data.net import QuotaUsed
 from app.schemas import Company
+from app.tools import call_tool
 from app.tools.own_site import find_website, own_reports
 from app.rules.figures import SourceInfo, build_history, fact_amount
 from app.rules.startup import startup_ratios
 from app.tools.services import Filing, Wikidata
-from app.tools.statements import cash_notes, filing_figures, lease_notes, statement_figures
+from app.tools.statements import cash_notes, filing_figures, lease_notes, share_counts, statement_figures
 
 from .conftest import make_case, make_questions
 from .fakes import FakeEdgar, FakeSearch, make_context, web
@@ -251,3 +252,38 @@ def test_a_start_ups_newest_cash_comes_from_its_prospectus(store):
 def test_an_unconsolidated_or_proforma_statement_is_not_read():
     page = "Unaudited pro forma condensed combined statement of financial position | x\nCONDENSED BALANCE SHEETS\n(Expressed in United States dollars)\nSeptember 30, 2021 | December 31, 2020\nTotal assets | 340,418,000 | 1,000"
     assert filing_figures([("p", page)]) == []
+
+
+# ------------------------------------------------------------------ the shares run: Xiaomi has two classes of shares
+MANDATE = "As at January 1, 2025, 2,467,437,966 new Shares were available for issue under the 2023 Share Scheme Mandate"
+AVERAGE = "13 Earnings per share\n(a) Basic\nWeighted average number of outstanding ordinary shares\n(thousand shares) 25,656,635 24,825,170\nBasic earnings per share (expressed in RMB per share) 1.62 0.95"
+
+
+def test_shares_that_may_be_issued_are_not_the_shares_in_issue():
+    """The report said that Xiaomi's share count grew by 945% in a year, and so "Sell". It grew by about 3%."""
+    assert share_counts([("p", f"Share capital\nNumber of ordinary shares\n{MANDATE}")]) == []
+    kept = share_counts([("p", "Share capital\nNumber of ordinary shares\nIssued:\nAt 31 December 2025 9,092,234,841\nAt 31 December 2024 9,162,000,000")])
+    assert [line.value for line in kept] == ["9,092,234,841", "9,162,000,000"]
+
+
+def shares_case(store, *pages):
+    case = store.add_case(make_case("equity", company=Company(legal_name="Xiaomi Corporation", stock_code="1810.HK", listed_on_hkex=True, confirmed_by_user=True)))
+    store.set_questions(case.id, make_questions("equity", status="open"))
+    store.add_document(case.id, title="Xiaomi annual report 2025", kind="filing", document_type="annual_report", tier="A", publisher="Xiaomi", origin="xiaomi", url="https://ir.mi.com/ar.pdf", published_on=date(2026, 4, 28), content=b"x", pages=[{"text": page} for page in pages])
+    return case
+
+
+def test_one_class_of_shares_is_not_the_whole_company(store):
+    """4.4 billion Class A shares gave a value of HKD 109 billion. All 25.7 billion give about HKD 630 billion."""
+    one_class = "Issued Shares\nAs at 31 December 2025, the total number of issued Class A Shares was 4,445,553,144"
+    found = share_count(store, shares_case(store, one_class, AVERAGE))
+    assert found.count == "25656635000" and "page 2" in found.source
+    assert share_count(store, shares_case(store, "As at 31 December 2025, the total number of issued Shares was 26,047,235,278", one_class, AVERAGE)).count == "26047235278"
+
+
+def test_an_agent_cannot_save_them_either(store):
+    case = shares_case(store, MANDATE)
+    ctx = make_context(store, case)
+    question = next(question.id for question in store.questions(case.id))
+    answer = call_tool(ctx, "financial", "save_fact", {"question_id": question, "item": "shares_outstanding", "value": "2467437966", "unit": "shares", "period_end": "2024-12-31", "page_id": store.pages(case.id)[0].id, "quote": MANDATE})
+    assert "aren't all the shares in issue" in answer["error"] and not store.facts(case.id)

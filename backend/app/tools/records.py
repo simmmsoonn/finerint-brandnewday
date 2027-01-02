@@ -18,6 +18,7 @@ from ..settings import checklist, config, event_rules, figure_names
 from .base import Arguments, ToolProblem, clipped, tool
 from .companies import fill_in, same_record
 from .services import has_id_number
+from .statements import NOT_ISSUED
 
 if TYPE_CHECKING:
     from ..agents.context import Context
@@ -189,6 +190,8 @@ def save_fact(ctx: "Context", agent: str, args: SaveFact) -> dict[str, Any]:
         raise ToolProblem(f"{args.company} seems to be another company or a subsidiary of {ctx.case.company.legal_name}. Save the group's own figure. For a peer use the names that start with peer_, and for anything else save a fact in words")
     if args.event_rule and args.event_rule not in event_rules():
         raise ToolProblem(f"Unknown event code {args.event_rule}. Use one of: {', '.join(event_rules())}")
+    if args.item == "shares_outstanding" and NOT_ISSUED.search(args.quote) and not re.search(r"issued\s+and|in\s+issue|total\s+(number\s+of\s+)?issued", args.quote, re.I):
+        raise ToolProblem("These shares may be issued, are held back or were bought back. They aren't all the shares in issue. Save the number in the note on share capital, for every class together")
     if known and args.item.startswith("covenant_m") and args.period_end is None:
         raise ToolProblem("Give period_end, the loan's final repayment date. If the loan has been repaid or its end date isn't known, don't save its covenant as a figure")
     if known and args.item.startswith("covenant_m") and (right := _covenant_named(f"{args.quote} {args.text_value or ''}", args.item)):

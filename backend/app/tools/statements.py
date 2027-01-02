@@ -670,6 +670,10 @@ def revenue_parts(pages: list[tuple[str, str]], totals: dict[date, Decimal], sca
 _COUNTED = re.compile(r"^(?:\d{1,2}\.\s+)?(?:balance\s+)?(?:as\s+)?at\s+(?P<day>\d{1,2}\s+\w+\s+20\d\d|\w+\s+\d{1,2},?\s+20\d\d)\b(?P<between>.*?)\s(?P<count>\d{1,3}(?:,\d{3}){2,})\b", re.I)
 
 
+# Shares that may be issued, or that somebody holds. Xiaomi's "2,467,437,966 new Shares were available for issue" was read as all its shares, and gave a dilution of 945%
+NOT_ISSUED = re.compile(r"available\s+for\s+(issue|(future\s+)?grants?)|may\s+be\s+(issued|granted)|to\s+be\s+(issued|granted)|scheme\s+mandate|(underlying|outstanding|unvested|unexercised)\s+(share\s+)?(options?|awards?|RSUs?)|repurchased|bought\s+back|treasury\s+shares", re.I)
+
+
 def share_counts(pages: list[tuple[str, str]]) -> list[Line]:
     """Ordinary shares in issue at each date, from the note on share capital or the sentence on "the total number of issued shares" (E6).
 
@@ -686,7 +690,7 @@ def share_counts(pages: list[tuple[str, str]]) -> list[Line]:
             elif re.search(r"^issued\b|fully paid", row, re.I):
                 permitted = False
             match = _COUNTED.match(row)
-            if not match or permitted or re.search(r"authori[sz]ed", row, re.I) or not (days := _days(match["day"])):
+            if not match or permitted or re.search(r"authori[sz]ed", row, re.I) or NOT_ISSUED.search(row) or not (days := _days(match["day"])):
                 continue
             said = re.search(r"total\s+number\s+of\s+(issued\s+)?shares|shares\s+in\s+issue", match["between"], re.I)
             if not said and (not note or re.search(r"[a-z]{4,}", re.sub(r"\b(and|january|february|march|april|may|june|july|august|september|october|november|december|audited|unaudited)\b", "", match["between"], flags=re.I), re.I)):
