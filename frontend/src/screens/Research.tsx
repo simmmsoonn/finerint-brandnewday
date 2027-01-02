@@ -5,14 +5,17 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useCase, usePlan, useStartRun, useStopRun } from "@/api/hooks";
 import { useProgress } from "@/api/stream";
 import type { Case, PlanQuestion } from "@/api/types";
-import { ErrorNote, Loading, Problem } from "@/components/Page";
+import { ErrorNote, Problem } from "@/components/Page";
 import { Shell } from "@/components/Shell";
-import { bars, barsAt, countedTo, ducks, headline, logLines, newestRun, RUNNING, type Duck, type Room, type SeenEvent, usualTime } from "@/lib/progress";
+import { bars, barsAt, countedTo, ducks, headline, logLines, newestRun, RUNNING, type Duck, type SeenEvent, usualTime } from "@/lib/progress";
 import "@/styles/progress.css";
 import "@/styles/state.css";
 import { Dialog } from "./Dialog";
 import { Ended } from "./Ended";
 import { Flow } from "./Flow";
+import { ROOMS } from "./rooms";
+import { StageSkeleton } from "./skeletons/StageSkeleton";
+import { ResearchWaiting } from "./skeletons/waiting";
 
 export function ResearchScreen({ id }: { id: string }) {
   const found = useCase(id);
@@ -23,13 +26,14 @@ export function ResearchScreen({ id }: { id: string }) {
     if (early) router.replace(`/cases/${id}/plan`);
   }, [early, id, router]);
 
-  if (!found.data || early) {
+  if (!found.data && found.error)
     return (
-      <Shell page="state" current={found.data}>
-        {found.error && !found.data ? <Problem error={found.error} retry={() => void found.refetch()} /> : <Loading />}
+      <Shell page="state">
+        <Problem error={found.error} retry={() => void found.refetch()} />
       </Shell>
     );
-  }
+  if (!found.data) return <ResearchWaiting />;
+  if (early) return <StageSkeleton current={found.data} />;
   return stage === "stopped" || stage === "failed" ? <Ended current={found.data} /> : <Following current={found.data} />;
 }
 
@@ -68,13 +72,6 @@ function Following({ current }: { current: Case }) {
 }
 
 const NONE: PlanQuestion[] = [];
-const ROOMS: { room: Room; look: string; name: string }[] = [
-  { room: "supervisor", look: "supervisor", name: "Supervisor" },
-  { room: "finance", look: "finance", name: "Finance" },
-  { room: "business", look: "business", name: "Business" },
-  { room: "legal", look: "legal", name: "Legal" },
-  { room: "goal", look: "gym", name: "Goal specialist" },
-];
 
 type Watching = { current: Case; events: SeenEvent[]; questions: PlanQuestion[]; hint: string | null; paused: boolean; stopping: boolean; onStop: () => void; onContinue: () => void; error: unknown };
 

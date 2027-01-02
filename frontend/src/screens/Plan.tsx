@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useApprovePlan, useCase, useEditPlan, useNeeds, usePlan } from "@/api/hooks";
 import type { Case, Plan } from "@/api/types";
-import { ErrorNote, Loading, Problem } from "@/components/Page";
+import { ErrorNote, Problem } from "@/components/Page";
 import { Shell } from "@/components/Shell";
 import { isListedStartup, mustChoose, nameAndCode } from "@/lib/company";
 import { withoutRules } from "@/lib/progress";
@@ -16,6 +16,7 @@ import { PlanNeeds, PricePanel } from "./PlanNeeds";
 import { Questions } from "./PlanQuestions";
 import { MakingPlan } from "./MakingPlan";
 import { NotHongKong } from "./NotHongKong";
+import { PlanWaiting } from "./skeletons/waiting";
 import { usePlanUploads } from "./usePlanUploads";
 
 /** One address, three screens: the stage of the case decides. */
@@ -29,9 +30,10 @@ export function PlanScreen({ id }: { id: string }) {
   if (found.data && stage === "out_of_scope") return <NotHongKong current={found.data} />;
   if (found.data && plan.data && ready) return <PlanView current={found.data} plan={plan.data} />;
   const error = found.error ?? plan.error;
+  if (!error) return <PlanWaiting />;
   return (
     <Shell page="plan" current={found.data} step={found.data && "plan"}>
-      {error ? <Problem error={error} retry={() => void (found.error ? found.refetch() : plan.refetch())} /> : <Loading />}
+      <Problem error={error} retry={() => void (found.error ? found.refetch() : plan.refetch())} />
     </Shell>
   );
 }

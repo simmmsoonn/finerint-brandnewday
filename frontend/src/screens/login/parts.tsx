@@ -8,7 +8,7 @@ export const BAD_EMAIL = "Enter an email address, such as you@company.com.";
 export const SHORT_PASSWORD = "Use a password with 10 characters or more.";
 
 /** The white card on every screen before login. */
-export const Card = ({ title, children }: { title: string; children: ReactNode }) => (
+export const Card = ({ title, children }: { title: ReactNode; children: ReactNode }) => (
   <div className="pg-login">
     <div className="app login">
       <main className="lcard">

@@ -4,7 +4,7 @@ import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef } from "react";
 import { usePage, useReport } from "@/api/hooks";
 import type { Claim, Fact, PageView, Ratio } from "@/api/types";
-import { ErrorNote, Loading, Problem } from "@/components/Page";
+import { ErrorNote, Problem } from "@/components/Page";
 import { Shell } from "@/components/Shell";
 import { itemName, MEANINGS } from "@/lib/figures";
 import { isNumber, paperBlocks, type Piece } from "@/lib/paper";
@@ -12,6 +12,7 @@ import { amount, day, endStop, inputs, levelRows, levelTag, limitText, olderVers
 import { documentType } from "@/lib/words";
 import { Cite, ReportData, Tag, useData } from "./report/parts";
 import { reportPath } from "./report/returning";
+import { SourceWaiting } from "./skeletons/waiting";
 import "@/styles/source.css";
 
 /** One stored page beside what it proves: a ratio with its working, one fact, or a claim. */
@@ -25,10 +26,11 @@ export function SourceScreen({ id, pageId }: { id: string; pageId: string }) {
   const data = useMemo(() => view && { view, facts: new Map(view.facts.map((fact) => [fact.id, fact])) }, [view]);
   const failed = page.error ?? (data ? null : report.error);
 
+  if ((!data || !page.data) && !failed) return <SourceWaiting />;
   if (!data || !page.data)
     return (
       <Shell page="source" current={view?.case} step="report">
-        {failed ? <Problem error={failed} retry={() => (void page.refetch(), void report.refetch())} /> : <Loading words="Opening the source…" />}
+        <Problem error={failed} retry={() => (void page.refetch(), void report.refetch())} />
       </Shell>
     );
   const fact = factId ? data.facts.get(factId) : undefined;
