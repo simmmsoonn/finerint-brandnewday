@@ -4,18 +4,19 @@ import { useMemo, useState } from "react";
 import { useCases } from "@/api/hooks";
 import type { Case } from "@/api/types";
 import { Cross, DetectiveDuck, GoalIcon } from "@/components/icons";
-import { Loading, Problem } from "@/components/Page";
+import { Problem } from "@/components/Page";
 import { Shell } from "@/components/Shell";
 import { casePath, caseTitle, shortName } from "@/lib/words";
 import { DeleteCase } from "./cases/DeleteCase";
 import { caseLine, caseStatus, pickCases, type Order } from "./cases/status";
+import { CasesSkeleton } from "./skeletons/CasesSkeleton";
 import "@/styles/cases.css";
 
 export function Cases() {
   const cases = useCases();
   return (
     <Shell page="cases">
-      {cases.data ? <List cases={cases.data} /> : cases.isError ? <Problem error={cases.error} retry={() => void cases.refetch()} /> : <Loading words="Opening your cases…" />}
+      {cases.data ? <List cases={cases.data} /> : cases.isError ? <Problem error={cases.error} retry={() => void cases.refetch()} /> : <CasesSkeleton />}
     </Shell>
   );
 }
@@ -90,7 +91,7 @@ function Card({ item, onDelete }: { item: Case; onDelete: () => void }) {
     <li className="card">
       <GoalIcon goal={item.goal} />
       <h2>
-        <Link href={casePath(item)}>{shortName(item.company.legal_name)}</Link>
+        <Link prefetch href={casePath(item)}>{shortName(item.company.legal_name)}</Link>
       </h2>
       <p className="hint">{caseLine(item)}</p>
       <p className={`status ${status.tone}`}>{status.words}</p>

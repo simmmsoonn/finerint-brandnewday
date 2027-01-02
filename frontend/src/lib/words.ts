@@ -15,6 +15,14 @@ export function casePath(item: Pick<Case, "id" | "stage">): string {
   return stage === "finished" ? `/cases/${item.id}/report` : `/cases/${item.id}/research`;
 }
 
+/** The screen that a stage opens: the plan, the live research, the report, or one of the cards with a duck. */
+export function screenOf(stage: Stage | undefined): "making" | "plan" | "research" | "ended" | "report" {
+  if (stage === "awaiting_approval") return "plan";
+  if (stage === "stopped" || stage === "failed") return "ended";
+  if (stage === "finished") return "report";
+  return stage === undefined || stage === "intake" || stage === "out_of_scope" ? "making" : "research";
+}
+
 export type Tone = "high" | "medium" | "ok" | "act" | "";
 export const LEVELS: Record<NonNullable<Ratio["level"]>, { word: string; tone: Tone }> = { healthy: { word: "Healthy", tone: "ok" }, warning: { word: "Warning", tone: "medium" }, high: { word: "High", tone: "high" } };
 export const SEVERITIES: Record<Finding["severity"], { word: string; tone: Tone }> = { critical: { word: "Critical", tone: "high" }, high: { word: "High", tone: "high" }, medium: { word: "Medium", tone: "medium" }, low: { word: "Low", tone: "" } };

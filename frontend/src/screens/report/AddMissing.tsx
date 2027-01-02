@@ -4,12 +4,13 @@ import { useId, useRef, useState } from "react";
 import { ApiError } from "@/api/client";
 import { useUpdateForm, useUpdateReport } from "@/api/hooks";
 import type { Case, UpdateForm } from "@/api/types";
-import { ErrorNote, Loading } from "@/components/Page";
+import { ErrorNote } from "@/components/Page";
 import { PriceFields } from "@/components/PriceFields";
 import { Dialog } from "@/screens/Dialog";
 import { FilesZone, typeOf } from "@/screens/new-case/FilesZone";
 import { digitsOf, FACILITIES, monthsProblem, publishedProblem, withCommas } from "@/screens/new-case/form";
 import { useFiles } from "@/screens/new-case/useMakePlan";
+import { AddMissingSkeleton } from "@/screens/skeletons/AddMissingSkeleton";
 import { answersOf, type Answers, FIELD_NAMES, filled, groupsOf, rateProblem, startOf, toUpdate } from "@/lib/update";
 import { priceProblem } from "@/lib/price";
 import { today as hongKongToday } from "@/lib/words";
@@ -34,7 +35,7 @@ export function AddMissing({ current, some }: { current: Case; some: boolean }) 
 
 function Body({ current, close }: { current: Case; close: () => void }) {
   const form = useUpdateForm(current.id);
-  if (!form.data) return form.error ? <ErrorNote error={form.error} /> : <Loading />;
+  if (!form.data) return form.error ? <ErrorNote error={form.error} /> : <AddMissingSkeleton />;
   if (!form.data.possible) return <p>This case has no decision yet, so only “Run again” helps.</p>;
   return <Fields current={current} form={form.data} close={close} />;
 }

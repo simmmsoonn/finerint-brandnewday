@@ -8,6 +8,7 @@ import { ErrorNote } from "@/components/Page";
 import { checkFile, FILE_ENDINGS, FILE_TYPES, guessType } from "@/lib/files";
 import { fileKind, today } from "@/lib/words";
 import { Dialog } from "./Dialog";
+import { FilesWaiting } from "./skeletons/PlanSkeleton";
 import { usePlanUploads, type Sent } from "./usePlanUploads";
 
 /** The person's own files. They can be added and removed until the plan is approved. */
@@ -72,7 +73,7 @@ export function PlanFiles({ current, open, busy }: { current: Case; open: boolea
         </ul>
       )}
       {none && <p className="hint">{open ? "No files yet. The agents will still search public sources." : "No files were added. The agents search public sources."}</p>}
-      {documents.isPending && <p className="hint">Loading…</p>}
+      {documents.isPending && <FilesWaiting />}
       <ErrorNote error={remove.error ?? (documents.data ? null : documents.error)} />
       {open && (
         <>

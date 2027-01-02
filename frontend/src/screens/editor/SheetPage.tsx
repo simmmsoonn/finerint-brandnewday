@@ -5,7 +5,7 @@ import type { DesignName } from "@/lib/designs";
 import { chartSvg } from "./chart";
 
 /** The night skyline on the cover, from the approved design. */
-const Skyline = () => (
+export const Skyline = () => (
   <svg viewBox="0 0 760 470" preserveAspectRatio="xMidYMax slice" aria-hidden>
     <rect width="760" height="470" style={{ fill: "var(--d-dark,#1a1d22)" }} />
     <circle cx="560" cy="250" r="82" style={{ fill: "var(--d-accent,#b93a17)" }} />

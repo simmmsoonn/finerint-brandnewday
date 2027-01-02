@@ -51,6 +51,7 @@ If the backend runs somewhere else, copy `.env.example` to `.env.local` and chan
 
 - **The login is a cookie that scripts can't read,** so the app never holds a password or a token.
 - **The progress bar is an estimate.** Each step fills slowly and jumps to 100% when the backend says it is done.
+- **Each screen has its own skeleton** in `src/screens/skeletons`, made of the real screen's classes and the pieces in `src/components/Skeleton.tsx`. If you change a layout, change its skeleton too.
 - **The microphone uses the browser's own speech service.** In Chrome, Google handles the sound. To use another service, such as Wispr Flow, add it in `src/lib/speech.ts`.
 - **An edited report is a separate copy.** The agents' report never changes, and the copy says that its changes weren't checked.
 - **Chat answers** follow [CHATBOT_RESPONSE_GUIDE.md](../CHATBOT_RESPONSE_GUIDE.md).

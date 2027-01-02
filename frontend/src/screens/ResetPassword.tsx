@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { ApiError, messageOf } from "@/api/client";
 import { useSignIn } from "@/api/hooks";
 import { AskForLink } from "./Login";
+import { ResetSkeleton } from "./skeletons/LoginSkeleton";
 import { Card, Fields, PasswordField, Problem, SHORT_PASSWORD } from "./login/parts";
 
 /** Takes the code out of the address, so it doesn't stay in the address bar or the history. */
@@ -34,7 +35,7 @@ export function ResetPassword() {
     return () => window.removeEventListener("hashchange", read);
   }, [forget]);
 
-  if (code === null) return <Card title="Set a new password">{null}</Card>;
+  if (code === null) return <ResetSkeleton />;
   const refused = reset.error instanceof ApiError && reset.error.code === "reset_refused";
   if (!code || refused)
     return (

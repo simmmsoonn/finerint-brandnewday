@@ -3,11 +3,13 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useLayoutEffect, useMemo, useState, type KeyboardEvent } from "react";
 import { useReport } from "@/api/hooks";
 import type { ReportView } from "@/api/types";
-import { Loading, Problem } from "@/components/Page";
+import { Problem } from "@/components/Page";
 import { Shell } from "@/components/Shell";
 import { ENDED, olderVersion } from "@/lib/report";
 import { casePath } from "@/lib/words";
 import { ChatPanel } from "@/screens/chat/ChatPanel";
+import { StageSkeleton } from "@/screens/skeletons/StageSkeleton";
+import { ReportWaiting } from "@/screens/skeletons/waiting";
 import "@/styles/report.css";
 import { Analysis } from "./Analysis";
 import { BackToTop } from "./BackToTop";
@@ -27,9 +29,11 @@ export function ReportScreen({ id }: { id: string }) {
   useEffect(() => {
     if (running && fresh) router.replace(current.stage === "intake" || current.stage === "awaiting_approval" || current.stage === "out_of_scope" ? casePath(current) : `/cases/${id}/research`);
   }, [running, fresh, current, router, id]);
+  if (running) return <StageSkeleton current={current} />;
+  if (!report.data && !report.isError) return <ReportWaiting />;
   return (
     <Shell page="report" current={current} step="report">
-      {report.data && !running ? <Loaded view={report.data} /> : report.isError && !report.data ? <Problem error={report.error} retry={() => report.refetch()} /> : <Loading words="Opening the report…" />}
+      {report.data ? <Loaded view={report.data} /> : <Problem error={report.error} retry={() => report.refetch()} />}
     </Shell>
   );
 }
