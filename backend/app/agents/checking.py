@@ -21,7 +21,7 @@ from ..rules.verdict import applies
 from ..data.quotes import find_quote, number_in_quote
 from ..schemas import Fact, Page, Question
 from ..settings import checklist, config, event_rules, figure_names, figures_for, warning_words
-from ..tools.records import _EARLIER, describe_fact, evidence_status, page_sources, reconciliation_row, stored_rates
+from ..tools.records import _EARLIER, agreement, describe_fact, evidence_status, page_sources, reconciliation_row, stored_rates
 from .common import as_json, case_facts, prompt, recent
 from .models import ModelFailed, run_agent
 
@@ -451,8 +451,9 @@ def settle(ctx: "Context", differences: list[dict[str, Any]]) -> None:
     facts = {fact.id: fact for fact in ctx.store.facts(ctx.case_id)}
     for difference in _not_logged(ctx, differences):
         one, two = facts[difference["first"]], facts[difference["second"]]
-        ctx.store.add_conflict(ctx.case_id, question_id=one.question_id, type="number", fact_ids=[one.id, two.id], harmless_causes_checked=compare([one], [two], stored_rates(ctx)).checks, state="open",
-                               likely_explanation=f"Two stored passages give different figures for {one.item.replace('_', ' ')}. {difference['result']}. No stored passage explains it.",
+        why = agreement([one, two])  # No loans beside lease debt isn't a contradiction
+        ctx.store.add_conflict(ctx.case_id, question_id=one.question_id, type="number", fact_ids=[one.id, two.id], harmless_causes_checked=compare([one], [two], stored_rates(ctx)).checks, state="explained" if why else "open",
+                               likely_explanation=f"{why}." if why else f"Two stored passages give different figures for {one.item.replace('_', ' ')}. {difference['result']}. No stored passage explains it.",
                                settling_action=f"Ask the company to reconcile the two figures for {one.item.replace('_', ' ')}")
     if ctx.round > 1:
         ask_for_key_figures(ctx)

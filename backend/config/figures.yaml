@@ -8,6 +8,7 @@ figures:
   cost_of_sales: {kind: flow, text: "Cost of sales or cost of revenue"}
   operating_profit: {kind: flow, text: "Profit or loss from operations. A loss is negative"}
   ebit: {kind: flow, text: "Earnings before interest and tax, only if the company states it"}
+  share_buybacks: {kind: flow, rare: true, text: "Cash paid to buy back the company's own shares, from the cash flow statement, as a positive number. Not shares bought for a staff share scheme"}
   coming_event: {kind: text, rare: true, text: "One event still to come after the as_of_date that can move the share price, such as the next results, a dividend, a ruling or a product: what will happen. period_end = its day, if the source gives one"}
   segment_revenue: {kind: flow, rare: true, text: "Revenue of one business segment for a full year. scope = segment, text_value = the segment's name as the company prints it. One fact for each segment and year"}
   depreciation_amortisation: {kind: flow, text: "Total depreciation and amortisation"}
@@ -50,6 +51,7 @@ figures:
   dividends_and_distributions: {kind: flow, text: "Dividends and distributions due or paid in 12 months, with minorities and perpetual coupons"}
   cash_unrestricted: {kind: balance, text: "Cash and cash equivalents, without restricted cash or pre-sale deposits"}
   cash_restricted: {kind: balance, text: "Restricted cash"}
+  term_deposits: {kind: balance, rare: true, text: "Bank deposits that the balance sheet shows beside cash and cash equivalents, mostly with a first term of more than three months. Not restricted cash"}
   pre_sale_cash_included: {kind: balance, rare: true, text: "Property developer: buyers' pre-sale money that the accounts say sits inside cash and cash equivalents. 0 if they say there is none"}
   pre_sale_deposits: {kind: balance, rare: true, text: "Property developer: pre-sale deposits owed to buyers of homes, such as contract liabilities from pre-sales"}
   customer_advances: {kind: balance, text: "Money paid by customers before delivery: contract liabilities, deferred revenue and pre-sale deposits, current and non-current together"}

@@ -234,6 +234,14 @@ def one_row_of(fact: Fact, whole: Fact) -> bool:
     return any(abs(D(part.value)) * SCALES[whole.scale] == abs(D(fact.value)) * SCALES[fact.scale] and (part.page_id, " ".join(part.quote.split())) == (fact.page_id, " ".join(fact.quote.split())) for part in whole.parts)
 
 
+def leaves_out_rows(fact: Fact, whole: Fact) -> bool:
+    """True if both were added up, and this one misses a row that the other one has. Depreciation of 719.8 without the 398.2 of property beside all three rows of 1,118.0."""
+    if fact is whole or len(whole.parts) <= len(fact.parts) or not fact.parts or (fact.item, fact.period_start, fact.period_end, fact.scope, fact.company, fact.currency) != (whole.item, whole.period_start, whole.period_end, whole.scope, whole.company, whole.currency):
+        return False
+    rows, held = ([D(part.value) * SCALES[one.scale] for part in one.parts] for one in (whole, fact))
+    return all(held.count(amount) <= rows.count(amount) for amount in held)
+
+
 @dataclass(frozen=True)
 class SourceInfo:
     tier: str
@@ -379,7 +387,7 @@ def build_history(facts: list[Fact], sources: dict[str, SourceInfo], company: st
             history.covenants.setdefault(fact.item, []).append((fact.period_start, fact.period_end, Fig(fact_amount(fact), (fact.id,))))
         else:
             usable.append(fact)
-    usable = [fact for fact in usable if not any(one_row_of(fact, whole) for whole in usable if whole.parts)]
+    usable = [fact for fact in usable if not any(one_row_of(fact, whole) or leaves_out_rows(fact, whole) for whole in usable if whole.parts)]
     printed = {(fact.item, fact.period_start, fact.period_end) for fact in usable if not is_worked_out(fact)}
     usable = [fact for fact in usable if not is_worked_out(fact) or (fact.item, fact.period_start, fact.period_end) not in printed]  # The company's own figure always comes first
     usable.sort(key=lambda fact: _rank(fact, sources, preferred))
@@ -957,6 +965,14 @@ def _closing_rates(facts: list[Fact], currency: str | None) -> dict[str, list[tu
         if fact.item == "fx_rate_closing":
             for (other, _), rate in _rates([fact], currency).items():
                 found.setdefault(other, []).append((fact.period_end, rate))
+    # EUR and RMB are both printed against HKD. Of the same day, they give EUR against RMB
+    for fact in facts:
+        if fact.item != "fx_rate_closing" or "/" not in (fact.text_value or "") or not (value := fact_amount(fact)) or value <= 0:
+            continue
+        base, quote = (code(part) for part in fact.text_value.split("/", 1))
+        ours = next((pair for pair in found.get(quote, []) if pair[0] == fact.period_end), None) if quote != code(currency) and base != code(currency) else None
+        if ours and not any(day == fact.period_end for day, _ in found.get(base, [])):
+            found.setdefault(base, []).append((fact.period_end, Fig(value * ours[1].value, (fact.id, *ours[1].facts))))
     return found
 
 

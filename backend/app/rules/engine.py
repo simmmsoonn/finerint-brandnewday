@@ -12,8 +12,9 @@ from pydantic import ValidationError
 from ..schemas import Case, Claim, Conflict, Document, Fact, Finding, Question, Ratio
 from ..settings import config
 from .changes import latest_changes
+from .pressure import listed_pressure
 from .equity import Valuation, equity_ratios, pre_tax_profit, value_shares
-from .figures import D, Fig, History, SourceInfo, build_history, fact_amount, is_in_sector, plus, similar_company
+from .figures import D, Fig, History, SourceInfo, build_history, code, fact_amount, into_accounts, is_in_sector, plus, similar_company
 from .shares import in_priced_shares
 from .financials import ONLY_A_LOSS, bank_ratios, insurer_ratios
 from .findings import EventContext, from_claims, from_conflicts, from_events, from_ratios, listed_risks, make_finding, on_demand_risk, trend_findings
@@ -202,7 +203,7 @@ def loan_amount(case: Case, history: History, assumptions: list[str]) -> Fig | N
     """The loan requested, in the currency of the accounts. None if there is no amount, or no exchange rate for it."""
     if case.intake.amount is None:
         return None
-    amount, theirs, ours = Fig(D(case.intake.amount)), (case.intake.currency or "").upper(), (history.current.currency or "").upper()
+    amount, theirs, ours = Fig(D(case.intake.amount)), code(case.intake.currency) or "", code(history.current.currency) or ""
     if not theirs and ours:
         assumptions.append(f"The loan's currency wasn't given, so {ours} is assumed, like the accounts")
     if not theirs or not ours or theirs == ours:
@@ -211,7 +212,7 @@ def loan_amount(case: Case, history: History, assumptions: list[str]) -> Fig | N
     if {theirs, ours} == {"HKD", "USD"}:
         assumptions.append(f"The loan is converted from {theirs} to {ours} at {peg.normalize():f}, which assumes that the peg holds")
         return amount / peg if ours == "USD" else amount * peg
-    if rate := history.rates.get((theirs, "closing")):
+    if rate := into_accounts(history, theirs, case.as_of_date):  # The rate closest to today, not the one of the last accounts
         assumptions.append(f"The loan is converted from {theirs} to {ours} at the closing rate of {rate.value.quantize(Decimal('0.0001')).normalize():f}")
         return amount * rate
     assumptions.append(f"The loan is in {theirs} and the accounts are in {ours}. No exchange rate was found, so the loan can't be tested against cash flow (T3)")
@@ -325,7 +326,7 @@ def _calculate(evidence: Evidence, prefer: tuple[str, ...] = ()) -> Results:
     around = _event_context(case, history, base, official)
     events = from_events(evidence.facts, evidence.documents, case.goal, hidden_debt_high=any(ratio.code == "L15" and ratio.level == "high" for ratio in ratios), around=around)
     assumptions += [note for note in history.notes if note not in assumptions]
-    findings = from_ratios(ratios, goal=case.goal, l1_exception=exception, legal_cet1=legal) + on_demand_risk(ratios) + listed_risks(ratios) + _other_risks(history, base, ratios, kind) + trend_findings(yearly, ratios, same_debt) + _newest_losses(evidence, ratios, kind) + events + from_claims(evidence.claims)
+    findings = from_ratios(ratios, goal=case.goal, l1_exception=exception, legal_cet1=legal) + on_demand_risk(ratios) + listed_risks(ratios) + _other_risks(history, base, ratios, kind) + _listed_pressure(evidence, kind) + trend_findings(yearly, ratios, same_debt) + _newest_losses(evidence, ratios, kind) + events + from_claims(evidence.claims)
     for ratio in ratios:
         if ratio.code == "K1" and ratio.value is not None and ratio.variant == "main" and D(ratio.value) < legal:
             findings.append(make_finding("ratio", ratio.id, "K1", "capital", "critical", f"CET1 ratio of {ratio.display} is below the {(legal * 100).normalize():f}% legal minimum", can_lower=False))
@@ -380,6 +381,14 @@ def _other_risks(history: History, base: Base | None, ratios: list[Ratio], kind:
         size = f", or {show(unpaid.value / capital.value, 'percent')} of its capital" if capital and capital.value > 0 else ""
         found.append(make_finding("ratio", first.id, f"{first.code}-fine", first.family, "low", f"A fine of {money(unpaid.value)} isn't paid or provided for yet{size}. A listed risk", counts=False))
     return found
+
+
+def _listed_pressure(evidence: Evidence, kind: str) -> list[Finding]:
+    """What weighs on a borrower and stands in no ratio. Only for a loan to an ordinary company."""
+    if kind != "ordinary" or evidence.case.goal != "lender":
+        return []
+    sources = {fact.id: SourceInfo(document.tier, document.published_on) for fact in evidence.facts if (document := evidence.documents.get(fact.page_id))}
+    return listed_pressure(evidence.facts, sources, evidence.documents, tested_company(evidence.case))
 
 
 def _newest_losses(evidence: Evidence, ratios: list[Ratio], kind: str) -> list[Finding]:

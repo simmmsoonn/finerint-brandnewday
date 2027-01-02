@@ -84,7 +84,7 @@ lines:
   ordinary:
     - {name: Revenue, items: [revenue]}
     - {name: Gross margin, items: [gross_profit], less_from: [revenue, cost_of_sales], part_of: revenue}
-    - {name: EBITDA without one-offs, items: [adjusted_ebitda], goals: [lender]}
+    - {name: EBITDA without one-offs, items: [adjusted_ebitda], sum_of: [operating_profit, depreciation_amortisation], sum_name: "EBITDA, before one-offs are taken out", goals: [lender]}
     - {name: Operating profit, items: [operating_profit]}
     - {name: Interest, items: [interest_expense], goals: [lender]}
     - {name: Net profit, items: [net_profit]}

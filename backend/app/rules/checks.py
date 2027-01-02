@@ -11,7 +11,7 @@ from decimal import Decimal
 
 from ..schemas import Fact
 from ..settings import figure_names
-from .figures import SourceInfo, code, fact_amount, same_company
+from .figures import SourceInfo, code, fact_amount, leaves_out_rows, same_company
 
 _NEAR = Decimal("0.005")  # Rounding, such as 83.1 billion beside 83,074,555 thousand
 _JUMP = (Decimal(300), Decimal(3000))  # Thousands read as millions, or the other way round
@@ -62,6 +62,9 @@ def judge(facts: Iterable[Fact], sources: Mapping[str, SourceInfo], company: str
                     result[fact.id] = ("checked", "Liabilities and equity come to the total assets")
 
     for same in periods.values():
+        for fact in same:
+            if any(leaves_out_rows(fact, whole) for whole in same if whole.parts):  # Before the fuller total is called wrong because of it
+                result[fact.id] = ("disagrees", "Another total for this period has a row that this one leaves out")
         good = [fact for fact in same if sure(fact)]
         for fact in same:
             if sure(fact) or not good or any(_close(abs(fact_amount(fact)), abs(fact_amount(other))) for other in good):

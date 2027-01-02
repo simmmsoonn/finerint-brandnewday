@@ -140,7 +140,7 @@ def run_update(ctx: "Context", told: dict[str, Any]) -> None:
     files = [document_id for document_id in told.get("files") or [] if any(document.id == document_id for document in ctx.store.documents(ctx.case_id))]
     if files:
         _read_files(ctx, files)
-    if {"share_price", "share_price_currency", "share_price_date"} & set(told.get("changed") or []):
+    if {"share_price", "share_price_currency", "share_price_date", "amount", "currency"} & set(told.get("changed") or []):
         from .research import fill_all, fill_exchange_rate
 
         fill_all(ctx, fill_exchange_rate)  # A price in another currency, or of another season, needs its own official rate

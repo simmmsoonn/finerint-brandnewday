@@ -56,7 +56,7 @@ events:
   profit_warning: {severity: medium, text: "Profit warning"}
   rating_cut: {severity: medium, rating_action: true, text: "Rating cut of any size that stays at BBB- or Baa3 or above"}
   lawsuit: {severity: medium, text: "Ordinary lawsuit"}
-  management_change: {severity: medium, text: "Planned management change"}
+  management_change: {severity: medium, text: "Management change that isn't a sudden exit"}
   cross_default: {severity: medium, goals: [lender], text: "Another loan can force ours into default"}
   change_of_owner: {severity: medium, goals: [lender], text: "Change of owner triggers early repayment"}
   business_stopped: {severity: high, family: recent_events, words: "shut|clos|suspen|ceas|stopp|halt|lockdown|wound down|停[业業产產工]|[关關][闭閉停]|歇[业業]", text: "The company's main business was shut down, so last year can't be repeated. One project, contract or shop that ends isn't a shutdown. EBITDA is set to zero until there is a current figure (A3.2)"}

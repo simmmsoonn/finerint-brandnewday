@@ -27,7 +27,7 @@ from ..tools.records import bonds_at_cost, coming_buffer, dated_deposits, dated_
 from ..tools.report_files import another_company
 from ..tools.research import import_filing, reportable_figures
 from ..tools.services import ANNUAL_FORMS, Filing
-from ..tools.statements import Line, adjusted_ebitda, cash_notes, current_totals, expense_notes, filing_figures, lease_notes, quarter_results, revenue_parts, share_counts, share_earnings, stated_free_cash, statement_figures, summary_years
+from ..tools.statements import Line, adjusted_ebitda, cash_notes, current_totals, expense_notes, filing_figures, lease_notes, no_loans, quarter_results, revenue_parts, share_counts, share_earnings, stated_free_cash, statement_figures, summary_years
 from .checking import confirm_early, loose_ends, missing_history, missing_interim, missing_key_figures, missing_rate_inputs, plain_name, reconciliation_pages, relevant_questions
 from .common import as_json, case_facts, claims_to_test, prompt, warning_codes
 from .context import Assignment, Stopped
@@ -271,11 +271,12 @@ def fill_statements(ctx: "Context") -> int:
     for document_id, pages in reports.items():
         printed = read[document_id]
         if startup:
-            printed = [replace(line, item="cash_balance") if line.item == "cash_unrestricted" else line for line in printed]
+            # Its cash row leaves restricted cash out already. Saved beside it, the restricted cash would be taken off twice
+            printed = [replace(line, item="cash_balance") if line.item == "cash_unrestricted" else line for line in printed if line.item != "cash_restricted"]
         noted = cash_notes(pages, printed)
         sure = {(line.item, line.start, line.end) for line in printed if line.check}
         ahead = [line for line in noted if (line.item, line.start, line.end) not in sure]  # A table that adds up to its printed total goes before a row that nothing confirms
-        lines = [*ahead, *printed, *adjusted_ebitda(pages), *expense_notes(pages), *lease_notes(pages, printed), *current_totals(pages), *share_counts(pages), *_trusted_summary(pages, printed), *(quarter_results(pages) if december else [])]
+        lines = [*ahead, *printed, *adjusted_ebitda(pages), *expense_notes(pages), *lease_notes(pages, printed), *no_loans(pages, printed), *current_totals(pages), *share_counts(pages), *_trusted_summary(pages, printed), *(quarter_results(pages) if december else [])]
         lines += share_earnings(pages, lines)
         _drop_parts(ctx, mine, [line for line in lines if line.sum and not line.worked_out], good)
         for line in lines:
@@ -500,25 +501,28 @@ def fill_bank_notes(ctx: "Context") -> int:
 
 
 def fill_exchange_rate(ctx: "Context") -> int:
-    """The official rate between the currency of the share price and that of the accounts, from the open data service of the Hong Kong Monetary Authority.
+    """The official rate between the currency of the share price, or of the loan, and that of the accounts, from the open data service of the Hong Kong Monetary Authority.
 
+    Without it a loan in HKD to a company that reports in RMB was never tested against cash flow.
     A rate from an ordinary website is Tier D, so the calculator never used it, and the shares couldn't be compared with the accounts.
     """
     case, rule = ctx.case, config()["exchange_rates"]
-    if case.goal != "equity" or case.intake.fx_to_reporting_currency:
+    lending = case.goal == "lender" and case.intake.amount is not None
+    if not lending and case.goal != "equity" or case.intake.fx_to_reporting_currency:
         return 0
     sources, facts = page_sources(ctx), ctx.store.facts(ctx.case_id)
     strong = [fact for fact in facts if sources[fact.page_id][0].tier != "D" and same_company(fact.company, case.company.legal_name)]
     counted = Counter(currency_code(fact.currency) for fact in strong if fact.value is not None and fact.currency and fact.item in ("revenue", "net_profit", "total_assets", "total_equity", "operating_cash_flow"))
-    priced = currency_code(case.intake.share_price_currency) if case.intake.share_price else next((currency_code(fact.currency) for fact in facts if fact.item == "share_price" and fact.currency), None)
+    priced = currency_code(case.intake.currency) if lending else currency_code(case.intake.share_price_currency) if case.intake.share_price else next((currency_code(fact.currency) for fact in facts if fact.item == "share_price" and fact.currency), None)
     theirs = counted.most_common(1)[0][0] if counted else None
-    priced = priced or ("HKD" if case.company.stock_code else None)
+    priced = priced or ("HKD" if case.company.stock_code and not lending else None)  # A loan without a currency is taken as one in the currency of the accounts
     if not theirs or not priced or theirs == priced or {theirs, priced} == {"HKD", "USD"}:
         return 0
-    day = case.intake.share_price_date or case.as_of_date
+    day = case.as_of_date if lending else case.intake.share_price_date or case.as_of_date
     if any(fact.item == "fx_rate_closing" and fact.period_end and abs((fact.period_end - day).days) <= 45 for fact in strong):
         return 0
-    home = _homes(ctx).get("fx_rate_closing")
+    homes = _homes(ctx)
+    home = homes.get("fx_rate_closing") or (homes.get("new_loan_amount") or homes.get("short_term_debt") if lending else None)  # No researcher is asked for it
     wanted = [name for name in (theirs, priced) if name != "HKD"]
     if home is None or any(name not in rule["columns"] for name in wanted):
         return 0

@@ -35,6 +35,9 @@ Call several tools at once: compare what you doubt, then log the conflicts, then
 
 - Never pick a winner quietly. Log the conflict.
 - Never call a risk, or a condition that hasn't happened, a contradiction. Two sources have to disagree.
+- Never log two statements that can both be true. No bank borrowings and lease debt are two different things. So are "no material litigation" and one small case that is closed, and a good full year and a weaker quarter after it. That last one is a change, and the report shows it as one.
+- Never log a word that only our own team used. Read the quote: if the source doesn't say it, there is nothing to contradict.
+- Never log two spellings of one person's name. A Korean or Cantonese name is often written another way in Mandarin. Compare the Chinese characters.
 - Never use an unrelated fact as proof of a claim, and never the company's own press release.
 - Never take a notice about a later step, such as a new conversion price, as the day when the bonds or shares were issued.
 - Never count a forecast as evidence for a real result.

@@ -189,6 +189,8 @@ export function ratioText(ratio: Ratio, facts: Map<string, Fact>): string {
   }
   // Whole amounts of money have no unit in the backend's text.
   if (ratio.value != null && ["L18", "FCF", "POST_MONEY", "M4"].includes(ratio.code)) return largeMoney(ratio.value, inputs(ratio, facts).find((fact) => fact.currency)?.currency);
+  // Any other large amount of money, such as EBITDA: "17,610,237,000.00" is RMB 17,610.2 million.
+  if (ratio.value != null && /^[-−]?[\d,]+\.\d{2}$/.test(ratio.display) && Math.abs(Number(ratio.value)) >= 1e6) return largeMoney(ratio.value, inputs(ratio, facts).find((fact) => fact.currency)?.currency);
   return ratio.display;
 }
 
@@ -200,7 +202,7 @@ const IDS = String.raw`${ID}(?:(?:, ?| and |, and |/)${ID})*`;
 export function withoutQuestionIds(text: string): string {
   return text
     .replace(new RegExp(String.raw`\s*[([](?:(?:questions?|gaps?) )?${IDS}[)\]]`, "g"), "")
-    .replace(/\s*\((?:fact|conf|find|gap|claim|ratio|page|doc)_[0-9a-f]{6,}\)/g, "")
+    .replace(/\s*\((?:(?:facts?|conf|conflicts?|find|findings?|gaps?|claims?|ratios?|pages?|doc)[_ ])?[0-9a-f]{6,}(?:(?:, ?| and |, and )(?:(?:facts?|conf|conflicts?|find|findings?|gaps?|claims?|ratios?|pages?|doc)[_ ])?[0-9a-f]{6,})*\)/g, (found) => (/_|[a-f]\d|\d[a-f]/.test(found.replace(/facts?|conf|conflicts?|find|findings?|gaps?|claims?|ratios?|pages?|doc/g, "")) ? "" : found))
     .replace(new RegExp(String.raw`^${ID}(?: \(critical\))?: `), "")
     .replace(new RegExp(String.raw`:\s*${IDS}(?=[.;]|$)`, "g"), "")
     .replace(new RegExp(String.raw`[;,]? gaps? ${IDS}(?=[)\]])`, "g"), "")

@@ -23,7 +23,7 @@ One JSON object:
    - `unclear`: the evidence to judge it is missing. It then counts in full. Don't use this only because a figure is an estimate.
 2. Choose `verdict`. It can never be more positive than `best_verdict_allowed`.
 3. Write `reasons_for`: the three strongest reasons for lending, buying or investing, each with its figure. They stay the same if your verdict is no.
-4. Write `reasons_against`: the three strongest reasons for not doing it, each with its figure.
+4. Write `reasons_against`: the three strongest reasons for not doing it, each with its figure. A good result is never one of them. The findings that say "A listed risk" can be.
 5. Write `would_change_verdict`: the exact evidence that would change it. If important ratios are in `not_found`, name them in words, with what is needed to work them out.
 
 ## How to use a figure

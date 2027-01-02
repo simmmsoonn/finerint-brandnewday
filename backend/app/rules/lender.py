@@ -308,6 +308,8 @@ def clean_base(figures: Figures, history: History | None = None, *, seasonal: bo
     cash = get("cash_unrestricted")
     if cash and get("cash_restricted") is None:
         cash = cash.noted("Restricted cash wasn't reported separately")
+    if cash and (longer := get("term_deposits")) and longer.value > 0:  # Said, and not counted: the rules count cash that can be used at once
+        cash = cash.noted(f"Bank deposits of {figures.currency or ''} {(longer.value / 10**6).quantize(Decimal('0.1')):,f} million, shown apart from cash and cash equivalents, aren't counted as cash")
     if cash:
         held, owed_to_buyers = get("pre_sale_cash_included"), get("pre_sale_deposits")
         if held is not None:

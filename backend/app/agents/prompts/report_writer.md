@@ -31,7 +31,8 @@ One JSON object:
 
 ## Special cases
 
-- **Main risks:** never leave out a Critical or High finding, a serious event, or a large debt that falls due during the loan.
+- **Main risks:** never leave out a Critical or High finding, a serious event, or a large debt that falls due during the loan. Then come the findings that say "A listed risk", before a risk of your own. Two records that can both be true aren't a risk.
+- **Our view:** a reason supports the decision that was made. A strong ratio is never a reason for not lending, and a weak one never a reason for it.
 - **Conditions:** each one says what somebody has to do or keep to. Fill in who, when, and how we would check it. A remark about a ratio isn't a condition.
 - **Actions:** what, why, who, when, and the finding it settles.
 - **Ratios:** use the name and value from `ratios`. If there is a second row, such as "without the owner's loan" or "with the non-cash loss added back", give both. For a loss without cash, say that no cash left the company.

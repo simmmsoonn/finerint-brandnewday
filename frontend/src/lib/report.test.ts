@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Conflict, Fact, Finding, LevelRule, Ratio, ReportView } from "@/api/types";
 import { paperBlocks, place } from "./paper";
-import { amount, bareValue, cardsOf, sum, group, keyTests, largeMoney, levelRows, limitText, money, olderVersion, onlyPart, period, plain, rangeOf, ratioRows, reportHref, round, safeLink, scaleOf, shift, shortSummary, sourceHref, usedIn, webOnly } from "./report";
+import { amount, bareValue, cardsOf, sum, group, keyTests, largeMoney, levelRows, limitText, money, olderVersion, onlyPart, period, plain, rangeOf, ratioRows, ratioText, reportHref, round, safeLink, scaleOf, shift, shortSummary, sourceHref, usedIn, webOnly, withoutQuestionIds } from "./report";
 
 const L3: LevelRule = { name: "Net leverage", better: "lower", healthy: "3.0", high: "5.0", unit: "x", formula: "Net debt / EBITDA", capped: false };
 const L16: LevelRule = { name: "Interest-only cover", better: "higher", healthy: "1.50", high: "1.00", unit: "x", formula: "Cash / interest", capped: false };
@@ -34,6 +34,18 @@ describe("numbers keep every stored digit", () => {
     expect(money("288.90", "HKD")).toBe("HK$288.90");
     expect(largeMoney("3365300000.00", "RMB")).toBe("RMB 3,365.3 million");
     expect(largeMoney("-2", "USD")).toBe("-US$2");
+  });
+  it("writes a large ratio amount as money, and leaves a multiple or a share price alone", () => {
+    const held = new Map([["a", fact("a", "1")]]);
+    const shown = (display: string, value: string) => ratioText(ratio("EBITDA", value, null, { display, input_fact_ids: ["a"] }), held);
+    expect(shown("17,610,237,000.00", "17610237000")).toBe("RMB 17,610.2 million");
+    expect(shown("19.16x", "19.16")).toBe("19.16x");
+    expect(shown("182.40", "182.4")).toBe("182.40");
+  });
+  it("takes out the codes of stored facts, and keeps figures in brackets", () => {
+    expect(withoutQuestionIds("Sales fell (fact 6399365831a5, fact 441a38eaefb8).")).toBe("Sales fell.");
+    expect(withoutQuestionIds("Sales fell (fact_6399365831a5).")).toBe("Sales fell.");
+    expect(withoutQuestionIds("Stock code (009992) and a sum (1234567)")).toBe("Stock code (009992) and a sum (1234567)");
   });
   it("writes a fact in its own unit", () => {
     expect(amount(fact("a", "33218.1"))).toBe("RMB 33,218.1 million");

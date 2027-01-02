@@ -60,18 +60,22 @@ _LINES: tuple[tuple[str, str | None, str, str], ...] = (
 # Figures that many Hong Kong companies print in several rows without a total. Code adds the rows of one statement up.
 _PARTS: tuple[tuple[str, str, str], ...] = (
     ("financing activities", r"(interim |final |special )?(dividends?|distributions?) (paid|made)?.*(?<!received)", "dividends_and_distributions"),
+    ("financing activities", r"(?!.*\b(awards?|scheme|plan|trust|trustee|subsidiar\w*|non-controlling|subject to|options?)\b)((cash )?(payments?|paid|consideration paid|outflows?) (for|on|of|to) )?(the )?((repurchases?|re-purchases?|buy-?\s?backs?|purchases? and cancellation) of (the )?((company|group)[’'`]?s? )?(own |ordinary |treasury |issued |common )*(shares?|stock)|(ordinary |own )?shares? (repurchased?|re-purchased?|buy-?\s?backs?|bought back)|purchases? of (treasury|own) (shares?|stock)).*", "share_buybacks"),
     ("operating activities", _WRITTEN_OFF_ROW, "depreciation_amortisation"), ("operating activities", INTANGIBLES_ROW, "impairment_of_intangibles"),
     ("investing activities", r"((refunds? (of|from)\s*/\s*)?\(?(purchases?|additions?|payments?|acquisitions?|prepayments?) (of|to|for|on)(\s*(/|and)\s*\(?(purchases?|additions?|payments?|acquisitions?|prepayments?|deposits?) (of|to|for|on))*\)?( the)?( (purchases?|acquisitions?|additions?) (of|to))?( obtaining)? (?!.*(subsidiar|associate|joint venture|business|financial|investments?\b(?! propert)))(.*(property|plant|equipment|construction[- ]in[- ]progress|intangible|land use|leasehold land|right-of-use|software|investment propert)).*|capital expenditures?( paid)?)", "capital_spending"),
 )
 # Money that customers paid in advance stands among the current and among the non-current liabilities. Only both together are the figure
 _ADVANCES = re.compile(r"contract liabilities|deferred (revenue|income from customers)|(receipts?|payments? received|deposits? received|advances? received) in advance( from customers)?|(advances?|deposits?|receipts? in advance)( received)? from customers|customers?[’']? (deposits|advances)|advance payments from customers", re.I)
+# Cash that the company can't use. It stands among the current and among the non-current assets, and both together are the figure
+_RESTRICTED = re.compile(r"(restricted|pledged|charged)( bank)?( cash| deposits?| balances?| (time|term|fixed|bank) deposits?)( and (cash|(pledged|restricted)( bank)? (deposits?|balances?)))?( at banks?| with banks?)?(,? (current|non-current)( portion)?)?|(bank )?(cash|deposits?|balances?) (pledged|restricted|charged)( as (security|collateral).*)?", re.I)
+_LONG_DEPOSITS = re.compile(r"(?!.*(restricted|pledged|within three months|(?<!more than )(?<!over )three months or less))((short|long)[- ]term )?(bank |term |time |fixed |structured )+deposits?( (at|with|placed (at|with)) banks?)?( with (an? )?(initial|original)? ?(terms?|maturit(y|ies)) .*(over|more than|beyond|exceeding) .*)?|(bank )?deposits? with (an? )?(initial|original)? ?(terms?|maturit(y|ies)) .*(over|more than|beyond|exceeding) .*", re.I)
 _CLOSING = re.compile(r"(?:total )?(non-current assets|current assets|non-current liabilities|current liabilities)", re.I)
 _OF_SECTION = {"current assets": "current_assets", "current liabilities": "current_liabilities", "non-current assets": "_noncurrent_assets", "non-current liabilities": "_noncurrent_liabilities"}
 # Debt that stands in several rows of a balance sheet: bank loans, and bonds or notes beside them. Together they are the company's short-term or long-term debt.
 _LOANS = r"(((bank|interest-bearing|bank and other|other|unsecured|secured)?\s*borrowings?)|bank loans( and other borrowings)?|interest-bearing bank (and other )?borrowings|(current (portion|maturities|part) of )?(long|short)[- ]term (bank )?(borrowings|loans))"
 # Some companies print a name or a year before it, such as "2025 ABC Convertible Bonds"
 _BONDS = r"(?!.*\b(component|derivatives?|interest|options?|fair value|of)\b)([\w&.'’-]+\s+){0,3}(convertible|exchangeable|senior|guaranteed)\s+(notes|bonds|debentures)( payable)?|((senior|medium[- ]term|convertible|exchangeable|guaranteed|unsecured|corporate)\s+)*(notes|bonds|debentures)( payable)?|bonds and notes( payable)?|notes and bonds( payable)?|debt securities( issued)?"
-_POSITIVE = {"cost_of_sales", "interest_expense", "depreciation_amortisation", "capital_spending", "cash_tax", "dividends_paid", "interest_paid", "interest_received", "lease_payments", "associate_dividends_received"}
+_POSITIVE = {"share_buybacks", "cost_of_sales", "interest_expense", "depreciation_amortisation", "capital_spending", "cash_tax", "dividends_paid", "interest_paid", "interest_received", "lease_payments", "associate_dividends_received"}
 _NOTE = re.compile(r"\s+\d{1,2}(?:\s*\([a-z]+\))*(?:\s*[,&]\s*\d{1,2}(?:\([a-z]+\))*)*$", re.I)  # A note number after a heading, such as "Cash flows from financing activities 31(b)" or only "31"
 _SECTION = re.compile(r"^(non-current liabilities|current liabilities|non-current assets|current assets|(?:cash flows? from )?operating activities|(?:cash flows? from )?investing activities|(?:cash flows? from )?financing activities|equity|capital and reserves)$", re.I)
 
@@ -277,6 +281,10 @@ def _read(page_id: str, text: str, carried: tuple | None) -> tuple[list[Line], t
             debt.setdefault(section, []).append((label, printed_rows[place], (match["now"], match["before"])))
         if kind == "balance" and "assets" not in (section or "") and _ADVANCES.fullmatch(label):  # A short balance sheet has no headings
             parts.setdefault("customer_advances", []).append((place, label, (match["now"], match["before"]), place))
+        if kind == "balance" and "liabilities" not in (section or "") and _RESTRICTED.fullmatch(label):
+            parts.setdefault("cash_restricted", []).append((place, label, (match["now"], match["before"]), place))
+        if kind == "balance" and "liabilities" not in (section or "") and _LONG_DEPOSITS.fullmatch(label):
+            parts.setdefault("term_deposits", []).append((place, label, (match["now"], match["before"]), place))
         if kind == "cash":
             first_line, full, part = next(((start, words, name) for start, words in longer for where, pattern, name in _PARTS if where == section and re.fullmatch(pattern, words) and not re.search(r"received from|^(proceeds|repayment|receipt)", words)), (place, label, None))
             if part:
@@ -411,6 +419,11 @@ def statement_figures(pages: list[tuple[str, str]], least: int = 3) -> list[Line
     for (item, end), line in list(found.items()):
         if item == "net_profit_attributable" and ("net_profit", end) not in found and (before := found.get(("pre_tax_profit", end))) and (tax := found.get(("income_tax_expense", end))) and abs(abs(before.amount - line.amount) - abs(tax.amount)) <= 2:
             found["net_profit", end] = replace(line, item="net_profit")
+    for lines in groups:  # Restricted cash can stand on two pages of one balance sheet: the non-current part, and the current part
+        for line in lines:
+            if line.item == "cash_restricted" and (first := found.get((line.item, line.end))) and first.page_id != line.page_id and first in lines and (line.currency, line.scale) == (first.currency, first.scale):
+                rows = (*(first.pieces or (Piece("restricted cash", first.value, first.page_id, first.row),)), *(line.pieces or (Piece("restricted cash", line.value, line.page_id, line.row),)))
+                found[line.item, line.end] = replace(first, value=str(first.amount + line.amount), amount=first.amount + line.amount, sum=" + ".join(piece.value for piece in rows), pieces=rows, check=None)
     _add_totals(found)
     _work_out_operating_profit(found)
     for line in depreciation_in_notes(pages, [line for lines in groups for line in lines]):
@@ -481,7 +494,58 @@ def _compare(found: dict[tuple[str, date], Line]) -> None:
 _RECONCILED = re.compile(r"(\(?(profit|loss|gain)\)?\s*/?\s*)+(before|for the)\b.*", re.I)
 _TO_CASH = re.compile(r"(net )?cash (flows? )?(generated|used|inflow|from|\(used)\b.*\boperati(ons|ng activities).*", re.I)
 _WRITTEN_OFF = re.compile(_WRITTEN_OFF_ROW, re.I)
+# The heading over the rows, which a label of two lines right under it can pick up: "Adjustments for: Depreciation of property, plant and equipment"
+_HEADING_BEFORE = re.compile(r"^.{0,40}?\badjust(ed|ments?|ing)\b(\s+(for|to|of))?(\s+(the following|non-?\s?cash|items?|reconcile)\b[^:]{0,80}?:?)?[\s:–—-]*(?=(total\s+)?(depreciation|amorti[sz]ation|impairments?|write-?\s?offs?)\b)", re.I)
+_WORN_WORDS = re.compile(r"\b(depreciation|amorti[sz]ation)\b", re.I)
+
+
+def _own_label(label: str) -> str:
+    """A label without the heading that stands over it."""
+    return _HEADING_BEFORE.sub("", label.strip()).strip(" -–—:•·")
+
+
+def _missed(label: str) -> bool:
+    """True if a row names depreciation in a way that code doesn't know, so a total without it could be too low. Costs of loans, grants and income are left out on purpose."""
+    found = _WORN_WORDS.search(label)
+    if found and re.search(r"\b(excluding|excludes?|excl\.?|before|other than|except( for)?|net of|without)\s+(the\s+)?$", label[: found.start()], re.I):
+        return False  # "Content costs (excluding amortisation of intangible assets)" says that it holds none
+    return bool(found) and not _WRITTEN_OFF.fullmatch(_own_label(label)) and bool(_WRITTEN_OFF.fullmatch(label[found.start():]))
+
 _INTANGIBLES = re.compile(INTANGIBLES_ROW, re.I)
+
+
+_DATED = rf"(?P<day>{re.sub('[?]P<[a-z0-9]+>', '', _DAY)},?\s+20\d\d)"
+_LOAN_WORDS = r"(?:(?:bank|interest-bearing|external|outstanding|bank and other|other)\s+)*(?:borrowings?|loans?)"
+_NO_LOANS = re.compile(rf"(?:as\s+(?:at|of)|at|on)\s+{_DATED}[^.;]{{0,60}}?\b(?:did\s+not\s+have(?:\s+any)?|had\s+no|has\s+no|have\s+no|there\s+(?:was|were)\s+no)\s+{_LOAN_WORDS}\s*(?=[.,;(]|and\s+(?:no|had|did|there)|or\s+(?:other\s+)?(?:debts?|indebtedness)|nor\b|$)"
+                       rf"|\b(?:did\s+not\s+have(?:\s+any)?|had\s+no|has\s+no|have\s+no|there\s+(?:was|were)\s+no)\s+{_LOAN_WORDS}\s+(?:as\s+(?:at|of)|at|on)\s+{re.sub('P<day>', 'P<later>', _DATED)}", re.I)
+_BORROWED_ROW = re.compile(r"\b(borrowings?|(?<!due from )loans?|bonds?|debentures?|convertible|(senior|medium[- ]term|corporate|promissory) notes|notes payable|overdrafts?|commercial papers?|finance leases?)\b(?!.*\b(receivables?|granted|to (an? )?(associate|joint|third|employee|customer)))", re.I)
+
+
+def no_loans(pages: list[tuple[str, str]], printed: list[Line]) -> list[Line]:
+    """Debt of zero, if the report says that there are no borrowings at a date and the balance sheet of that date has no row for any.
+
+    Without it the newest balance sheet counted as incomplete, and the ratios fell back on the one from half a year before. The sentence alone isn't enough: a company with
+    bonds can also say that it has no bank borrowings.
+    """
+    made: dict[tuple[str, date], Line] = {}
+    texts = dict(pages)
+    for page_id, text in pages:
+        for found in _NO_LOANS.finditer(text):
+            said = " ".join((found["day"] or found["later"]).replace(",", " ").split())
+            days = _days(said)
+            end = _last_day(int(said[-4:]), *days[0]) if days else None
+            sheet = [line for line in printed if line.end == end and line.start is None]
+            if {"total_assets", "total_liabilities"} - {line.item for line in sheet} or any(line.item in ("short_term_debt", "long_term_debt", "short_term_borrowings", "long_term_borrowings", "total_debt_reported") and line.amount for line in sheet):
+                continue
+            rows = [plain_row(" ".join(row.split())) for name in {line.page_id for line in sheet} for row in texts.get(name, "").split("\n")]
+            column = "now" if end == max(line.end for line in printed if line.page_id == sheet[0].page_id) else "before"  # A loan of last year that is repaid now is fine
+            if any((match := _ROW.match(row)) and _BORROWED_ROW.search(match["label"]) and _amount(match[column]) for row in rows):
+                continue
+            begins = max((match.end() for match in re.finditer(r"[.。:]\s+|\n\s*\n", text[:found.start()])), default=0)
+            quote = text[max(begins, found.start() - 200): (re.search(r"\.(?=\s|$)|\n\s*\n|$", text[found.end():]).end() + found.end())].strip()
+            for item in ("short_term_debt", "long_term_debt"):
+                made.setdefault((item, end), Line(item, "0", Decimal(0), sheet[0].currency, sheet[0].scale, None, end, page_id, quote[:600], check="The report says that there are no borrowings, and its balance sheet has no row for any"))
+    return list(made.values())
 
 
 def depreciation_in_notes(pages: list[tuple[str, str]], lines: list[Line]) -> list[Line]:
@@ -508,9 +572,12 @@ def depreciation_in_notes(pages: list[tuple[str, str]], lines: list[Line]) -> li
             money = next(((line.currency, line.scale) for line in lines), None)
         if columns is None or None in columns or money is None:
             continue
-        running, held, intangibles, label_above, done = [Decimal(0), Decimal(0)], [], [], [], False
+        running, held, intangibles, label_above, done, missed = [Decimal(0), Decimal(0)], [], [], [], False, False
         for page_id, printed, plain in rows[first: first + 75]:
             match = two.match(plain)
+            if match and re.search(r"\d,\d{3}", match["label"]):  # A table by segment, with six or eight columns. Its last two figures aren't this year and last year
+                missed = True
+                break
             if not match:
                 alone = re.fullmatch(rf"(?P<now>{_NUMBER})\s+(?P<before>{_NUMBER})", plain)
                 if alone is None:
@@ -518,7 +585,9 @@ def depreciation_in_notes(pages: list[tuple[str, str]], lines: list[Line]) -> li
                     continue
                 match = alone
             label = (match.groupdict().get("label") or "").strip(" -–—:•·")
-            full = " ".join([*(plain for _, plain in label_above), label]).strip(" -–—:")
+            # A label over two, three or four lines. The line before it can be a heading, so the shortest one that fits counts
+            longer = [(count, _own_label(" ".join([*(plain for _, plain in label_above[len(label_above) - count:]), label]))) for count in range(len(label_above) + 1)]
+            full = longer[-1][1]
             amounts = [_amount(match[name]) or Decimal(0) for name in ("now", "before")]
             subtotal = any(running) and all(abs(one - other) <= 3 for one, other in zip(amounts, running))
             if _TO_CASH.fullmatch(label) or _TO_CASH.fullmatch(full):
@@ -527,12 +596,14 @@ def depreciation_in_notes(pages: list[tuple[str, str]], lines: list[Line]) -> li
             if not subtotal:
                 running = [one + other for one, other in zip(running, amounts)]
                 for wanted, into in ((_WRITTEN_OFF, held), (_INTANGIBLES, intangibles)):
-                    if name := next((words for words in (label, full) if wanted.fullmatch(words)), None):
-                        source = printed if wanted.fullmatch(label) else "\n".join([*(line for line, _ in label_above), printed])
-                        into.append((name, (match["now"], match["before"]), page_id, source))
+                    if fits := next(((count, words) for count, words in longer if wanted.fullmatch(words)), None):
+                        count, name = fits
+                        into.append((name, (match["now"], match["before"]), page_id, "\n".join([*(line for line, _ in label_above[len(label_above) - count:]), printed])))
                         break
+                else:
+                    missed = missed or _missed(full)
             label_above = []
-        if not held or (not done and len(held) < 2):
+        if not held or (not done and len(held) < 2) or missed:  # A total without one of its rows is worse than none: a researcher then looks for it
             continue
         for item, rows_held, column, (begin, end) in ((item, rows_held, column, span) for item, rows_held in (("depreciation_amortisation", held), ("impairment_of_intangibles", intangibles)) for column, span in enumerate(columns)):
             pieces = tuple(Piece(name, values[column].strip("()"), page_id, source) for name, values, page_id, source in rows_held if _amount(values[column]) is not None)
@@ -699,7 +770,7 @@ def cash_notes(pages: list[tuple[str, str]], printed: list[Line] = ()) -> list[L
         above, below = (entries[begin:first], entries[first:end]) if turn is None else (entries[begin:turn], entries[turn + 1: end])
         if turn is not None and entries[turn].printed[0] and not _BEFORE_CAPITAL.search(entries[turn].label):
             below = [entries[turn], *below]  # "Changes in working capital" as one row with its own figure
-        worn = [entry for entry in above if _WORN.fullmatch(entry.label)]
+        worn = [] if any(_missed(entry.label) for entry in above if entry.printed[0]) else [entry for entry in above if _WORN.fullmatch(_own_label(entry.label))]
         for column, period in enumerate(columns):
             rest = sum((entry.amount(column) for entry in (*above, *below)), Decimal(0))
             if abs(rest - entries[end].amount(column)) > _ROUNDED_ROWS or len(above) < 3 or not below:
@@ -730,7 +801,7 @@ def expense_notes(pages: list[tuple[str, str]]) -> list[Line]:
             continue
         head = "\n".join([*printed[max(0, title - 4): title], *rows[: entries[0].first]])
         columns, money = _columns("income", head), _money(head)
-        worn = [entry for entry in entries if _WORN.fullmatch(entry.label)]
+        worn = [] if any(_missed(entry.label) for entry in entries) else [entry for entry in entries if _WORN.fullmatch(_own_label(entry.label))]
         whole = [entry for entry in worn if entry.label.startswith("depreciation and amorti")]
         if columns is None or money is None or not (whole or (any(entry.label.startswith("depreciation") for entry in worn) and any(entry.label.startswith("amorti") for entry in worn))):
             continue  # One of the two alone would pass for both

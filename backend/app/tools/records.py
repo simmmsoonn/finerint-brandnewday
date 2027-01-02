@@ -11,6 +11,7 @@ from pydantic import Field, field_validator
 from ..data.quotes import about_something_else, find_quote, in_cents, in_percentage_row, is_percentage, number_in_quote, prints_nil, with_points, years_ahead
 from ..data.store import NotFound, new_id
 from ..data.structure import plain_row, row_of
+from ..rules.agree import Side, already_happened, amounts_added, both_true, opinions_added, two_spellings
 from ..rules.checks import is_forecast
 from ..rules.compare import compare, compare_words
 from ..rules.conditions import is_condition
@@ -29,7 +30,7 @@ if TYPE_CHECKING:
 
 _CURRENCIES = {"CNY": "RMB", "RMB": "RMB", "¥": "RMB", "US$": "USD", "$": "USD", "USD": "USD", "HK$": "HKD", "HKD": "HKD"}
 # Shown in brackets as money going out, but kept as positive amounts.
-_POSITIVE = {"capital_spending", "maintenance_capex", "impairment_losses", "impairment_of_intangibles", "one_off_losses", "one_off_losses_no_cash", "lease_payments", "dividends_paid", "dividends_and_distributions", "cost_of_sales", "interest_expense", "cash_tax",
+_POSITIVE = {"share_buybacks", "capital_spending", "maintenance_capex", "impairment_losses", "impairment_of_intangibles", "one_off_losses", "one_off_losses_no_cash", "lease_payments", "dividends_paid", "dividends_and_distributions", "cost_of_sales", "interest_expense", "cash_tax",
              "depreciation_amortisation", "short_term_debt", "long_term_debt", "total_debt_reported", "short_term_borrowings", "long_term_borrowings", "total_liabilities", "current_liabilities", "interest_capitalised", "unrealised_bond_losses", "interest_paid", "interest_received", "debt_due_by_year", "principal_due_12m", "debt_repayable_on_demand", "on_demand_due_after_12m", "one_off_gains_after_tax", "latest_quarter_one_off_gains"}
 
 
@@ -370,6 +371,10 @@ def save_fact(ctx: "Context", agent: str, args: SaveFact) -> dict[str, Any]:
         _check_place(ctx, args.page_id, args.quote)
     if value is None and args.text_value and not known and about_something_else(args.text_value, args.quote, ctx.case.company.legal_name):
         raise ToolProblem("This quote is about something else than your fact. Quote the words that show the fact. If this page doesn't have them, open the page that does, and save the fact with that page_id")
+    if value is None and args.text_value and (problem := _not_their_words(ctx, args)):
+        raise ToolProblem(problem)
+    if args.item == "coming_event" and already_happened(args.text_value or ""):
+        raise ToolProblem("This has already happened, so it isn't a coming event. Save it under a name of its own, such as third_quarter_sales_fall, with the day it was announced or the end of the period it is about as period_end")
     company = ctx.case.company.legal_name if not args.company or same_company(args.company, ctx.case.company.legal_name) else args.company
     numeric = bool(known and value is not None and known["kind"] in ("flow", "balance"))
     basis = "forecast" if args.basis == "actual" and numeric and args.item not in _LOOKS_AHEAD and is_forecast(args.period_end, ctx.case.as_of_date, args.quote) else args.basis
@@ -392,6 +397,20 @@ def save_fact(ctx: "Context", agent: str, args: SaveFact) -> dict[str, Any]:
     if basis != args.basis:
         saved["note"] = f"{args.period_end} is after the cut-off date, so this is a forecast. It never replaces a real figure"
     return saved
+
+
+def _not_their_words(ctx: "Context", args: "SaveFact") -> str | None:
+    """The applicant's own paper may only be quoted with what it says. A live run wrote that the application calls the instalment negligible. It never did, and the report then
+    called that a contradiction. Company reports are left alone: an agent often adds a true figure there from the page before."""
+    page = ctx.store.page(ctx.case_id, args.page_id)
+    document = ctx.store.document(ctx.case_id, page.document_id)
+    if document.kind != "upload" or document.tier != "D" or document.origin == "user_answers":  # What the user typed in
+        return None
+    if words := opinions_added(args.text_value or "", page.text):
+        return f"This paper doesn't say {' or '.join(repr(word) for word in words)}. That is your own view, and a fact holds only what the page says. Leave it out"
+    if amounts := amounts_added(args.text_value or "", page.text):
+        return f"This page doesn't print {', '.join(amounts)}. If the amount is from another page, save it as a fact of that page. If you worked it out, leave it out: code does the sums"
+    return None
 
 
 def _published(ctx: "Context", page_id: str) -> date | None:
@@ -839,7 +858,7 @@ def label_claim(ctx: "Context", agent: str, args: LabelClaim) -> dict[str, Any]:
     if told is None:
         raise ToolProblem(f"{args.claim_id} isn't a claim in this case")
     _check_evidence(ctx, args.label, [facts[fact_id] for fact_id in args.evidence_fact_ids], told)
-    claim = ctx.store.update_claim(ctx.case_id, args.claim_id, label=args.label, evidence_fact_ids=args.evidence_fact_ids, reason=args.reason)
+    claim = ctx.store.update_claim(ctx.case_id, args.claim_id, label=args.label, evidence_fact_ids=args.evidence_fact_ids, reason=_without_ids(args.reason) or args.reason)
     return {"claim_id": claim.id, "label": claim.label}
 
 
@@ -1084,7 +1103,7 @@ def compare_facts(ctx: "Context", agent: str, args: CompareFacts) -> dict[str, A
 
 
 # In a live run, "these bonds are filed under what the bank owes" was logged, and the report then explained it to the reader.
-_RECORD_KEEPING = re.compile(r"\b(filed|label(l)?ed|saved|stored|tagged|placed|recorded|classified) (under|as|in)\b[^.]{0,60}\b(LEN|COM|EQ|STA|USER)-\d|\bfact(s)? label(l)?ed\b|\bfact_[0-9a-f]{6}|\bquestion (LEN|COM|EQ|STA)-\d|\b(extraction|recording|transcription|data[- ]entry|unit|scale)([- ]unit)? (error|mistake)\b|\bstored (figure|value|amount|unit|scale)\b|\b(wrongly|incorrectly) (stored|saved|recorded)\b", re.I)
+_RECORD_KEEPING = re.compile(r"\b(filed|label(l)?ed|saved|stored|tagged|placed|recorded|classified) (under|as|in)\b[^.]{0,60}\b(LEN|COM|EQ|STA|USER)-\d|\bfact(s)? label(l)?ed\b|\bfact_[0-9a-f]{6}|\bquestion (LEN|COM|EQ|STA)-\d|\b(extraction|recording|transcription|data[- ]entry|unit|scale)([- ]unit)? (error|mistake)\b|\bstored (figure|value|amount|unit|scale)\b|\b(wrongly|incorrectly) (stored|saved|recorded)\b|\b(is|are|was|were) (stored|saved) (once|twice|two|again|under|with)\b|\bmis-?dated (fact|record|entry)|\bcorrect the [\w-]+ (fact|record|entry)\b", re.I)
 
 
 _SECURITY = r"(bonds?|notes?|debentures?|shares|securities)"
@@ -1115,16 +1134,22 @@ class LogConflict(Arguments):
 @tool("log_conflict", "Records a contradiction between two sources, after harmless causes are ruled out. Code sets the severity.", LogConflict)
 def log_conflict(ctx: "Context", agent: str, args: LogConflict) -> dict[str, Any]:
     _question(ctx, args.question_id)
-    if _RECORD_KEEPING.search(args.likely_explanation):
+    if _RECORD_KEEPING.search(args.likely_explanation) or _RECORD_KEEPING.search(args.settling_action):
         raise ToolProblem("This is about how a fact was stored, not about the company. A conflict needs two sources that disagree about the company itself")
     facts = _facts(ctx, args.fact_ids)
     if problem := wrong_act(args.likely_explanation, [fact.quote for fact in facts]):
         raise ToolProblem(f"{problem}. Find the day they were issued first, or don't log this")
+    claims = [claim for claim in ctx.store.claims(ctx.case_id) if claim.id in args.claim_ids]
+    if args.type != "number":
+        _check_story(ctx, args, facts, [claim.quote for claim in claims])
+    why = agreement(facts, claims) if args.state == "open" else None
+    if why:
+        args = args.model_copy(update={"state": "explained", "likely_explanation": f"{why}. {args.likely_explanation}"[:800]})
     involved = set(args.fact_ids) | set(args.claim_ids)
     for conflict in ctx.store.conflicts(ctx.case_id):
         if involved == set(conflict.fact_ids) | set(conflict.claim_ids):
             changes = {"state": args.state, "likely_explanation": args.likely_explanation, "settling_action": args.settling_action}
-            return {"conflict_id": ctx.store.update_conflict(ctx.case_id, conflict.id, **changes).id, "updated": True}
+            return {"conflict_id": ctx.store.update_conflict(ctx.case_id, conflict.id, **changes).id, "updated": True, **({"note": _EXPLAINED} if why else {})}
     if len(facts) >= 2 and args.type == "number":
         result = compare(facts[:1], facts[1:2], stored_rates(ctx))
         if result.harmless:
@@ -1137,7 +1162,27 @@ def log_conflict(ctx: "Context", agent: str, args: LogConflict) -> dict[str, Any
     if len(pages) < 2 and args.type != "story":
         raise ToolProblem("A conflict needs two passages from different pages")
     conflict = ctx.store.add_conflict(ctx.case_id, harmless_causes_checked=checks, **args.model_dump())
-    return {"conflict_id": conflict.id, "note": "Code sets the severity"}
+    return {"conflict_id": conflict.id, "note": _EXPLAINED if why else "Code sets the severity"}
+
+
+_EXPLAINED = "Saved as explained, because both statements can be true. It doesn't make the question conflicting"
+
+
+def agreement(facts: list[Fact], claims: list[Any] = ()) -> str | None:
+    """Why these records can all be true, or None."""
+    sides = [Side(fact.item, fact_amount(fact), fact.text_value or "", fact.quote) for fact in facts] + [Side("", None, claim.text, claim.quote) for claim in claims]
+    return both_true(sides) if len(sides) >= 2 else None
+
+
+def _check_story(ctx: "Context", args: "LogConflict", facts: list[Fact], claim_quotes: list[str]) -> None:
+    """Refuses a contradiction that rests on a word which only an agent said, or on one person with two spellings of the name."""
+    quoted = "\n".join([*(ctx.store.page(ctx.case_id, fact.page_id).text for fact in facts), *claim_quotes])
+    told = " ".join(fact.text_value or "" for fact in facts)
+    if words := [word for word in opinions_added(told, quoted) if re.search(rf"\b{re.escape(word)}\b", args.likely_explanation, re.I)]:
+        raise ToolProblem(f"No source says {' or '.join(repr(word) for word in words)}. That word is from a saved fact, not from the page. Two sources have to disagree, so don't log this")
+    if same := two_spellings([f"{fact.quote}\n{fact.text_value or ''}" for fact in facts], args.likely_explanation, [page.text for page in ctx.store.pages(ctx.case_id)]):
+        name, characters, other = same
+        raise ToolProblem(f"A stored page prints {characters} beside {name}. {other} may be the same person, with the same characters spelled in Mandarin. If it is, don't log this. If it is somebody else, give the Chinese characters of both names in likely_explanation")
 
 
 class SetQuestionStatus(Arguments):
@@ -1149,7 +1194,7 @@ class SetQuestionStatus(Arguments):
 def evidence_status(ctx: "Context", question_id: str) -> tuple[bool, bool, int]:
     """Whether 'verified' is allowed (PRD section 8), whether a conflict is open, and how many facts there are."""
     sources = page_sources(ctx)
-    facts = [fact for fact in ctx.store.facts(ctx.case_id) if fact.question_id == question_id]
+    facts = [fact for fact in ctx.store.facts(ctx.case_id) if fact.question_id == question_id and not (ctx.case.goal == "lender" and fact.item == "fx_rate_closing")]  # An exchange rate proves nothing about the borrower
     used = [sources[fact.page_id][0] for fact in facts if sources[fact.page_id][0].tier != "D"]
     open_conflict = any(conflict.question_id == question_id and conflict.state == "open" for conflict in ctx.store.conflicts(ctx.case_id))
     # "One Tier A source with nothing against it" (PRD section 8). An explained conflict still stands against it if the other side isn't Tier A.
@@ -1251,7 +1296,7 @@ class SubmitSection(Arguments):
     actions: list[Action] = Field(default_factory=list, max_length=20)
 
 
-_RECORD_ID = r"(?:fact|find|conf|ratio|page|doc|gap|claim|sent)_[0-9a-f]{6,}"
+_RECORD_ID = r"(?:(?:fact|find|conf|ratio|page|doc|gap|claim|sent)_[0-9a-f]{6,}|(?:facts?|findings?|conflicts?|ratios?|pages?|gaps?|claims?) (?=[0-9a-f]*[a-f])(?=[0-9a-f]*[0-9])[0-9a-f]{12})"
 
 
 def _without_ids(text: str) -> str:

@@ -33,6 +33,7 @@ class Change:
     facts: list[str] = field(default_factory=list)
     worse: bool | None = None  # None: can't be said, or neither good nor bad
     turned: bool = False  # It went from above zero to below
+    why: str = ""  # The cause, if other saved figures show it
 
     @property
     def words(self) -> str:
@@ -43,7 +44,7 @@ class Change:
             before = "" if self.before is None else f", against net {'cash' if self.before >= 0 else 'debt'} of {say(abs(self.before), self.currency)} a year earlier"
             return f"Net debt was {say(abs(self.now), self.currency)} at {self.period}{before}."
         when = f"at {self.period}" if self.key.startswith("net_") else f"in the {self.period}"
-        return f"{self.name} was {say(self.now, self.currency)} {when}{then}."
+        return f"{self.name} was {say(self.now, self.currency)} {when}{then}.{f' {self.why}' if self.why else ''}"
 
 
 def say(amount: Decimal, currency: str | None) -> str:
@@ -93,6 +94,39 @@ def latest_changes(facts: list[Fact], sources: dict[str, SourceInfo], company: s
         made.append(_change(key, "Net profit attributable to shareholders" if now.item == "net_profit_attributable" else name, _when(now, key), amount, then, code(now.currency), [now.id, *([old.id] if old else [])], better))
     if not lender_like and not any(change.key == "free_cash_flow" for change in made) and (worked := _free_cash(own, closed)):
         made.insert(2, worked)
+    if not lender_like and (taxed := _cash_and_tax(own, closed)):
+        made.insert(min(2, len(made)), taxed)
+    return made
+
+
+def when_words(fact: Fact) -> str:
+    """"year to 31 December 2025", or "six months to 30 June 2026"."""
+    return f"year to {_day(fact.period_end)}" if _is_year(fact) else _when(fact, "")
+
+
+def _cash_and_tax(own: list[Fact], closed: date) -> Change | None:
+    """Less operating cash, mostly because more income tax was paid. That says something else than a business which brings in less.
+
+    A live report warned about the fall in cash, and had both tax figures, but never said that they explain most of it.
+    """
+    def pair(item: str, like: Fact | None = None) -> tuple[Fact, Fact] | None:
+        for now in sorted((fact for fact in own if fact.item == item and fact.period_start and not _is_year(fact) and fact.period_end > closed and (like is None or (fact.period_start, fact.period_end) == (like.period_start, like.period_end))), key=lambda fact: (-fact.period_end.toordinal(), (fact.period_end - fact.period_start).days)):
+            old = next((fact for fact in own if fact.item == item and fact.period_start and 350 <= (now.period_end - fact.period_end).days <= 380 and abs(_months(fact) - _months(now)) == 0 and code(fact.currency) == code(now.currency)), None)
+            if old:
+                return now, old
+        return None
+
+    cash = pair("operating_cash_flow")
+    tax = pair("cash_tax", cash[0]) if cash else None
+    if not tax or code(tax[0].currency) != code(cash[0].currency):
+        return None
+    fall, more = fact_amount(cash[1]) - fact_amount(cash[0]), abs(fact_amount(tax[0])) - abs(fact_amount(tax[1]))
+    if fall <= 0 or fact_amount(cash[1]) <= 0 or fall < fact_amount(cash[1]) / 10 or more < fall / 4:
+        return None
+    currency = code(cash[0].currency)
+    share = f"{more / fall * 100:.0f}% of the fall" if more < fall else "the whole fall"
+    made = _change("operating_cash", "Operating cash flow", _when(cash[0], ""), fact_amount(cash[0]), fact_amount(cash[1]), currency, [cash[0].id, cash[1].id, tax[0].id, tax[1].id], True)
+    made.why = f"Income tax paid was {say(abs(fact_amount(tax[0])), currency)}, against {say(abs(fact_amount(tax[1])), currency)}, which explains {share}."
     return made
 
 
