@@ -47,7 +47,7 @@ class Verdict(BaseModel):
     verdict: str
     label: str
     headline: str  # "Analysis result: " and the label, with "(covers the borrower only, …)" if no loan was requested
-    disclosure: str  # Every report carries this note close to the decision (A2.7)
+    disclosure: str  # The note close to the decision (A2.7). Empty if the settings leave it out
     step: str
     missing_information: bool
     best_verdict_allowed: str
@@ -324,6 +324,8 @@ def read_version(owner: Owner, case_id: str, version: int | None) -> ReportView:
         raise ApiError(404, "This version was replaced before older versions were kept, so it can't be opened", "version_not_kept")
     else:
         data = ReportView(**body, edited=bool(store.report_edit(case_id, wanted["id"])))
+        if data.verdict and not config()["labels"]["show_disclosure"]:
+            data.verdict.disclosure = ""
     data.versions = [ReportVersion(version=one["version"], created_at=one["created_at"], available=one["kept"] or one is every[-1]) for one in every if one["state"] == "finished" or one is every[-1]]
     return data
 

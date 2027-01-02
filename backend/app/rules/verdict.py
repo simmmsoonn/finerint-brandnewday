@@ -353,8 +353,10 @@ def missing_reason(reasons: list[str]) -> str:
 
 
 def disclosure(goal: str, company: str, *, target: bool = False) -> str:
-    """The note that stands close to the decision in every report (A2.7). target: whether the report shows a target price."""
+    """The note that stands close to the decision in every report (A2.7), or nothing if the settings leave it out. target: whether the report shows a target price."""
     words = config()["labels"]
+    if not words["show_disclosure"]:
+        return ""
     return " ".join([words["disclosure_start"].format(company=company), words["disclosure_loan"] if goal == "lender" else words["disclosure_security"], *([words["disclosure_target"]] if target and goal != "lender" else [])])
 
 

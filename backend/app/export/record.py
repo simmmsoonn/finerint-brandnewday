@@ -984,7 +984,7 @@ def content_of(store: Any, data: "ReportView") -> Content:
     """The record of a finished report. It is made once and saved, so every page, file and design reads the same one, and no agent runs again (O16, O17)."""
     saved = store.report_content(data.case.id, data.report.id)
     if saved and saved.get("format") == FORMAT:
-        return Content(**saved["content"])
+        return Content(**{**saved["content"], "disclosure": data.verdict.disclosure})
     content = build_content(data)
     content.problems = check_content(content, data.case.goal, loan=about_a_loan(data.case, data.sources), years=2 if data.case.borrower_type == "sme" else 3)
     store.save_report_content(data.case.id, data.report.id, {"format": FORMAT, "content": content.model_dump(mode="json")})
@@ -1009,7 +1009,7 @@ def check_content(content: Content, goal: str, *, loan: bool = True, years: int 
     for key, title in (("sources", "Sources"), ("appendix", "Appendix: full record")):
         if key not in there:
             problems.append(f"The section “{title}” is missing")
-    for name, words in (("decision", "The decision"), ("date", "The date"), ("headline", "The reason in one line"), ("disclosure", "The disclosure note close to the decision")):
+    for name, words in (("decision", "The decision"), ("date", "The date"), ("headline", "The reason in one line"), *([("disclosure", "The disclosure note close to the decision")] if config()["labels"]["show_disclosure"] else [])):
         if not getattr(content, name):
             problems.append(f"{words} is missing")
     if not content.view.reasons:

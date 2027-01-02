@@ -13,6 +13,7 @@ from app.export.clean import clean
 from app.export.document import EDITED, KINDS, ORIGINAL, Sheet, build_sheets, long_date, _no_codes
 from app.export.designs import DESIGNS
 from app.export.sheets_pdf import make_sheets_pdf
+from app.settings import config
 
 from .conftest import register
 from .scripted import ScriptedModels
@@ -168,7 +169,7 @@ def test_bad_html_is_cleaned_before_it_is_saved(lender):
     made = client.get(f"{base}/document", headers=alice).json()
     made["sheets"][1]["html"] = "<h1 onclick='x()'>Our view</h1><script>steal()</script><img src=x onerror=steal()><p class='call evil' style='position:fixed'>Kept</p>"
     saved = client.put(f"{base}/document", json={"report_id": made["report_id"], "sheets": made["sheets"]}, headers=alice).json()
-    assert saved["sheets"][1]["html"].startswith('<h1>Our view</h1><p class="call">Kept</p>') and "script" not in saved["sheets"][1]["html"]  # The disclosure note follows (A2.7)
+    assert saved["sheets"][1]["html"].startswith('<h1>Our view</h1><p class="call">Kept</p>') and "script" not in saved["sheets"][1]["html"]
     client.delete(f"{base}/document", headers=alice)
 
 
@@ -251,18 +252,23 @@ def test_an_unknown_design_is_refused(lender):
     assert client.get(f"{base}/document/pdf?design=../secret", headers=alice).status_code == 422
 
 
-def test_the_disclosure_note_stands_once_close_to_the_decision(finished):
-    """Y2, rule A2.7: on the web, in the PDF and in Word, in every copy. The short line at the foot of each page stays."""
+def test_the_disclosure_note_follows_the_setting(finished, monkeypatch):
+    """Left out everywhere, also of a copy that was saved with it. If the setting is on, it stands once close to the decision on the web, in the PDF and in Word (A2.7)."""
     client, alice, base, goal = finished
+    labels = config()["labels"]
+    pdf = lambda: " ".join(" ".join(pages_of(client.get(f"{base}/document/pdf?design=house", headers=alice).content)).split())  # noqa: E731
+    assert client.get(base, headers=alice).json()["verdict"]["disclosure"] == "" and "student project" not in client.get(f"{base}/document", headers=alice).text
+    assert "student project" not in pdf() and "Draft recommendation. Not advice." in pdf()  # The short line at the foot of each page stays
+    monkeypatch.setitem(labels, "show_disclosure", True)
     note = client.get(base, headers=alice).json()["verdict"]["disclosure"]
     assert "as an independent student project" in note and ("not an offer or approval of a loan" in note) == (goal == "lender")
     made = client.get(f"{base}/document", headers=alice).json()
-    assert [sheet["id"] for sheet in made["sheets"] if "student project" in sheet["html"]] == ["view"] and made["sheets"][1]["html"].count("student project") == 1
-    words = " ".join(" ".join(pages_of(client.get(f"{base}/document/pdf?design={design}", headers=alice).content)) for design in ("house",))
-    assert " ".join(words.split()).count("independent student project") == 1 and "Draft recommendation. Not advice." in words
-    made["sheets"][1]["html"] = "<h1>Our view</h1><p>My own words.</p>"  # Copies that were saved on 1 January 2027 don't hold it
+    assert [sheet["id"] for sheet in made["sheets"] if "student project" in sheet["html"]] == ["view"] and made["sheets"][1]["html"].count("student project") == 1 and pdf().count("independent student project") == 1
     saved = client.put(f"{base}/document", json={"report_id": made["report_id"], "sheets": made["sheets"]}, headers=alice)
-    assert saved.status_code == 200 and saved.text.count("independent student project") == 1 and "My own words." in saved.text
+    assert saved.status_code == 200 and saved.text.count("independent student project") == 1
+    monkeypatch.setitem(labels, "show_disclosure", False)
+    again = client.get(f"{base}/document", headers=alice).json()
+    assert again["edited"] and not any("student project" in sheet["html"] or "About this report" in sheet["html"] for sheet in again["sheets"]) and "student project" not in pdf()
     assert client.delete(f"{base}/document", headers=alice).status_code == 200
 
 

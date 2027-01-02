@@ -189,6 +189,7 @@ labels:
   model_result: "Analysis result"  # Before every decision. Hans chose these words on 1 January 2027. A2.7 of the finance reference still says "Model result"
   borrower_only: "covers the borrower only, not a specific loan"  # Beside a lender's decision if no loan was requested
   # Once in every report, close to the decision (A2.7). {company} is filled in. The last sentence is left out if there is no target price.
+  show_disclosure: false  # Yohan had the note taken out of every report on 2 January 2027. A2.7 asks for it: true brings it back on the web page, in the PDF and in Word
   disclosure_start: "We prepared this report on {company} with our own AI agent, as an independent student project, using public information and any documents provided."
   disclosure_loan: "It is not lending or financial advice and is not an offer or approval of a loan. The figures may contain errors. The result rests on the agent's assumptions and should be treated as an illustration."
   disclosure_security: "It is not investment advice and is not a recommendation to buy or sell any security. Prices are delayed and the figures may contain errors."

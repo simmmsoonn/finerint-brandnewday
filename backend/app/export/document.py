@@ -133,8 +133,10 @@ def about(note: str) -> str:
 
 
 def with_note(sheets: list[dict[str, Any]], note: str) -> list[dict[str, Any]]:
-    """A person's copy carries the note too. Copies from 1 January 2027 were saved without it."""
-    if not note or any("independent student project" in sheet["html"] for sheet in sheets):
+    """A person's copy carries the note too, or doesn't, as the settings say. It may have been saved when that was different."""
+    if not note:
+        return [{**sheet, "html": re.sub(r'<p class="note"><b>About this report\.</b> We prepared this report on .*?</p>', "", sheet["html"], flags=re.S)} for sheet in sheets]
+    if any("independent student project" in sheet["html"] for sheet in sheets):
         return sheets
     return [{**sheet, "html": sheet["html"] + about(note)} if sheet["id"] == "view" else sheet for sheet in sheets]
 

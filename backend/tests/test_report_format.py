@@ -20,7 +20,7 @@ from app.export.record import build_content, check_content
 from app.export.sheets_docx import make_sheets_docx
 from app.export.sheets_pdf import make_sheets_pdf
 from app.rules.results import fuller_lines, history_lines, latest_lines
-from app.settings import report_formats
+from app.settings import config, report_formats
 from app.tools import call_tool
 
 from .conftest import make_case, register
@@ -72,7 +72,7 @@ def test_without_a_loan_request_the_report_is_about_the_borrower():
     assert keys(case, "lend") == ["borrower", "repayment", "results_over_time", "worse_cases"] and keys(case, "lend_with_conditions")[-1] == "conditions"
 
 
-def test_the_final_check_names_what_is_missing(store):
+def test_the_final_check_names_what_is_missing(store, monkeypatch):
     """"Done when": removing one required item makes the check fail and name it (O18)."""
     ctx = whole_run(store, ScriptedModels(verdicts=("hold",) * 3), goal="equity")
     content = build_content(collect(SimpleNamespace(store=store, user_id="u"), ctx.case_id))
@@ -82,7 +82,9 @@ def test_the_final_check_names_what_is_missing(store):
         less = content.model_copy(update={"body": [other for other in content.body if other.key != part.key]})
         assert any(part.title in problem for problem in check_content(less, "equity")), part.title
     assert set(check_content(content.model_copy(update={"headline": ""}), "equity")) - set(inside) == {"The reason in one line is missing"}
-    assert set(check_content(content.model_copy(update={"disclosure": ""}), "equity")) - set(inside) == {"The disclosure note close to the decision is missing"}  # Y2
+    assert content.disclosure == "" and not any("disclosure" in problem for problem in inside)
+    monkeypatch.setitem(config()["labels"], "show_disclosure", True)
+    assert set(check_content(content, "equity")) - set(inside) == {"The disclosure note close to the decision is missing"}  # Y2
 
 
 def test_every_high_ratio_and_every_fact_is_in_the_report(served):
