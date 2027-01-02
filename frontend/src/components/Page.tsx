@@ -2,15 +2,6 @@
 import Link from "next/link";
 import { messageOf } from "@/api/client";
 
-/** For a screen that is still loading its first data. */
-export const Loading = ({ words = "Loading…" }: { words?: string }) => (
-  <main className="home">
-    <p className="hint" role="status">
-      {words}
-    </p>
-  </main>
-);
-
 /** For a screen whose data couldn't be loaded. */
 export const Problem = ({ error, retry }: { error: unknown; retry?: () => void }) => (
   <main className="home stack">

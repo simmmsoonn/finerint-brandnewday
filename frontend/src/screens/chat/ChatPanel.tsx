@@ -7,6 +7,7 @@ import type { Case, ChatMessage } from "@/api/types";
 import { Confirm } from "@/components/Confirm";
 import { ErrorNote } from "@/components/Page";
 import { shortName } from "@/lib/words";
+import { ChatSkeleton } from "@/screens/skeletons/ReportSkeleton";
 import "@/styles/chat.css";
 import { Landing } from "./Landing";
 import { Messages } from "./Messages";
@@ -43,23 +44,19 @@ export function ChatPanel({ current }: { current: Case }) {
   const [startedEmpty, setStartedEmpty] = useState(false);
 
   if (!history.data)
-    return (
+    return history.isError ? (
       <section className="chat">
-        {history.isError ? (
-          <div className="stack">
-            <ErrorNote error={history.error} />
-            <div>
-              <button className="btn" type="button" onClick={() => history.refetch()}>
-                Try again
-              </button>
-            </div>
+        <div className="stack">
+          <ErrorNote error={history.error} />
+          <div>
+            <button className="btn" type="button" onClick={() => history.refetch()}>
+              Try again
+            </button>
           </div>
-        ) : (
-          <p className="hint" role="status">
-            Loading…
-          </p>
-        )}
+        </div>
       </section>
+    ) : (
+      <ChatSkeleton />
     );
 
   const landing = !history.data.length && !waiting;

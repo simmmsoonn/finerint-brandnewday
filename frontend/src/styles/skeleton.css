@@ -1,0 +1,17 @@
+/* skeletons: what stands in a screen's place until its data has come. Each one uses the classes of the real screen, so nothing jumps when the real one appears.
+   A bone takes the colour of the words around it, so it also shows on a dark cover. It waits a moment first, so a quick answer shows no grey at all. */
+.bone{display:inline-block;max-width:100%;height:.72em;vertical-align:baseline;border-radius:4px;background:linear-gradient(100deg,transparent 38%,rgb(255 255 255/55%) 50%,transparent 62%) 150% 0/300% 100% no-repeat color-mix(in srgb,currentColor 13%,transparent);animation:bone-in .25s .12s both,bone-shine 1.7s .3s linear infinite}
+.bone.block{display:block;flex:none;height:auto;border-radius:6px}
+.bone.pill{border-radius:20px}.bone.round{border-radius:50%}
+.bline{display:block}
+/* the duck that will stand here, as a shadow */
+.app .shade{filter:brightness(0) opacity(.13);animation:bone-in .25s .12s both}
+.app span.shade{display:grid}
+.app .shade *{animation:none!important}
+.app .steps .here{padding:6px 14px;font-size:14px;font-weight:600;color:var(--ink);background:#fff;border-radius:6px;box-shadow:0 1px 3px rgb(22 20 15/14%)}
+/* a skeleton that follows another one */
+.again .bone{animation-name:none,bone-shine}.app.again .shade{animation:none}
+@keyframes bone-in{from{opacity:0} }
+@keyframes bone-shine{to{background-position-x:-50%} }
+@media(prefers-reduced-motion:reduce){.bone{background-image:none;animation:bone-in .01s .12s both} }
+@media(forced-colors:active){.bone{background:GrayText;forced-color-adjust:none} }

@@ -7,12 +7,13 @@ import { ApiError, download, messageOf } from "@/api/client";
 import { keys, useCase, useReportDocument, useRestoreDocument } from "@/api/hooks";
 import type { Case, ReportDocument } from "@/api/types";
 import { Confirm } from "@/components/Confirm";
-import { Loading, Problem } from "@/components/Page";
+import { Problem } from "@/components/Page";
 import { Shell } from "@/components/Shell";
 import { designOf, rememberDesign } from "@/lib/designs";
 import { casePath, GOAL_NAMES, shortName } from "@/lib/words";
 import "@/styles/editor.css";
 import "@/styles/designs.css";
+import { EditorWaiting } from "@/screens/skeletons/waiting";
 import { Outline } from "./Outline";
 import { reportPath } from "@/screens/report/returning";
 import { SheetPage } from "./SheetPage";
@@ -32,6 +33,7 @@ export function EditorScreen({ id }: { id: string }) {
         <Editor current={current.data} data={report.data} older={version} />
       </Shell>
     );
+  if (!failed && !(current.data && notReady)) return <EditorWaiting />;
   return (
     <Shell page="editor" current={current.data} step={current.data && "report"}>
       {current.data && notReady ? (
@@ -44,10 +46,8 @@ export function EditorScreen({ id }: { id: string }) {
             </Link>
           </div>
         </main>
-      ) : failed ? (
-        <Problem error={failed} retry={() => void (current.error ? current.refetch() : report.refetch())} />
       ) : (
-        <Loading words="Opening the report…" />
+        <Problem error={failed} retry={() => void (current.error ? current.refetch() : report.refetch())} />
       )}
     </Shell>
   );
