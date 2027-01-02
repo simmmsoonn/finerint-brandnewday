@@ -82,6 +82,7 @@ class Secrets:
     llm_base_url: str = ""
     sec_contact_email: str = ""
     market_data_key: str = field(repr=False, default="")  # For closing prices. Without it the person types the price
+    openfigi_key: str = field(repr=False, default="")  # For stock codes. It works without one, with fewer requests
     data_dir: Path = BACKEND / "var"
     frontend_origin: str = "http://localhost:5173"
     cookie_secure: bool = False
@@ -119,6 +120,7 @@ def secrets() -> Secrets:
         llm_base_url=values.get("LLM_BASE_URL") or "",
         sec_contact_email=values.get("SEC_CONTACT_EMAIL") or "",
         market_data_key=(values.get("MARKETSTACK_API_KEY") or "").strip(),
+        openfigi_key=(values.get("OPENFIGI_API_KEY") or "").strip(),
         data_dir=data_dir if data_dir.is_absolute() else BACKEND / data_dir,
         frontend_origin=values.get("FRONTEND_ORIGIN") or "http://localhost:5173",
         cookie_secure=(values.get("COOKIE_SECURE") or "").lower() == "true",

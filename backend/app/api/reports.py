@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 import re
+from datetime import datetime
 from decimal import Decimal
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Callable, Literal
 
 from fastapi import APIRouter, Query, Response
 from pydantic import BaseModel, Field
@@ -176,6 +177,12 @@ class ChangeView(BaseModel):
     fact_ids: list[str]
 
 
+class ReportVersion(BaseModel):
+    version: int
+    created_at: datetime
+    available: bool  # False: it is from before older versions were kept
+
+
 class ReportView(BaseModel):
     case: CaseView
     report: Report | None
@@ -201,6 +208,7 @@ class ReportView(BaseModel):
     left_out: list[str] = Field(default_factory=list)  # Newer figures that the ratios don't include, and why. Show them beside the ratios (A2.1)
     price_note: list[str] = Field(default_factory=list)  # Where the share price comes from, and if it is old. Show it under the valuation
     valuation: ValuationView | None = None  # For shares, and for a start-up at a public offer. Null for older runs
+    versions: list[ReportVersion] = Field(default_factory=list)  # The finished ones and the newest, the oldest first
 
 
 # What else sets a level, beside its limits. The rules are in app/rules.
@@ -293,10 +301,37 @@ def collect(owner: Owner, case_id: str) -> ReportView:
                       changes=_changes(stored, pages_of, case), started_without=[text.removeprefix(WITHOUT) for text in case.assumptions if text.startswith(WITHOUT)], left_out=[text for text in case.assumptions if LEFT_OUT.search(text)], price_note=price_lines(case, stored, pages_of, found.count if found else None), market_value=worth)
 
 
+def keep_version(owner: Owner, case_id: str) -> Callable[[], None]:
+    """Reads a finished report as it is now. Call the result to save it, just before a new run works everything out again."""
+    data = collect(owner, case_id)
+    if data.case.stage != "finished" or data.report is None:
+        return lambda: None  # An update that stopped or failed. The version before it is saved already
+    body = data.model_dump(mode="json", exclude={"versions", "edited"})
+    return lambda: owner.store.save_report_view(case_id, data.report.id, body)
+
+
+def read_version(owner: Owner, case_id: str, version: int | None) -> ReportView:
+    """The newest report, or an older version as its screen was."""
+    store = owner.store
+    store.get_case(case_id)
+    every = store.report_versions(case_id)
+    wanted = next((one for one in every if one["version"] == version), None)
+    if version is None or (wanted and wanted is every[-1]):
+        data = collect(owner, case_id)
+    elif wanted is None:
+        raise ApiError(404, "This report has no such version", "no_such_version")
+    elif (body := store.report_view(case_id, wanted["id"])) is None:
+        raise ApiError(404, "This version was replaced before older versions were kept, so it can't be opened", "version_not_kept")
+    else:
+        data = ReportView(**body, edited=bool(store.report_edit(case_id, wanted["id"])))
+    data.versions = [ReportVersion(version=one["version"], created_at=one["created_at"], available=one["kept"] or one is every[-1]) for one in every if one["state"] == "finished" or one is every[-1]]
+    return data
+
+
 @router.get("/report")
-def get_report(case_id: str, owner: CurrentOwner) -> ReportView:
-    """The report with its ratios, conflicts, gaps, coverage and sources. Partial results are shown before it is finished."""
-    return collect(owner, case_id)
+def get_report(case_id: str, owner: CurrentOwner, version: int | None = None) -> ReportView:
+    """The report with its ratios, conflicts, gaps, coverage and sources. Partial results are shown before it is finished. version: an older one, as it was."""
+    return read_version(owner, case_id, version)
 
 
 @router.get("/export", response_class=Response, responses={200: {"content": {"application/pdf": {}, "application/vnd.openxmlformats-officedocument.wordprocessingml.document": {}}, "description": "The report as a file"}})

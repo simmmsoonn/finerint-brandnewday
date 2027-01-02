@@ -1,6 +1,6 @@
 "use client";
 /** The backend's data as React Query hooks. Screens use these and never call fetch themselves. */
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { tidy } from "@/lib/report";
 import { api } from "./client";
 import type { Case, ChatMessage, ChatTurn, CompanyLookup, FoundPrice, LoggedIn, Need, NewCase, PageView, Plan, PlanEdit, ReportDocument, ReportView, Sheet, SourceDocument, UpdateForm, UpdateRequest, User } from "./types";
@@ -12,8 +12,8 @@ export const keys = {
   plan: (id: string) => ["case", id, "plan"] as const,
   needs: (id: string) => ["case", id, "needs"] as const,
   documents: (id: string) => ["case", id, "documents"] as const,
-  report: (id: string) => ["case", id, "report"] as const,
-  document: (id: string) => ["case", id, "report-document"] as const,
+  report: (id: string, version?: number) => ["case", id, "report", ...(version ? [version] : [])] as const,
+  document: (id: string, version?: number) => ["case", id, "report-document", ...(version ? [version] : [])] as const,
   chat: (id: string) => ["case", id, "chat"] as const,
 };
 
@@ -22,8 +22,10 @@ export const useCases = () => useQuery({ queryKey: keys.cases, queryFn: () => ap
 export const useCase = (id: string) => useQuery({ queryKey: keys.case(id), queryFn: () => api<Case>(`/api/cases/${id}`) });
 export const usePlan = (id: string, enabled = true) => useQuery({ queryKey: keys.plan(id), queryFn: () => api<Plan>(`/api/cases/${id}/plan`), enabled });
 export const useDocuments = (id: string) => useQuery({ queryKey: keys.documents(id), queryFn: () => api<SourceDocument[]>(`/api/cases/${id}/documents`) });
-export const useReport = (id: string) => useQuery({ queryKey: keys.report(id), queryFn: () => api<ReportView>(`/api/cases/${id}/report`), select: tidy });
-export const useReportDocument = (id: string) => useQuery({ queryKey: keys.document(id), queryFn: () => api<ReportDocument>(`/api/cases/${id}/report/document`), refetchOnWindowFocus: false });
+const at = (version?: number) => (version ? `?version=${version}` : "");
+/** version: an older one, as it was. The one on the screen stays there until it has come. */
+export const useReport = (id: string, version?: number) => useQuery({ queryKey: keys.report(id, version), queryFn: () => api<ReportView>(`/api/cases/${id}/report${at(version)}`), select: tidy, placeholderData: keepPreviousData });
+export const useReportDocument = (id: string, version?: number) => useQuery({ queryKey: keys.document(id, version), queryFn: () => api<ReportDocument>(`/api/cases/${id}/report/document${at(version)}`), refetchOnWindowFocus: false });
 export const useChat = (id: string) => useQuery({ queryKey: keys.chat(id), queryFn: () => api<ChatMessage[]>(`/api/cases/${id}/chat`), refetchOnWindowFocus: false });
 
 export const usePage = (id: string, pageId: string, factId?: string | null) =>
@@ -34,6 +36,27 @@ export const useCompanyLookup = (search: { name?: string; stock_code?: string } 
     queryKey: ["lookup", search],
     queryFn: ({ signal }) => api<CompanyLookup>(`/api/companies/lookup?${new URLSearchParams(search as Record<string, string>)}`, { signal }),
     enabled: search !== null,
+    staleTime: 600_000,
+    retry: false,
+  });
+
+/** Listed companies for a name that is still being typed. The old ones stay until the new ones are here, so nothing flickers. */
+export const useCompanySuggestions = (name: string | null) =>
+  useQuery({
+    queryKey: ["suggest", name],
+    queryFn: ({ signal }) => api<CompanyLookup>(`/api/companies/suggest?${new URLSearchParams({ name: name! })}`, { signal }),
+    enabled: name !== null,
+    placeholderData: keepPreviousData,
+    staleTime: 600_000,
+    retry: false,
+  });
+
+/** The chosen company's stock code from OpenFIGI, and its other records. */
+export const useCompanyConfirmation = (stockCode: string | null) =>
+  useQuery({
+    queryKey: ["confirm", stockCode],
+    queryFn: ({ signal }) => api<CompanyLookup>(`/api/companies/confirm?${new URLSearchParams({ stock_code: stockCode! })}`, { signal }),
+    enabled: stockCode !== null,
     staleTime: 600_000,
     retry: false,
   });

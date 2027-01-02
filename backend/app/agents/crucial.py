@@ -229,9 +229,15 @@ def _reports(store: OwnerStore, case: Case, pages: dict[str, list[str]], tried: 
     site = case.company.website
     home = (site if "//" in site else f"https://{site}") if site else None
 
+    # The results announcement has the main figures, but not the notes. It is another document, so saying only "we couldn't find it" misleads
+    only_results = any(document.document_type == "results_announcement" and document.id in pages and document.tier in ("A", "B") and re.search(r"annual results|final results|results for the year", " ".join(pages[document.id][:2]), re.I)
+                       and (report_year(document.title, pages[document.id]) or 0) >= annual for document in store.documents(case.id))
+
     def why_not(kind: str) -> tuple[str, str | None]:
         if entry := unread.get(kind) or (unread.get("results") if kind == "annual" else None):
             return "We found it, but the site that holds it doesn't allow automatic reading.", entry["url"]
+        if kind == "annual" and only_results:
+            return f"We have the annual results for {annual}, with the main figures. We couldn't find the full report, which also has the notes.", home
         if home:
             return "We couldn't find it on the company's own website.", home
         return "We don't know the company's own website, so there is no link we can trust.", None
@@ -239,7 +245,7 @@ def _reports(store: OwnerStore, case: Case, pages: dict[str, list[str]], tried: 
     made = []
     if held.get("annual", 0) < annual:
         reason, link = why_not("annual")
-        made.append(Need(key="annual_report", title=f"{annual} annual report", why="It has the audited revenue, profit, debt and cash that almost every ratio is made from, and the dates when its debt is due.", reason=reason if not held.get("annual") else f"The newest one we have is for {held['annual']}. {reason}", without="Most ratios can't be worked out, or they use older figures.", link=link))
+        made.append(Need(key="annual_report", title=f"{annual} annual report", why="It has the audited revenue, profit, debt and cash that almost every ratio is made from, and the dates when its debt is due.", reason=reason if not held.get("annual") else f"The newest one we have is for {held['annual']}. {reason}", without="Details in the notes can be missed, such as when its debt is due." if only_results else "Most ratios can't be worked out, or they use older figures.", link=link))
     if interim and held.get("interim", 0) < interim and held.get("annual", 0) < interim:
         reason, link = why_not("interim")
         made.append(Need(key="interim_report", title=f"{interim} interim report", why="It has the newest debt, cash and profit.", reason=reason if not held.get("interim") else f"The newest one we have is for {held['interim']}. {reason}", without="The ratios use figures that are up to a year older.", link=link))

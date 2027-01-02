@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 
 from ..agents.scope import hkex_code
 from ..schemas import Company
-from ..tools.companies import SAVED, Found, LookupResult, closest_first, fits, join, look_up, proof, scope_of
+from ..tools.companies import MOST, SAVED, Found, LookupResult, closest_first, confirm, fits, join, look_up, proof, scope_of, suggest
 from ..tools.market import NoPrice
 from .deps import CurrentOwner
 from .errors import ApiError
@@ -27,7 +27,7 @@ class _WithoutSearch(logging.Filter):
     """The web server's log shows each address. What someone searched for is left out of it."""
 
     def filter(self, record: logging.LogRecord) -> bool:
-        if isinstance(record.args, tuple) and len(record.args) == 5 and re.search(r"/companies/(lookup|price)\?", str(record.args[2])):
+        if isinstance(record.args, tuple) and len(record.args) == 5 and re.search(r"/companies/(lookup|price|suggest|confirm)\?", str(record.args[2])):
             record.args = (*record.args[:2], str(record.args[2]).partition("?")[0], *record.args[3:])
         return True
 
@@ -92,6 +92,40 @@ def share_price(owner: CurrentOwner, request: Request, stock_code: Annotated[str
     return SharePriceView(available=True, price=quote.price, currency=quote.currency, day=quote.day, source=quote.source)
 
 
+def _shown(found: list[Found]) -> list[CompanyMatch]:
+    return [CompanyMatch(company=item.company.model_copy(update={"confirmed_by_user": False}), proof=proof(item), in_scope=scope_of(item)) for item in found]
+
+
+def _saved(owner: Any, fitting: Any) -> list[Found]:
+    """Companies that this user confirmed in an earlier case."""
+    return [Found(company, [SAVED], listed_by=SAVED if company.listed_on_hkex else None) for company in owner.store.company_names() if company.confirmed_by_user and fitting(company)]
+
+
+@router.get("/suggest")
+def suggestions(owner: CurrentOwner, request: Request, name: Annotated[str, Query(max_length=300)]) -> CompanyLookup:
+    """Listed companies for a name that is still being typed, in a few milliseconds. No outside service is asked. Send the chosen one's stock code to /confirm."""
+    name = name.strip()
+    if len(name) < 2:
+        return CompanyLookup(matches=[])
+    found = suggest(request.app.state.jobs.services, name)
+    known = {item.company.stock_code for item in found}
+    mine = [item for item in _saved(owner, lambda company: fits(name, company.legal_name)) if item.company.stock_code is None or hkex_code(item.company.stock_code) not in known]
+    return CompanyLookup(matches=_shown([*found, *mine][:MOST]))
+
+
+@router.get("/confirm")
+def confirmation(owner: CurrentOwner, request: Request, stock_code: Annotated[str, Query(max_length=20)]) -> CompanyLookup:
+    """The chosen company with its stock code from OpenFIGI, its official name and its other records. One match, or none with the reason."""
+    code = hkex_code(stock_code)
+    if not code:
+        return CompanyLookup(matches=[], problem=NOT_A_CODE)
+    result = confirm(request.app.state.jobs.services, code, date.today())
+    if result.found:
+        return CompanyLookup(matches=_shown(result.found), problem=". ".join(result.problems) or None)
+    number = code.split(".")[0]
+    return CompanyLookup(matches=[], problem=f"{'. '.join(result.problems)}. Try again in a moment" if result.problems else f"OpenFIGI says that no company is listed in Hong Kong as {number} any more")
+
+
 @router.get("/lookup")
 def lookup(owner: CurrentOwner, request: Request, name: Annotated[str | None, Query(max_length=300)] = None, stock_code: Annotated[str | None, Query(max_length=20)] = None) -> CompanyLookup:
     """Looks in GLEIF, SEC EDGAR, this user's confirmed companies and our own short list of large Hong Kong companies. Give a name, a stock code or both."""
@@ -105,8 +139,7 @@ def lookup(owner: CurrentOwner, request: Request, name: Annotated[str | None, Qu
         return CompanyLookup(matches=[], problem=NOT_A_CODE if typed_code else None)
     kept: Lookups = getattr(request.app.state, "company_lookups", None) or _start(request.app)
     result = kept.get(request.app.state.jobs.services, name, code)
-    saved = [Found(company, [SAVED], listed_by=SAVED if company.listed_on_hkex else None) for company in owner.store.company_names()
-             if company.confirmed_by_user and ((name and fits(name, company.legal_name)) or (code and hkex_code(company.stock_code) == code))]
+    saved = _saved(owner, lambda company: (name and fits(name, company.legal_name)) or (code and hkex_code(company.stock_code) == code))
     # Public records first, so a company that is already in them keeps their proof.
     found = closest_first(join([*result.found, *saved]), name, code)
     problem = None
@@ -117,7 +150,7 @@ def lookup(owner: CurrentOwner, request: Request, name: Annotated[str | None, Qu
     elif code and not any(item.company.stock_code == code for item in found):
         number = code.split(".")[0].lstrip("0")
         problem = f"None of the records we can read show which company has the stock code {number}. " + ("Check the code" if found else "Type the company's name instead")
-    return CompanyLookup(matches=[CompanyMatch(company=item.company.model_copy(update={"confirmed_by_user": False}), proof=proof(item), in_scope=scope_of(item)) for item in found], problem=problem)
+    return CompanyLookup(matches=_shown(found), problem=problem)
 
 
 def _start(app: Any) -> Lookups:

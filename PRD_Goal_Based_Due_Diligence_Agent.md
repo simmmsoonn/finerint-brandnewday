@@ -231,6 +231,7 @@ This is the core of the product. One evidence base is read through the user’s 
 |**User files**|Facility request, management accounts, pitch deck, cap table, licensed research|Upload, visible only to the case owner|
 |**Companies Registry**|Company details, directors, charges, filed documents|User retrieves and uploads. The charges index is free; a company particulars search is HK$22 [4].|
 |**GLEIF**|Legal entity names, identifiers and parent companies|Automatic. Free [11]|
+|**OpenFIGI**|Hong Kong stock codes on the New case screen|Automatic. Free|
 |**Official Receiver’s Office**|Compulsory winding-up records|User-run paid search, HK$80 per request. It does not cover voluntary winding-up [5].|
 |**Government, regulator and court sites**|Statistics, enforcement action, judgments, IP records|Open data or search where permitted; terms checked per site|
 |**News and web search**|Independent reporting, competitor and customer evidence|Tavily search. Short extracts and links are stored, not full articles. Without search credits, a run goes on with the documents it has and says so|

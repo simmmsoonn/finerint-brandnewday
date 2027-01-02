@@ -37,6 +37,7 @@ READABLE: dict[str, dict[str, str]] = {
     "messages": {"id": "TEXT PRIMARY KEY", "case_id": "case", "position": "INTEGER NOT NULL", "created_at": "TEXT NOT NULL"},
     "report_edits": {"id": "TEXT PRIMARY KEY", "case_id": "case", "report_id": "TEXT NOT NULL REFERENCES reports(id) ON DELETE CASCADE", "updated_at": "TEXT NOT NULL"},
     "report_contents": {"id": "TEXT PRIMARY KEY", "case_id": "case", "report_id": "TEXT NOT NULL REFERENCES reports(id) ON DELETE CASCADE"},
+    "report_views": {"id": "TEXT PRIMARY KEY", "case_id": "case", "report_id": "TEXT NOT NULL REFERENCES reports(id) ON DELETE CASCADE"},
 }
 ENCRYPTED: dict[str, tuple[str, ...]] = {
     "cases": ("goal", "borrower_type", "company_type", "company", "as_of_date", "report_language", "intake", "assumptions", "stage_reason", "company_matches"),
@@ -57,6 +58,7 @@ ENCRYPTED: dict[str, tuple[str, ...]] = {
     "messages": ("body",),
     "report_edits": ("body",),
     "report_contents": ("body",),
+    "report_views": ("body",),
 }
 TRANSITIONS: dict[str, set[str]] = {
     "intake": {"awaiting_approval", "out_of_scope"},
@@ -593,6 +595,22 @@ class OwnerStore:
         with self._write() as db:
             db.execute("DELETE FROM report_contents WHERE case_id = ? AND report_id = ?", [case_id, report_id])
             self._insert_sealed(db, "report_contents", row)
+
+    def report_versions(self, case_id: str) -> list[dict[str, Any]]:
+        """Every report that was started, the oldest first. kept: everything its screen showed is saved."""
+        kept = {row["report_id"] for row in self._rows("report_views", ["report_id"], case_id=case_id)}
+        return [{**row, "kept": row["id"] in kept} for row in self._rows("reports", ["id", "version", "state", "created_at"], order="position", case_id=case_id)]
+
+    def report_view(self, case_id: str, report_id: str) -> dict[str, Any] | None:
+        """All that the screen of an older version showed: a new run deletes the ratios, findings and decisions themselves."""
+        found = self._rows("report_views", case_id=case_id, report_id=report_id)
+        return found[-1]["body"] if found else None
+
+    def save_report_view(self, case_id: str, report_id: str, body: dict[str, Any]) -> None:
+        row = self._seal_row("report_views", {"id": new_id("view"), "case_id": case_id, "report_id": report_id, "body": body})
+        with self._write() as db:
+            db.execute("DELETE FROM report_views WHERE case_id = ? AND report_id = ?", [case_id, report_id])
+            self._insert_sealed(db, "report_views", row)
 
     def delete_report_edit(self, case_id: str, report_id: str) -> None:
         with self._write() as db:

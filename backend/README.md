@@ -316,6 +316,24 @@ Content and design are separate, as `OUTPUT_FORMAT_FIXES.md` asks.
 | Address | What it does |
 |---|---|
 | `GET /api/cases/{id}/report/document/pdf?design=nightline`, or `/docx` | The report, with the person's own edits, in that design |
+| `GET /api/cases/{id}/report?version=1`, also on `/report/document`, `/pdf` and `/docx` | An older version, as it was. It is saved whole just before an update or a new run. `versions` in the report lists them. Only the newest can be edited |
+
+## The stock code
+
+The New case screen finds a company in two steps (`app/tools/companies.py`):
+
+1. **While the name is typed**, `GET /api/companies/suggest` offers listed companies, in a few milliseconds. They come from our own checked list and from OpenFIGI's list of every company listed in Hong Kong, about 2,900. No outside service is asked.
+2. **When one is chosen**, `GET /api/companies/confirm` asks OpenFIGI for its stock code, and at the same time GLEIF for its official name and the SEC for its number.
+
+OpenFIGI's list is read in the background once a week, slowly, and kept in `var/hong_kong_companies.json`. A new computer starts with the copy in `config/hk_companies.json`, so suggestions work at once. To renew that copy, replace it with the kept file. Companies that aren't listed are only in the public records. `GET /api/companies/lookup` searches those, which can take 8 seconds: for a typed stock code, for a start-up, if the list has nothing, or if the person asks.
+
+The stock code comes from the first of these that has it:
+
+1. **Our own checked list** of large companies, `config/hk_listed.yaml`.
+2. **The company's SEC filing.**
+3. **OpenFIGI** (`app/tools/openfigi.py`), a free service of Bloomberg that is open to automated use. Put `OPENFIGI_API_KEY` in `backend/.env`: https://www.openfigi.com/user/signup. It also works without a key, with 5 name searches a minute instead of 20.
+
+OpenFIGI shortens names and doesn't promise that they are right. So its code is only added to a company with the same name, never to a subsidiary, and the person confirms the company. Only the typed name or code is sent. HKEX's own sites are never read.
 
 ## The share price
 

@@ -44,8 +44,9 @@ export function CompanyZone({ company, coded, notStartup, lending, borrower, set
           <label>
             Stock code
             <span className="box">
-              <input className={found && listed ? "field ok" : "field"} value={company.code} onChange={(event) => company.typeCode(event.target.value)} onBlur={company.leaveCode} placeholder={!found ? "Filled in for you" : company.match?.company.listed_on_hkex === false ? "Not listed in Hong Kong" : "No code found"} autoComplete="off" maxLength={20} />
+              <input className={found && listed ? "field ok" : "field"} value={company.code} onChange={(event) => company.typeCode(event.target.value)} onBlur={company.leaveCode} placeholder={company.status === "checking" ? "Getting it…" : !found ? "Filled in for you" : company.match?.company.listed_on_hkex === false ? "Not listed in Hong Kong" : "No code found"} autoComplete="off" maxLength={20} />
               {found && listed && <Tick />}
+              {company.status === "checking" && <span className="spin" aria-hidden />}
             </span>
           </label>
         )}
@@ -99,11 +100,12 @@ function Answer({ company, coded, notStartup }: { company: CompanySearch; coded:
   const [first, ...others] = matches;
   const pick = (item: CompanyMatch) => (
     <button key={`${item.company.legal_name}|${item.company.stock_code}`} className="btn" type="button" title={`${item.company.legal_name}. ${item.proof}`} onClick={then(() => company.choose(item))}>
-      {item.company.stock_code ? `${shortName(item.company.legal_name)}, ${shownCode(item.company.stock_code)}` : item.company.legal_name}
+      {company.fromList ? shortName(item.company.legal_name) : item.company.stock_code ? `${shortName(item.company.legal_name)}, ${shownCode(item.company.stock_code)}` : item.company.legal_name}
     </button>
   );
   return (
     <div className="look" aria-live="polite" ref={place} tabIndex={-1}>
+      {status === "checking" && <p className="msg">Confirming {company.name} and its stock code…</p>}
       {status === "looking" && <p className="msg">Looking for the company{coded && " and its stock code"}…</p>}
       {status === "found" && match && notStartup && (
         <div className="msg warnmsg">
@@ -156,6 +158,11 @@ function Answer({ company, coded, notStartup }: { company: CompanySearch; coded:
           {/* The records give the best match first */}
           <div className="opts">{pick(first)}</div>
           {others.length > 0 && <div className="opts rest">{others.map(pick)}</div>}
+          {company.fromList && (
+            <button className="linkish" type="button" onClick={then(company.searchWider)}>
+              Not here? Search companies that aren&apos;t listed
+            </button>
+          )}
         </div>
       )}
       {status === "none" && (

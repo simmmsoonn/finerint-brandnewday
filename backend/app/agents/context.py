@@ -18,6 +18,7 @@ from ..observe.trace import QUIET
 from ..schemas import Case
 from ..settings import config
 from ..tools.market import MarketData
+from ..tools.openfigi import OpenFigi
 from ..tools.services import Edgar, Gleif, SearchHit, Tavily
 
 
@@ -76,6 +77,7 @@ class Services:
     search: Any = field(default_factory=Tavily)
     web: Any = field(default_factory=WebReader)
     market: Any = field(default_factory=MarketData)
+    figi: Any = field(default_factory=OpenFigi)
     models: Any = None
 
     def __post_init__(self) -> None:

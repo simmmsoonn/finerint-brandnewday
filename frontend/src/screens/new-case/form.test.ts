@@ -38,6 +38,10 @@ test("a match is taken without asking only if it is clear", () => {
   const shell = { ...match("Tencent Limited"), in_scope: null };
   expect(clearMatch([listed, shell, match("Tencent Mobility Limited")], "Tencent")).toBe(listed);
   expect(clearMatch([shell, match("Tencent Mobility Limited")], "Tencent")).toBeNull();
+  // "Lippo" is exactly Lippo Limited, which isn't listed any more. Lippo China Resources is, so the person sees both
+  const resources = { ...match("LIPPO CHINA RESOURCES LTD", "0156.HK") };
+  resources.company = { ...resources.company, listed_on_hkex: true };
+  expect(clearMatch([resources, match("LIPPO LIMITED")], "lippo")).toBeNull();
 });
 
 test("a lender case carries the loan, with the amount as text", () => {

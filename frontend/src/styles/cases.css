@@ -9,6 +9,11 @@
   .del{position:absolute;top:8px;right:8px;z-index:1;display:grid;place-items:center;width:44px;height:44px;padding:0;color:var(--soft);background:none;border:0;border-radius:6px;cursor:pointer}
   .del:hover{color:var(--bad);background:var(--bad-soft)}
   @media(hover:hover){.del{opacity:0}.card:is(:hover,:focus-within) .del{opacity:1} }
+  .another{display:grid}
+  .app .another a{display:grid;gap:4px;place-content:center;justify-items:center;min-height:170px;padding:20px 12px;text-align:center;text-decoration:none;border:1.5px dashed var(--edge);border-radius:8px;transition:background .18s,border-color .18s,box-shadow .18s}
+  .app .another a:is(:hover,:focus-visible){background:var(--accent-soft);border:1.5px solid var(--accent);box-shadow:0 0 0 4px rgb(217 84 30/14%),0 0 28px 4px rgb(255 122 26/45%)}
+  .another b{font-size:30px;font-weight:400;line-height:1;color:var(--accent)}.another span{font-family:var(--head);font-size:20px}.another small{color:var(--soft)}
+  @media(prefers-reduced-motion:reduce){.app .another a{transition:none} }
   .empty{display:grid;gap:14px;justify-items:center;margin-top:28px;padding:44px 24px 48px;text-align:center;background:var(--ground);border:1px solid var(--line);border-radius:14px}
   .empty p{max-width:46ch;font-size:16px}
   .seek{width:92px;height:66px;background:url(/ducks/detective.png) 0 0/3128px 66px no-repeat;image-rendering:pixelated;animation:seek 5530ms steps(1) infinite}

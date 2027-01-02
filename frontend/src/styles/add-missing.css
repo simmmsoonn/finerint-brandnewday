@@ -21,5 +21,5 @@
   .ficon{flex:none;fill:none;stroke:var(--ink);stroke-width:1.5;stroke-linejoin:round}.ficon text{font-size:8px;font-weight:700;text-anchor:middle;fill:#b8410f;stroke:none}
   .flab{display:flex;flex:1 1 180px;flex-direction:column;gap:6px;font-weight:600}.flab .field{font-weight:400}
   .fx{flex:none;display:grid;place-items:center;width:44px;height:44px;padding:0;color:var(--soft);background:none;border:0;border-radius:6px;cursor:pointer}.fx:hover{color:var(--bad);background:var(--bad-soft)}
-  .fsay{flex:1 0 100%;font-size:14px;color:var(--soft)}.fsay.wrong{color:var(--bad)}.fsay.done{color:var(--good)}.fsay .bar{margin-top:6px}
+  .fsay{flex:1 0 100%;font-size:14px;color:var(--soft)}.fsay.wrong{color:var(--bad)}.fsay.done{color:var(--good)}.fsay .bar{display:none}
 }

@@ -27,6 +27,8 @@ router = APIRouter(prefix="/api/cases/{case_id}", tags=["runs"])
 @router.post("/runs", status_code=202)
 def start_run(case_id: str, owner: CurrentOwner, request: Request) -> CaseView:
     """Starts the intake step. After a run has ended, starts a new one on the same documents and facts."""
+    from .reports import keep_version  # That file needs this one
+
     jobs, case = request.app.state.jobs, owner.store.get_case(case_id)
     if jobs.is_running(owner, case_id):
         raise ApiError(409, "This case is already running", "already_running")
@@ -34,6 +36,8 @@ def start_run(case_id: str, owner: CurrentOwner, request: Request) -> CaseView:
         raise ApiError(409, "This case is waiting for you to approve the company and the plan", "waiting_for_you")
     if case.stage in ("stopped", "failed", "finished"):
         approved = case.company.confirmed_by_user and bool(owner.store.questions(case_id))
+        if case.stage == "finished":
+            keep_version(owner, case_id)()
         owner.store.reset_for_new_run(case_id)
         refresh_without(owner.store, case_id)
         owner.store.set_stage(case_id, "researching" if approved else "intake")
@@ -82,6 +86,8 @@ def update_form(case_id: str, owner: CurrentOwner) -> UpdateForm:
 @router.post("/update", status_code=202)
 def start_update(case_id: str, body: Update, owner: CurrentOwner, request: Request) -> CaseView:
     """Works the report out again with what was missing, in a few minutes. No web research: the stored facts are kept, and only files added since the last run are read."""
+    from .reports import keep_version  # That file needs this one
+
     jobs, case, store = request.app.state.jobs, owner.store.get_case(case_id), owner.store
     if jobs.is_running(owner, case_id):
         raise ApiError(409, "This case is already running", "already_running")
@@ -89,8 +95,10 @@ def start_update(case_id: str, body: Update, owner: CurrentOwner, request: Reque
         raise ApiError(409, "This case has no decision yet. Run the research again instead", "no_decision")
     check_price(body.details.share_price or (case.intake.share_price if body.details.share_price_date else None), body.details.share_price_date, case.as_of_date)
     check_loan(body.details.amount, body.details.interest_rate)
+    keep = keep_version(owner, case_id)  # Read first: the next line already changes the case
     if (told := prepare(store, case, body.details, [answer.model_dump() for answer in body.answers])) is None:
         raise ApiError(422, "Fill in at least one point, or add a file", "nothing_new")
+    keep()
     begin_run(store, store.get_case(case_id), {"update": told})
     store.set_stage(case_id, "researching")
     jobs.start(owner, case_id)

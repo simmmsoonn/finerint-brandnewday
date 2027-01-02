@@ -162,6 +162,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/companies/suggest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Suggestions
+         * @description Listed companies for a name that is still being typed, in a few milliseconds. No outside service is asked. Send the chosen one's stock code to /confirm.
+         */
+        get: operations["suggestions_api_companies_suggest_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/companies/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Confirmation
+         * @description The chosen company with its stock code from OpenFIGI, its official name and its other records. One match, or none with the reason.
+         */
+        get: operations["confirmation_api_companies_confirm_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/companies/lookup": {
         parameters: {
             query?: never;
@@ -442,7 +482,7 @@ export interface paths {
         };
         /**
          * Get Report
-         * @description The report with its ratios, conflicts, gaps, coverage and sources. Partial results are shown before it is finished.
+         * @description The report with its ratios, conflicts, gaps, coverage and sources. Partial results are shown before it is finished. version: an older one, as it was.
          */
         get: operations["get_report_api_cases__case_id__report_get"];
         put?: never;
@@ -479,7 +519,7 @@ export interface paths {
         };
         /**
          * Get Document
-         * @description The person's copy if there is one. original=true gives the agents' report.
+         * @description The person's copy if there is one. original=true gives the agents' report. version: an older report. Only the newest can be edited.
          */
         get: operations["get_document_api_cases__case_id__report_document_get"];
         /**
@@ -1792,6 +1832,18 @@ export interface components {
             /** Sheets */
             sheets: components["schemas"]["Sheet"][];
         };
+        /** ReportVersion */
+        ReportVersion: {
+            /** Version */
+            version: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Available */
+            available: boolean;
+        };
         /** ReportView */
         ReportView: {
             case: components["schemas"]["CaseView"];
@@ -1852,6 +1904,8 @@ export interface components {
             /** Price Note */
             price_note?: string[];
             valuation?: components["schemas"]["ValuationView"] | null;
+            /** Versions */
+            versions?: components["schemas"]["ReportVersion"][];
         };
         /** Section */
         Section: {
@@ -2487,6 +2541,68 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SharePriceView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    suggestions_api_companies_suggest_get: {
+        parameters: {
+            query: {
+                name: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyLookup"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    confirmation_api_companies_confirm_get: {
+        parameters: {
+            query: {
+                stock_code: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyLookup"];
                 };
             };
             /** @description Validation Error */
@@ -3151,7 +3267,9 @@ export interface operations {
     };
     get_report_api_cases__case_id__report_get: {
         parameters: {
-            query?: never;
+            query?: {
+                version?: number | null;
+            };
             header?: never;
             path: {
                 case_id: string;
@@ -3218,6 +3336,7 @@ export interface operations {
         parameters: {
             query?: {
                 original?: boolean;
+                version?: number | null;
             };
             header?: never;
             path: {
@@ -3317,6 +3436,7 @@ export interface operations {
         parameters: {
             query?: {
                 design?: "house" | "nightline" | "broadsheet" | "mosaic" | "gallery" | "panorama" | "orbit" | "dusk" | "brick" | "cobalt" | "tide" | "pine" | "graphite";
+                version?: number | null;
             };
             header?: never;
             path: {
@@ -3350,6 +3470,7 @@ export interface operations {
         parameters: {
             query?: {
                 design?: "house" | "nightline" | "broadsheet" | "mosaic" | "gallery" | "panorama" | "orbit" | "dusk" | "brick" | "cobalt" | "tide" | "pine" | "graphite";
+                version?: number | null;
             };
             header?: never;
             path: {
