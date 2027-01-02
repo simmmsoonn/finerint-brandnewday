@@ -388,6 +388,8 @@ def build_history(facts: list[Fact], sources: dict[str, SourceInfo], company: st
     _latest_quarter(history, usable, choose)
     _quarter_sales(history, usable, choose)
     _runway_figures(history, usable, choose)
+    _one_off_share(history, usable, choose)
+    _newest_round(history, usable, choose)
     _newest_at_a_date(history, usable, choose)
     _part_years(history, usable)
     ends_of = {fact.id: fact.period_end for fact in usable}
@@ -680,10 +682,13 @@ def _runway_figures(history: History, usable: list[Fact], choose) -> None:
         nearest = max((fact.period_end for fact in dated if fact.period_end <= day), default=None)
         if nearest and (found := choose(item, [fact for fact in dated if fact.period_end == nearest], label)):
             values[item] = found if nearest == day else found.noted(f"{item} is dated {nearest}")
-    if "monthly_net_burn" in values or (day == (history.current.balance_date or history.current.period_end) and "operating_cash_flow" in values):  # With a cash flow for the year, that one counts
+    if "monthly_net_burn" in values or (day == (history.current.balance_date or history.current.period_end) and "operating_cash_flow" in values and "capital_spending" in values):  # With the whole cash flow for the year, that one counts
         return
     # The newest cash is later than the accounts, so the burn has to be too.
-    for flow in (fact for fact in usable if fact.item == "operating_cash_flow" and fact.period_end == day and fact.period_start):
+    # Of several periods that end that day, the longest with its capital spending. Without it a live run gave 58 months instead of 27
+    bought_in = {(fact.period_start, fact.period_end) for fact in usable if fact.item == "capital_spending"}
+    flows = [fact for fact in usable if fact.item == "operating_cash_flow" and fact.period_end == day and fact.period_start]
+    for flow in sorted(flows, key=lambda fact: ((fact.period_start, day) not in bought_in, fact.period_start)):
         months = round((day - flow.period_start).days / Decimal("30.4375"))
         spent = [fact for fact in usable if fact.item == "capital_spending" and (fact.period_start, fact.period_end) == (flow.period_start, day)]
         used, bought = choose("operating_cash_flow", [flow], label), choose("capital_spending", spent, label) if spent else None
@@ -692,6 +697,34 @@ def _runway_figures(history: History, usable: list[Fact], choose) -> None:
             values["monthly_net_burn"] = burn.noted(f"Burn is for the {months} months to {day}")
             return
     values["cash_balance"] = values["cash_balance"].noted("The cash is newer than the burn, because no cash flow to that date was found")
+
+
+def _one_off_share(history: History, usable: list[Fact], choose) -> None:
+    """Revenue that won't last, against all revenue of the same period, for the newest period that has both (S7).
+
+    A live run divided the COVID revenue of 2020 by the revenue of the 12 months to June 2021 and said 26.8%. In the newest half-year it was 94%.
+    """
+    spans = {(fact.period_start, fact.period_end) for fact in usable if fact.item == "revenue" and fact.period_start and fact.period_end}
+    for part in sorted((fact for fact in usable if fact.item == "one_off_revenue" and (fact.period_start, fact.period_end) in spans), key=lambda fact: (fact.period_end, fact.period_end - fact.period_start), reverse=True):
+        label = f"{part.period_start} to {part.period_end}"
+        once = choose("one_off_revenue", [part], label)
+        whole = choose("revenue", [fact for fact in usable if fact.item == "revenue" and (fact.period_start, fact.period_end) == (part.period_start, part.period_end)], label)
+        if once and whole and whole.value > 0:
+            history.current.values["one_off_share"] = (once / whole).noted(f"Both for {label}")
+            return
+
+
+def _newest_round(history: History, usable: list[Fact], choose) -> None:
+    """The terms of the newest round. An earlier round's value can carry the date of the newest balance sheet: Prenetics' $850 million of June 2021 was added to the money of December."""
+    for item in ("pre_money_valuation", "new_investment", "option_pool_new"):
+        dated = [fact for fact in usable if fact.item == item and fact.period_end]
+        if not dated:
+            continue
+        day = max(fact.period_end for fact in dated)
+        newest = [fact for fact in dated if fact.period_end == day]
+        if found := choose(item, sorted(newest, key=lambda fact: -fact_amount(fact)) if item == "new_investment" else newest, "this round"):
+            amounts = {fact_amount(fact) for fact in newest}
+            history.current.values[item] = found.noted(f"{item} is dated {day}", *(["The documents give more than one amount of new money. The largest is used, so the whole round can be larger"] if item == "new_investment" and len(amounts) > 1 else []))
 
 
 _SAME_CURRENCY = {"CNY": "RMB", "CNH": "RMB", "¥": "RMB", "HK$": "HKD", "US$": "USD", "$": "USD"}

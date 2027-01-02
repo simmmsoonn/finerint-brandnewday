@@ -594,6 +594,15 @@ _ABOUT_ONE_LOAN = re.compile(
     r"|\b(provide|confirm|obtain|get|request|ask for|state)\b[^.]{0,40}\b(facility|loan)('s)? (type|amount|terms?|purpose|request)\b", re.I)
 
 
+_EXAMPLES = re.compile(r"\s*\((?:e\.g\.|such as|for example|including)[^()]*\)", re.I)
+
+
+def _without_examples(text: str, known: str) -> str:
+    """A question without examples that come from the model's memory. A live plan asked about "the founders' (e.g. Philip Ching, Zack Li) experience", and no document names either."""
+    unknown = lambda match: any(name.casefold() not in known for name in re.findall(r"\b[A-Z][A-Za-z]{2,}", match[0][1:].partition(" ")[2]))  # noqa: E731
+    return re.sub(r"\s+", " ", _EXAMPLES.sub(lambda match: "" if unknown(match) else match[0], text)).strip()
+
+
 @tool("save_plan", "Saves the company match, assumptions and ordered questions for the user to approve. Research can't start until they do.", SavePlan)
 def save_plan(ctx: "Context", agent: str, args: SavePlan) -> dict[str, Any]:
     case = ctx.case
@@ -602,13 +611,14 @@ def save_plan(ctx: "Context", agent: str, args: SavePlan) -> dict[str, Any]:
     if missing := set(rules) - {question.id for question in args.questions}:
         raise ToolProblem(f"The plan leaves out checklist questions: {', '.join(sorted(missing))}")
     questions = []
+    known = " ".join([case.model_dump_json(), *(page.text for page in ctx.store.pages(ctx.case_id))]).casefold()
     for order, planned in enumerate(args.questions):
         rule = rules.get(planned.id)
         if rule is None and planned.id in everything:
             continue  # A question about a loan that nobody asked for
         if rule is None and not (planned.id.startswith("USER-") and planned.text and planned.researcher):
             raise ToolProblem(f"{planned.id} isn't in the checklist. An extra question needs an ID such as USER-1, its text and a researcher")
-        questions.append(Question(id=planned.id, text=planned.text or rule["text"], order=order, researcher=rule["researcher"] if rule else planned.researcher, critical=bool(rule and rule["critical"])))
+        questions.append(Question(id=planned.id, text=_without_examples(planned.text, known) if planned.text else rule["text"], order=order, researcher=rule["researcher"] if rule else planned.researcher, critical=bool(rule and rule["critical"])))
     if args.company_match is not None:
         if args.company_match >= len(case.company_matches):
             raise ToolProblem("There is no company match with that number")

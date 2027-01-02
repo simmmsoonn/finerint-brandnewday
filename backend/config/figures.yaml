@@ -217,6 +217,7 @@ figures:
   quarter_revenue: {kind: flow, text: "The company's revenue in the latest quarter, not the total value sold on its platform"}
   quarter_revenue_prior_year: {kind: flow, text: "The company's revenue in the same quarter one year earlier"}
   one_off_revenue: {kind: flow, text: "Revenue from an event that won't last, such as a pandemic"}
+  one_off_share: {kind: rate, text: "One-off revenue / all revenue of the same period. Code works it out, so never save it"}
   platform_sales_value: {kind: flow, text: "Marketplace: total value of sales on the platform"}
   requests_total: {kind: count, text: "Marketplace: all requests"}
   requests_matched: {kind: count, text: "Marketplace: requests that found a match"}

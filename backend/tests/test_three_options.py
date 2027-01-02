@@ -17,9 +17,11 @@ from app.tools import call_tool
 from app.tools.own_site import find_website, own_reports
 from app.rules.figures import SourceInfo, build_history, fact_amount
 from app.rules.startup import startup_ratios
+from app.tools.records import _without_examples
 from app.tools.services import Filing, Wikidata
 from app.tools.statements import cash_notes, filing_figures, lease_notes, share_counts, statement_figures
 
+from .builders import fact
 from .conftest import make_case, make_questions
 from .fakes import FakeEdgar, FakeSearch, make_context, web
 
@@ -287,3 +289,38 @@ def test_an_agent_cannot_save_them_either(store):
     question = next(question.id for question in store.questions(case.id))
     answer = call_tool(ctx, "financial", "save_fact", {"question_id": question, "item": "shares_outstanding", "value": "2467437966", "unit": "shares", "period_end": "2024-12-31", "page_id": store.pages(case.id)[0].id, "quote": MANDATE})
     assert "aren't all the shares in issue" in answer["error"] and not store.facts(case.id)
+
+
+# ------------------------------------------------------------------ the start-up's ratios
+def startup_figures(*facts_given):
+    case = make_case("startup", name="Prenetics Limited", as_of=date(2021, 12, 31))
+    facts = [fact(item, value, case=case, company="Prenetics Limited", currency="USD", scale="one", start=start, end=end) for item, value, start, end in facts_given]
+    history = build_history(facts, {each.id: SourceInfo("A") for each in facts}, "Prenetics Limited")
+    return {ratio.code: ratio for ratio in startup_ratios(history, case.intake)}
+
+
+YEAR, HALF, BEFORE = (date(2020, 1, 1), date(2020, 12, 31)), (date(2021, 1, 1), date(2021, 6, 30)), (date(2020, 1, 1), date(2020, 6, 30))
+
+
+def test_the_cash_runway_includes_capital_spending():
+    """The year had no capital spending on file, so the 12 months to June left it out and gave 58 months."""
+    ratios = startup_figures(("revenue", "65179515", *YEAR), ("operating_cash_flow", "-2879711", *YEAR), ("operating_cash_flow", "-949244", *HALF), ("operating_cash_flow", "2263799", *BEFORE), ("capital_spending", "5704253", *HALF), ("capital_spending", "304831", *BEFORE),
+                             ("revenue", "136477480", *HALF), ("revenue", "11980796", *BEFORE), ("cash_balance", "37581411", None, HALF[1]), ("cash_balance", "14489880", None, YEAR[1]), ("customer_prepayments", "8135258", None, HALF[1]), ("operating_cash_flow", "-900000", date(2021, 4, 1), HALF[1]))
+    assert 26.5 < float(ratios["S1"].value) < 26.6 and not any("not included" in note for note in ratios["S1"].notes)
+
+
+def test_one_off_revenue_is_compared_with_the_same_period():
+    ratios = startup_figures(("revenue", "65179515", *YEAR), ("revenue", "136477480", *HALF), ("revenue", "11980796", *BEFORE), ("one_off_revenue", "50914543", *YEAR), ("one_off_revenue", "128476057", *HALF))
+    assert ratios["S7"].display == "94.1%" and ratios["S7"].level == "high"
+
+
+def test_the_newest_round_counts():
+    ratios = startup_figures(("revenue", "65179515", *YEAR), ("cash_balance", "37581411", None, HALF[1]), ("pre_money_valuation", "850000000", None, HALF[1]), ("pre_money_valuation", "1150000000", None, date(2021, 12, 30)), ("new_investment", "30000000", None, date(2021, 12, 30)), ("new_investment", "60000000", None, date(2021, 12, 30)))
+    assert float(ratios["POST_MONEY"].value) == 1210000000 and any("more than one amount" in note for note in ratios["POST_MONEY"].notes)
+
+
+def test_a_plan_names_nobody_from_memory():
+    known = "prenetics limited, diagnostics and circledna, danny yeung"
+    assert _without_examples("Are the founders' (e.g. Philip Ching, Zack Li) experience and key claims proven?", known) == "Are the founders' experience and key claims proven?"
+    assert _without_examples("How much revenue (e.g. CircleDNA) is signed?", known) == "How much revenue (e.g. CircleDNA) is signed?"
+    assert _without_examples("Do the unit economics work (gross margin per test)?", known) == "Do the unit economics work (gross margin per test)?"
