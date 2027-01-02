@@ -66,7 +66,7 @@ The link in the email opens `/reset-password` on the web app (`FRONTEND_ORIGIN`)
 - **The cookie** can't be read by scripts, and holds a random code of 256 bits. The server keeps only its fingerprint. A new password ends every other session.
 - **Another website** can't use the cookie: a request that changes something is refused if the browser says it comes from a page that isn't ours.
 
-**Why not Better Auth?** It runs only on a JavaScript server. Here the Python server checks the login, and only then unlocks that person's own encryption key. With Better Auth, a second server would decide who gets in, with a second database that holds names and email addresses in readable text (see [its docs](https://www.better-auth.com/docs/concepts/database)). PRD 7.7 says that these are encrypted. FastAPI Users, the usual choice for FastAPI, is [in maintenance mode](https://github.com/fastapi-users/fastapi-users).
+**Why not Better Auth?** It runs only on a JavaScript server. Here the Python server checks the login, and only then unlocks that person's own encryption key. With Better Auth, a second server would decide who gets in, with a second database for names and email addresses. PRD 7.7 says that these are encrypted, and [its docs](https://www.better-auth.com/docs/reference/security) describe no encryption for them. FastAPI Users, the usual choice for FastAPI, is [in maintenance mode](https://github.com/fastapi-users/fastapi-users).
 
 Accounts from the Google-only build carry over. Accounts from the first builds, with a username, can't be opened any more, and their files are left alone.
 
