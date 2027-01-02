@@ -52,7 +52,9 @@ def site_score(host: str, name: str) -> float:
 
 
 def find_website(ctx: "Context") -> str | None:
-    """The company's own site, if a search finds one that carries its name, and a page of it that names the company or its stock code."""
+    """The company's own site, if a search finds one that carries its name, and a page of it that names the company or its stock code.
+
+    If the search finds none, or has no credits left, Wikidata is asked, and then addresses that the company would choose are tried."""
     company = ctx.case.company
     if company.website or not (company.stock_code or company.legal_name):
         return company.website
@@ -60,7 +62,7 @@ def find_website(ctx: "Context") -> str | None:
     try:
         hits = ctx.services.search.search(f"{company.legal_name} investor relations annual report", news=False, as_of=ctx.case.as_of_date)
     except ServiceError:
-        return None
+        hits = []
     settings = config()
     others = [*settings["reliable_news"], *settings["social_sites"], *settings["official_hosts"], *settings["rating_agencies"]]
     ranked: dict[str, float] = {}
@@ -79,7 +81,21 @@ def find_website(ctx: "Context") -> str | None:
     best = max(ranked, key=ranked.get, default=None)
     if best and ranked[best] >= 0.6:
         return f"www.{home_of(best)}" if best.split(".")[0] in ("static", "media", "cdn", "files", "doc", "download") else best
-    return next((f"www.{home}" for home in dict.fromkeys([*unlike[:4], *_likely_homes(company.legal_name)]) if _calls_itself(ctx, home, company.legal_name)), None)
+    return _from_wikidata(ctx) or next((f"www.{home}" for home in dict.fromkeys([*unlike[:4], *_likely_homes(company.legal_name)]) if _calls_itself(ctx, home, company.legal_name)), None)
+
+
+def _from_wikidata(ctx: "Context") -> str | None:
+    """Anyone can edit Wikidata. So its website counts only if its address carries the company's name, or its own front page says that it is this company."""
+    company = ctx.case.company
+    try:
+        sites = ctx.services.wikidata.websites(company.legal_name, company.stock_code, company.lei)
+    except ServiceError:
+        return None
+    for site in sites[:3]:
+        host = (urlsplit(site).hostname or "").lower()
+        if host and not blocked_site(site) and (site_score(host, company.legal_name) >= 0.5 or _calls_itself(ctx, home_of(host), company.legal_name)):
+            return host
+    return None
 
 
 def _likely_homes(name: str) -> list[str]:

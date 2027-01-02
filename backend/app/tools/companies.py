@@ -117,6 +117,22 @@ def _exhibit_shows(services: "Services", hit: dict[str, Any], cik: int, name: st
     return listing_in(" ".join(html_blocks(services.edgar.download(url))[:40]), name, code)
 
 
+def hong_kong_arm(services: "Services", name: str, group: Company, as_of: date) -> str | None:
+    """Proof that `name` is a Hong Kong company of `group`: the list of subsidiaries in one of the group's SEC filings. None if no list says so.
+
+    Seen live: "Prenetics Limited" has no public record of its own. Its Cayman parent was found instead, and the case was refused."""
+    if not group.cik or '"' in name:
+        return None
+    hits = twice(lambda: services.edgar.full_text(int(group.cik), f'"{name}"', "", date(2001, 1, 1), as_of))
+    lists = sorted((hit for hit in hits if hit["file_type"].startswith(("EX-21", "EX-8"))), key=lambda hit: hit["filed"], reverse=True)  # EX-8 is the list in a 20-F
+    for hit in lists[:3]:
+        url = f"https://www.sec.gov/Archives/edgar/data/{group.cik}/{hit['accession'].replace('-', '')}/{hit['file']}"
+        rows = [row for block in html_blocks(twice(lambda: services.edgar.download(url))) for row in block.split("\n")]
+        if any(re.match(rf"\W*{re.escape(name)}\W*\|\W*(the )?hong kong\b", row, re.I) for row in rows):
+            return f"A Hong Kong company of {group.legal_name}, in the list of subsidiaries that it filed with the SEC on {hit['filed']}"
+    return None
+
+
 def _announcements(hits: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return sorted((hit for hit in hits if hit["file_type"].startswith("EX-99")), key=lambda hit: hit["filed"], reverse=True)
 

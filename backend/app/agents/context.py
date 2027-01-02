@@ -19,7 +19,7 @@ from ..schemas import Case
 from ..settings import config
 from ..tools.market import MarketData
 from ..tools.openfigi import OpenFigi
-from ..tools.services import Edgar, Gleif, SearchHit, Tavily
+from ..tools.services import Edgar, Gleif, SearchHit, Tavily, Wikidata
 
 
 class Stopped(Exception):
@@ -78,6 +78,7 @@ class Services:
     web: Any = field(default_factory=WebReader)
     market: Any = field(default_factory=MarketData)
     figi: Any = field(default_factory=OpenFigi)
+    wikidata: Any = field(default_factory=Wikidata)
     models: Any = None
 
     def __post_init__(self) -> None:

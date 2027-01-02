@@ -553,6 +553,9 @@ class SavePlan(Arguments):
     questions: list[PlannedQuestion] = Field(min_length=1, max_length=30, description="Every checklist question, ordered by effect on the decision")
 
 
+NO_RECORD = "No public record has exactly this name"
+
+
 def adopt_match(ctx: "Context", match: Company) -> None:
     """Uses a public record for the user's company, but only if the name is the same. "Prenetics Global" isn't "Prenetics":
     a parent or sister company never replaces the one the user typed. They choose it themselves if they meant it.
@@ -567,7 +570,7 @@ def adopt_match(ctx: "Context", match: Company) -> None:
         ctx.store.update_case(ctx.case_id, company=match.model_copy(update={"stock_code": match.stock_code or case.company.stock_code, "confirmed_by_user": False}))
         return
     place = f", registered in {match.place_of_registration}" if match.place_of_registration else ""
-    note = f"No public record has exactly this name. The closest is {match.legal_name}{place}. Confirm which company you mean."
+    note = f"{NO_RECORD}. The closest is {match.legal_name}{place}. Confirm which company you mean."
     ctx.store.update_case(ctx.case_id, assumptions=list(dict.fromkeys([*case.assumptions, note])))
 
 

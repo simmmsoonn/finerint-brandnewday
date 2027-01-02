@@ -8,8 +8,10 @@ from ..schemas import Case, Document, Question
 from ..settings import config
 from ..tools import call_tool
 from ..tools.own_site import find_website
-from ..tools.companies import same_record
-from ..tools.records import adopt_match, plan_rules
+from ..data.net import ServiceError
+from ..rules.figures import company_words
+from ..tools.companies import hong_kong_arm, same_record
+from ..tools.records import NO_RECORD, adopt_match, plan_rules
 from .common import as_json, case_facts, prompt
 from .crucial import look_early
 from .models import ModelFailed, run_agent
@@ -56,6 +58,8 @@ def run_intake(ctx: "Context") -> str:
     if not ctx.inbox.get("plan_saved"):
         _standard_plan(ctx)
     _look_once_more(ctx)
+    _look_in_the_group(ctx)
+    ctx.store.update_case(ctx.case_id, assumptions=_said_once(ctx.case.assumptions))
     if not ctx.case.company.website and (site := find_website(ctx)):
         ctx.store.update_case(ctx.case_id, company=ctx.case.company.model_copy(update={"website": site}))
         ctx.say("intake", f"The company's own website seems to be {site}. Its reports there count as the company's own")
@@ -75,6 +79,35 @@ def _look_once_more(ctx: "Context") -> None:
     case = ctx.case
     if (again or case.company.confirmed_by_user) and (match := next((company for company in case.company_matches if same_record(company, case.company) and (company.lei or company.cik or company.listed_on_hkex)), None)):
         adopt_match(ctx, match)
+
+
+def _look_in_the_group(ctx: "Context") -> None:
+    """A start-up is often a Hong Kong company whose parent files with the SEC. If the parent's own list of subsidiaries shows it, that proves where it is registered,
+    and the parent's filings have its accounts. Only for a start-up: a loan to a subsidiary must not be tested on its parent's figures."""
+    case = ctx.case
+    company = case.company
+    if case.goal != "startup" or in_scope(company) or company.cik or company.lei or company.place_of_registration:
+        return
+    for group in case.company_matches:
+        if not group.cik or not company_words(company.legal_name) < company_words(group.legal_name):
+            continue
+        try:
+            proof = hong_kong_arm(ctx.services, company.legal_name, group, case.as_of_date)
+        except ServiceError:
+            continue  # The person can still say where it is registered
+        if proof:
+            ctx.store.update_case(ctx.case_id, company=company.model_copy(update={"place_of_registration": "Hong Kong", "hong_kong_incorporated": True, "cik": group.cik, "scope_evidence": f"{proof}. {group.scope_evidence or ''}".strip()}),
+                                  assumptions=[*(text for text in case.assumptions if not text.startswith(NO_RECORD)), f"{company.legal_name} has no accounts of its own in public, so the figures are those of its group, {group.legal_name}."])
+            ctx.say("intake", proof)
+            return
+
+
+def _said_once(assumptions: list[str]) -> list[str]:
+    """Without a second sentence about the same unknown, such as two that start with "The facility type isn't known"."""
+    kept: dict[str, str] = {}
+    for text in assumptions:
+        kept.setdefault(text.split(", so ")[0].strip(" .").casefold(), text)
+    return list(kept.values())
 
 
 def _standard_plan(ctx: "Context") -> None:

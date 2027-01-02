@@ -239,6 +239,62 @@ class Gleif:
                 client.close()
 
 
+# ------------------------------------------------------------------ Wikidata
+class Wikidata:
+    """A company's own website from Wikidata, a free public database: https://www.wikidata.org/wiki/Wikidata:Data_access
+
+    It is the second way to find the website, for when the web search finds nothing or has no credits left. Anyone can edit it, so a match needs the company's
+    Hong Kong stock code or its LEI, and own_site.py also checks that the site is the company's. Only the company's name, code or LEI is sent."""
+    on = True  # Tests turn it off, so they never ask the real service
+
+    def __init__(self, client: httpx.Client | None = None):
+        self._client = client
+        self.on = self.on or client is not None
+
+    def websites(self, name: str, code: str | None, lei: str | None) -> list[str]:
+        """The official websites of the one company with this code or LEI, the preferred one first."""
+        settings = config()["wikidata"]
+        words = " ".join(word for word in re.findall(r"[^\W_]+", name) if word.casefold() in company_words(name))  # Wikidata's "Bank of East Asia" has no "Limited"
+        asks = [f"haswbstatement:P1278={lei}"] * bool(lei and re.fullmatch(r"[A-Z0-9]{20}", lei)) + [f"haswbstatement:P414={settings['hong_kong_exchange']} {words}"] * bool(code and words)
+        if not self.on or not asks:
+            return []
+        client = self._client or httpx.Client(verify=tls(), timeout=settings["timeout_seconds"], headers={"User-Agent": "due-diligence-student-project/1.0"})
+        try:
+            for ask in asks:
+                found = _data(_get(client, settings["url"], params={"action": "query", "list": "search", "srsearch": ask, "srlimit": "5", "format": "json"}))
+                if not (ids := [hit["title"] for hit in found.get("query", {}).get("search", [])]):
+                    continue
+                items = _data(_get(client, settings["url"], params={"action": "wbgetentities", "ids": "|".join(ids), "props": "claims", "format": "json"})).get("entities", {})
+                for claims in (items.get(each, {}).get("claims", {}) for each in ids):
+                    if (lei and lei in _values(claims, "P1278")) or (code and code in _hong_kong_codes(claims, settings["hong_kong_exchange"])):
+                        return _values(claims, "P856")
+            return []
+        finally:
+            if self._client is None:
+                client.close()
+
+
+def _stated(claims: dict[str, Any], what: str) -> list[dict[str, Any]]:
+    """What Wikidata says now, the preferred first. Left out: what it marks as wrong, or as ended (P582)."""
+    now = [claim for claim in claims.get(what, []) if claim.get("rank") != "deprecated" and "P582" not in claim.get("qualifiers", {})]
+    return sorted(now, key=lambda claim: claim.get("rank") != "preferred")
+
+
+def _value(snak: dict[str, Any]) -> Any:
+    return snak.get("datavalue", {}).get("value")
+
+
+def _values(claims: dict[str, Any], what: str) -> list[str]:
+    return [value for claim in _stated(claims, what) if isinstance(value := _value(claim.get("mainsnak", {})), str)]
+
+
+def _hong_kong_codes(claims: dict[str, Any], exchange: str) -> set[str]:
+    """Written as 992, 0992 or 0992.HK. Each becomes 0992.HK."""
+    listed = [claim for claim in _stated(claims, "P414") if (_value(claim.get("mainsnak", {})) or {}).get("id") == exchange]
+    printed = [str(_value(snak) or "") for claim in listed for snak in claim.get("qualifiers", {}).get("P249", [])]
+    return {f"{int(match[1]):04d}.HK" for text in printed if (match := re.fullmatch(r"\s*0*(\d{1,5})(?:\.HK)?\s*", text, re.I))}
+
+
 # ------------------------------------------------------------------ Tavily
 @dataclass(frozen=True)
 class SearchHit:
