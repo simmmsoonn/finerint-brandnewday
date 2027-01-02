@@ -638,7 +638,7 @@ def _holds_intangibles(fact: Fact) -> bool:
 
 
 def _intangibles_once(history: History, usable: list[Fact]) -> None:
-    """Impairment of intangibles is added back once. If another figure already holds it, or may hold it, the careful choice is to leave it out."""
+    """Impairment of intangibles is never added back twice. If another figure already holds it, or may hold it, nothing is shown apart."""
     item, by_id = "impairment_of_intangibles", {fact.id: fact for fact in usable}
     for figures in {id(each): each for each in filter(None, (history.current, *history.earlier, history.full_year, history.part_now, history.part_before))}.values():
         held = figures.values.get(item)
@@ -648,7 +648,7 @@ def _intangibles_once(history: History, usable: list[Fact]) -> None:
         if inside:
             del figures.values[item]
             if figures is history.current:
-                history.notes.append(f"Impairment of intangibles isn't added back apart, because {inside.replace('_', ' ')} already has it in it, or may have it")
+                history.notes.append(f"Impairment of intangibles isn't shown apart, because {inside.replace('_', ' ')} already has it in it, or may have it")
 
 
 def _last_twelve_months(history: History, usable: list[Fact], kinds: dict, choose, year_end: date | None) -> None:

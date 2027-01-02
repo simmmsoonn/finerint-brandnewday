@@ -1,4 +1,4 @@
-"""What Hans and Dixon decided on 2 January 2027: impairment of intangibles is added back to EBITDA and shown apart, and a missing cost of equity also shows the value at the unchecked rate."""
+"""What Hans and Dixon decided on 2 January 2027: impairment of intangibles stays a cost in EBITDA and is shown apart, and a missing cost of equity also shows the value at the unchecked rate."""
 import re
 from datetime import date
 from decimal import Decimal as D
@@ -8,7 +8,7 @@ import pytest
 
 from app.rules.equity import describe_valuation, value_shares
 from app.rules.figures import SourceInfo, build_history
-from app.rules.lender import clean_base, lender_ratios
+from app.rules.lender import INTANGIBLES_ADDED_BACK, clean_base, lender_ratios
 from app.tools.statements import INTANGIBLES_ROW, statement_figures
 
 from .builders import fact
@@ -60,28 +60,29 @@ def base_of(**figures):
 INTANGIBLES = ("50", "Write-off of intangible assets 50")
 
 
-@pytest.mark.parametrize(("figures", "ebitda"), [
-    ({}, 900), ({"impairment_of_intangibles": INTANGIBLES}, 950),
-    ({"impairment_of_intangibles": INTANGIBLES, "impairment_losses": ("80", "Impairment of property, plant and equipment 80")}, 1030),
-    ({"impairment_of_intangibles": INTANGIBLES, "impairment_losses": ("130", "Impairment of goodwill and intangible assets 130")}, 1030),  # Already in the other figure
-    ({"impairment_of_intangibles": INTANGIBLES, "impairment_losses": ("130", "Impairment losses 130")}, 1030),  # The row doesn't say of what, so the careful choice
-    ({"impairment_of_intangibles": INTANGIBLES, "impairment_losses": ("0", "Impairment losses – 12")}, 950),
-    ({"impairment_of_intangibles": INTANGIBLES, "depreciation_amortisation": ("250", "Amortisation/write-off of intangible assets 250")}, 950)])
-def test_impairment_of_intangibles_is_added_back_once(figures, ebitda):
+@pytest.mark.parametrize(("figures", "ebitda", "apart"), [
+    ({}, 900, False), ({"impairment_of_intangibles": INTANGIBLES}, 900, True),
+    ({"impairment_of_intangibles": INTANGIBLES, "impairment_losses": ("80", "Impairment of property, plant and equipment 80")}, 980, True),
+    ({"impairment_of_intangibles": INTANGIBLES, "impairment_losses": ("130", "Impairment of goodwill and intangible assets 130")}, 1030, False),  # Already in the other figure
+    ({"impairment_of_intangibles": INTANGIBLES, "impairment_losses": ("130", "Impairment losses 130")}, 1030, False),  # The row doesn't say of what
+    ({"impairment_of_intangibles": INTANGIBLES, "impairment_losses": ("0", "Impairment losses – 12")}, 900, True),
+    ({"impairment_of_intangibles": INTANGIBLES, "depreciation_amortisation": ("250", "Amortisation/write-off of intangible assets 250")}, 950, False)])
+def test_impairment_of_intangibles_stays_a_cost_and_is_never_counted_twice(figures, ebitda, apart):
     history, base = base_of(**figures)
-    assert base.ebitda.value == ebitda * 10**6
-    counted = "impairment_of_intangibles" in figures and "impairment_of_intangibles" in history.current.values
-    assert (base.intangibles_added_back is not None) == counted
-    assert any("isn't added back apart" in note for note in history.notes) == ("impairment_of_intangibles" in figures and not counted)
+    assert base.ebitda.value == ebitda * 10**6 and (base.intangibles is not None) == apart
+    assert any("isn't shown apart" in note for note in history.notes) == ("impairment_of_intangibles" in figures and not apart)
 
 
-def test_it_stands_on_a_line_of_its_own():
-    history, _ = base_of(impairment_of_intangibles=INTANGIBLES)
-    lines = {(ratio.code, ratio.variant): ratio for ratio in lender_ratios(history)[0] if ratio.case_name == "base"}
-    own = lines["INTANGIBLES_IMPAIRED", "main"]
-    assert D(own.value) == 50 * 10**6 and own.level is None and not own.sets_level and "an investment failed" in " ".join(own.notes)
-    assert D(lines["EBITDA", "as reported"].value) == 900 * 10**6
-    assert not [ratio for ratio in lender_ratios(base_of()[0])[0] if ratio.code == "INTANGIBLES_IMPAIRED"]
+def test_the_usual_ebitda_decides_and_the_adjusted_one_stands_beside_it():
+    without, held = ({(ratio.code, ratio.case_name, ratio.variant): ratio for ratio in lender_ratios(base_of(**more)[0])[0]} for more in ({}, {"impairment_of_intangibles": INTANGIBLES}))
+    same = lambda ratio: (ratio.value, ratio.level, ratio.sets_level)  # noqa: E731
+    assert {key: same(ratio) for key, ratio in held.items() if key in without} == {key: same(ratio) for key, ratio in without.items()}  # No ratio that decides has moved
+    extra = {key: ratio for key, ratio in held.items() if key not in without}
+    assert extra and not any(ratio.sets_level for ratio in extra.values()) and {variant for _, _, variant in extra} == {INTANGIBLES_ADDED_BACK, "main", "before impairment"}
+    assert D(held["EBITDA", "base", "main"].value) == 900 * 10**6 and D(held["EBITDA", "base", INTANGIBLES_ADDED_BACK].value) == 950 * 10**6
+    assert D(held["L13", "base", "main"].value) == 9 and D(held["L13", "base", INTANGIBLES_ADDED_BACK].value) == D("9.5")
+    own = held["INTANGIBLES_IMPAIRED", "base", "main"]
+    assert D(own.value) == 50 * 10**6 and own.level is None and "an investment failed" in " ".join(own.notes)
 
 
 def test_the_companys_own_adjusted_figure_isnt_changed():
@@ -90,7 +91,7 @@ def test_the_companys_own_adjusted_figure_isnt_changed():
     facts.append(fact("ebitda_adjustments_published", None, case=case, text_value="yes"))
     history = build_history(facts, {each.id: SourceInfo("A") for each in facts}, case.company.legal_name)
     base = clean_base(history.current, history)
-    assert base.ebitda.value == 990 * 10**6 and base.intangibles_added_back is None
+    assert base.ebitda.value == 990 * 10**6 and base.intangibles is None
 
 
 @pytest.mark.parametrize(("item", "quote", "told"), [
@@ -149,7 +150,7 @@ def test_the_report_names_the_impairment_and_ebitda_without_it():
     builder.verdict, builder.words, builder._currency = SimpleNamespace(review_status="Not reviewed"), lambda sentence: "", lambda ratio: "RMB"
     builder._meaning = builder._as_at = lambda ratio: ""
     text = " ".join(str(item) for item in builder._table_checks(None, []))
-    assert "Impairment of intangibles: RMB 50.0m" in text and "RMB 950.0m with it added back, and RMB 900.0m without" in text
+    assert "Impairment of intangibles: RMB 50.0m" in text and "our EBITDA of RMB 900.0m" in text and "EBITDA would be RMB 950.0m" in text and "sets no level" in text
     builder.data.ratios = lender_ratios(base_of()[0])[0]
     assert "Impairment of intangibles" not in " ".join(str(item) for item in builder._table_checks(None, []))
 

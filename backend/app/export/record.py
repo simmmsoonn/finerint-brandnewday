@@ -21,7 +21,7 @@ from ..rules.conditions import how_to_check, is_condition, when_due
 from ..rules.engine import about_a_loan
 from ..rules.equity import yearly_return
 from ..rules.figures import D, Fig, fact_amount, peer_name, same_company
-from ..rules.lender import LOSS_ADDED_BACK
+from ..rules.lender import INTANGIBLES_ADDED_BACK, LOSS_ADDED_BACK
 from ..rules.prices import AUTOMATIC, price_origin
 from ..rules.prices import say as day_words
 from ..rules.results import NOT_FOUND, Results, fuller_lines, history_lines, latest_lines
@@ -652,10 +652,11 @@ class Builder:
         if shown:
             cells = [[f"{e(ratio.name)}{', estimate' if ratio.estimate else ''}<br>{e(self._as_at(ratio))}".removesuffix("<br>"), f"<b>{e(self._result(ratio))}</b>", LEVELS[ratio.level] if ratio.level else "–", " ".join(filter(None, [" ".join(map(self.words, said.get(ratio.id, []))), e(self._meaning(ratio))]))] for ratio in shown]
             made += [_table("The ratios that matter", [("Check", 26), ("Result", 15), ("Level", 13), ("What it means", 46)], cells), _note(f"{e(stop(self.verdict.review_status))} The appendix shows how each one is worked out.")]
-        added, whole = (next((ratio for ratio in base if ratio.code == code and ratio.value is not None), None) for code in ("INTANGIBLES_IMPAIRED", "EBITDA"))
-        if added and whole:  # Dixon and Hans, 2 January 2027: it counts as a loss without cash, but the reader has to see it
-            without = whole.model_copy(update={"value": format(left := D(whole.value) - D(added.value), "f"), "display": f"{left:,.2f}"})
-            made.append(_p(f"<b>Impairment of intangibles: {e(self._result(added))}.</b> It is added back to EBITDA, because it used no cash, but it can mean that an investment failed. EBITDA is {e(self._result(whole))} with it added back, and {e(self._result(without))} without."))
+        lost, used = self._main("INTANGIBLES_IMPAIRED"), self._main("EBITDA")
+        beside = {ratio.code: self._result(ratio) for ratio in self.data.ratios if ratio.case_name == "base" and ratio.variant == INTANGIBLES_ADDED_BACK and ratio.result == "ok"}
+        if lost and used and "EBITDA" in beside:  # The usual EBITDA decides. The adjusted one is for the reader
+            more = " and ".join(f"{name} {e(beside[code])}" for code, name in (("L16", "interest-only cover"), ("L4", "gross leverage")) if code in beside)
+            made.append(_p(f"<b>Impairment of intangibles: {e(self._result(lost))}.</b> It used no cash, but it stays a cost in our EBITDA of {e(self._result(used))}, because it can come back every year. With it added back, EBITDA would be {e(beside['EBITDA'])}{f', {more}' if more else ''}. This is only shown and sets no level."))
         if missing := list(dict.fromkeys(ratio.name for ratio in base if ratio.result == "not_found")):
             made.append(_p(f"Not found: {e(', '.join(missing))}. A figure that they need isn’t in the sources."))
         made += [_p(re.sub(r"\d{4}-\d\d-\d\d", lambda found: short_date(date.fromisoformat(found[0])), plain(text))) for text in self.data.left_out]

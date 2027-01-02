@@ -17,6 +17,7 @@ NO_OWNER_LOAN, OWNER_LINE = "without the owner's loan", "with the owner's undraw
 OUR_LOAN = "with our loan added"
 ENDLESS = Decimal("Infinity")
 LOSS_ADDED_BACK = "with the non-cash loss added back"
+INTANGIBLES_ADDED_BACK = "with impairment of intangibles added back"
 LEASES_ONLY = "Large leases are a risk here"
 
 
@@ -27,7 +28,7 @@ class Base:
     basis: str = "unadjusted"
     leverage_ebitda: Fig | None = None  # For L3 and L4 only: US rent is added back, because the leases are counted as debt
     other_ebitda: Fig | None = None  # The basis that doesn't set the level, shown beside it, for L3 and L4
-    intangibles_added_back: Fig | None = None  # Impairment of intangibles inside EBITDA, if the unadjusted figure is used
+    intangibles: Fig | None = None  # Impairment of intangibles that is still a cost in the unadjusted EBITDA
     reported_ebitda: Fig | None = None  # As the accounts have it, if one-offs or impairments were taken out
     dividends: Fig | None = None  # Cash dividends from associates and joint ventures, only in the second run of A3.2
     ebit: Fig | None = None
@@ -196,8 +197,7 @@ def _earnings(base: Base, figures: Figures, history: History | None) -> None:
         if (impaired := get("impairment_losses")) and impaired.value > 0:
             clean = (clean + impaired).noted("Impairments of fixed assets, land use rights and goodwill added back, because they work like depreciation")
         if (intangibles := get("impairment_of_intangibles")) and intangibles.value > 0:
-            clean = (clean + intangibles).noted("Impairment of intangibles added back, because it used no cash. It can still mean that an investment failed")
-            base.intangibles_added_back = intangibles
+            base.intangibles = intangibles  # Stays a cost: many companies have it every year. It is only shown beside the result
         if (lost := get("one_off_losses_no_cash")) and lost.value > 0:
             clean = (clean + lost).noted("A one-off loss that used no cash and won't repeat is added back")
         if inside and inside.value > 0:
@@ -213,7 +213,7 @@ def _earnings(base: Base, figures: Figures, history: History | None) -> None:
         return (amount + rent).noted("Operating lease cost added back, because lease liabilities are counted as debt (US GAAP)") if amount and rent else amount
 
     if adjusted and (published or clean is None):
-        base.ebitda, base.basis, base.other_ebitda, base.intangibles_added_back = adjusted, "adjusted", with_rent(reported), None
+        base.ebitda, base.basis, base.other_ebitda, base.intangibles = adjusted, "adjusted", with_rent(reported), None
         if not published:
             base.ebitda = adjusted.noted("Adjusted EBITDA is used because operating profit wasn't found. Its adjustments weren't checked")
     else:
@@ -259,7 +259,7 @@ def clean_base(figures: Figures, history: History | None = None, *, seasonal: bo
     if stopped:
         now = get("current_trading_ebitda")
         base.ebitda = now.noted("The business was stopped after the accounts, so current trading is used", estimate=True) if now else Fig(ZERO, (), True, ("The business was stopped after the accounts and no current figure was found, so EBITDA is set to zero",))
-        base.leverage_ebitda, base.other_ebitda, base.reported_ebitda, base.intangibles_added_back = base.ebitda, None, None, None
+        base.leverage_ebitda, base.other_ebitda, base.reported_ebitda, base.intangibles = base.ebitda, None, None, None
 
     if interest := get("interest_expense"):
         capitalised = get("interest_capitalised")
@@ -537,6 +537,14 @@ def _lender_ratios(history: History, *, sector: str | None = None, sector_decide
         if told not in history.notes:
             history.notes.append(told)
 
+    # Impairment of intangibles uses no cash, but it often comes back every year. So it stays a cost in every ratio that decides (Hans and Dixon, 2 January 2027)
+    adjusted = replace(base, ebitda=base.ebitda + base.intangibles) if base.intangibles and base.ebitda else None
+    if adjusted:
+        now = strain(adjusted, "base")
+        for code, value in (("L1", debt_service_cover(adjusted, now)), ("L16", interest_only_cover(now)), ("L13", adjusted.ebitda / base.interest if base.interest and base.interest.value > 0 else None)):
+            if value and not value.value.is_infinite():
+                add(code, value, variant=INTANGIBLES_ADDED_BACK, basis=base.basis, sets_level=False)
+
     # L2 and L13. A loss gives a negative number, below every minimum. Without interest, only the sign counts.
     for code, top, loss in (("L2", base.clean_ebit, "Operating loss"), ("L13", base.ebitda, "EBITDA is zero or negative")):
         basis = base.basis if code == "L13" else None
@@ -559,6 +567,9 @@ def _lender_ratios(history: History, *, sector: str | None = None, sector_decide
         other = "unadjusted" if base.basis == "adjusted" else "adjusted"
         leverage("L3", base.net_debt, base.other_ebitda, other, variant=other, sets_level=False)
         leverage("L4", base.total_debt, base.other_ebitda, other, variant=other, sets_level=False)
+    if adjusted and base.leverage_ebitda:
+        leverage("L3", base.net_debt, base.leverage_ebitda + base.intangibles, base.basis, variant=INTANGIBLES_ADDED_BACK, sets_level=False)
+        leverage("L4", base.total_debt, base.leverage_ebitda + base.intangibles, base.basis, variant=INTANGIBLES_ADDED_BACK, sets_level=False)
     if without_loss and base.leverage_ebitda:
         leverage("L3", base.net_debt, base.leverage_ebitda + lost, base.basis, variant=LOSS_ADDED_BACK, sets_level=False)
         leverage("L4", base.total_debt, base.leverage_ebitda + lost, base.basis, variant=LOSS_ADDED_BACK, sets_level=False)
@@ -573,8 +584,9 @@ def _lender_ratios(history: History, *, sector: str | None = None, sector_decide
         ratios.append(make_ratio("EBITDA", base.ebitda, **line))
         if base.reported_ebitda:
             ratios.append(make_ratio("EBITDA", base.reported_ebitda, variant="as reported", **line))
-        if base.intangibles_added_back:
-            ratios.append(make_ratio("INTANGIBLES_IMPAIRED", base.intangibles_added_back, name="Impairment of intangibles added back", unit="currency", formula="Impairment and write-offs of intangibles, inside EBITDA", sets_level=False, period=period,
+        if adjusted:
+            ratios.append(make_ratio("EBITDA", adjusted.ebitda, variant=INTANGIBLES_ADDED_BACK, **line))
+            ratios.append(make_ratio("INTANGIBLES_IMPAIRED", base.intangibles, name="Impairment of intangibles", unit="currency", formula="Impairment and write-offs of intangibles, a cost in EBITDA", sets_level=False, period=period,
                                      notes=("It used no cash, but it can mean that an investment failed",)))
         if without_loss:
             ratios.append(make_ratio("EBITDA", without_loss.ebitda, variant=LOSS_ADDED_BACK, **line))

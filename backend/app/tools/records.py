@@ -202,11 +202,11 @@ def _covenant_named(words: str, item: str) -> str | None:
 
 
 def _check_write_off(args: "SaveFact", value: str) -> None:
-    """Impairment of intangibles has a name of its own, so the report can show it apart and no rule adds it back twice."""
+    """Impairment of intangibles has a name of its own, so the report can show it apart and it stays a cost in the EBITDA that decides."""
     rows = [f"{part.label} {part.quote}" for part in args.parts] or [row for row in args.quote.split("\n") if number_in_quote(value, row)] or [args.quote]
     label = lambda row: re.sub(r"[\d,().–—-]+$", "", " ".join(row.split())).strip()  # noqa: E731
     if args.item in ("impairment_losses", "one_off_losses", "one_off_losses_no_cash") and any(re.fullmatch(INTANGIBLES_ROW, label(row), re.I) for row in rows):
-        raise ToolProblem("This row is an impairment or write-off of intangibles. Save it apart, as impairment_of_intangibles, and leave it out of this figure. Code adds both back to EBITDA")
+        raise ToolProblem("This row is an impairment or write-off of intangibles. Save it apart, as impairment_of_intangibles, and leave it out of this figure. It stays a cost in EBITDA, and code shows it beside the result")
     if args.item == "impairment_of_intangibles" and any(re.search(r"amorti[sz]ation", row, re.I) for row in rows):
         raise ToolProblem("This row also holds amortisation, so it already counts as depreciation_amortisation. Save it there, as one of the parts, and don't save it a second time")
 
