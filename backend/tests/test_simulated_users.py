@@ -125,3 +125,17 @@ def test_a_cayman_company_is_not_called_a_hong_kong_company():
     joined = fill_in(register_says, sec_says)
     assert joined.cik == "1577552" and joined.place_of_registration == "Cayman Islands" and joined.hong_kong_incorporated is False
     assert fill_in(Company(legal_name="A"), sec_says).hong_kong_incorporated is True
+
+
+def test_last_years_dividend_is_converted_too():
+    """Alibaba earns in RMB and pays in US dollars. Last year's dividend wasn't converted, so the report said that the cover "got worse by 88% in one year"."""
+    case = make_case("equity", as_of=date(2027, 1, 2), intake=Intake(share_price="81.40", share_price_currency="HKD", share_price_date=date(2026, 12, 31)))
+    now, before = date(2026, 3, 31), date(2025, 3, 31)
+
+    def share(item, value, end, currency):
+        return fact(item, value, case=case, end=end, unit="per_share").model_copy(update={"currency": currency, "period_start": date(end.year - 1, 4, 1)})
+    facts = [*(fact("revenue", value, case=case, end=end, start=date(end.year - 1, 4, 1)) for value, end in (("1023670", now), ("996347", before))), share("earnings_per_share", "5.50", now, "RMB"), share("earnings_per_share", "6.70", before, "RMB"),
+             share("dividend_per_share", "0.13125", now, "USD"), share("dividend_per_share", "0.13125", before, "USD"), fact("fx_rate_closing", "1.17695", case=case, end=date(2026, 11, 30), text_value="RMB/HKD")]
+    results = run_rules(Evidence(case, facts, {"page_A": document()}, make_questions("equity")))
+    cover = next(ratio for ratio in results.ratios if ratio.code == "E4" and ratio.variant == "main")
+    assert cover.display == "6.32x" and not any(finding.summary.startswith("E4") for finding in results.findings)  # 7.70x a year ago: 18% less

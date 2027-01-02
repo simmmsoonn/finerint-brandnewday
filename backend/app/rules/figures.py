@@ -130,9 +130,18 @@ class History:
     newer: Figures | None = None  # A balance sheet that is newer than the one behind the ratios. L8 and L9 are shown at its date too (A2.1)
     closed_years: set[date] = field(default_factory=set)  # Year ends in which the authorities closed the business, if that has ended (A4.7)
 
+    told: dict[str, tuple[str | None, date | None]] = field(default_factory=dict)  # fact ID -> its currency and its date
+
     @property
     def before(self) -> Figures | None:
         return self.earlier[0] if self.earlier else None
+
+    def of_year(self, figures: Figures, earlier: list[Figures]) -> "History":
+        """An earlier year by itself, for the comparison with this one. It keeps each figure's currency and the exchange rates: without them, Alibaba's dividend
+        of US$0.13 was compared with earnings in RMB, and its dividend cover seemed to fall by 88%."""
+        kinds = figure_names()
+        found = {item: self.told.get(fig.facts[0], (None, None)) for item, fig in figures.values.items() if fig.facts}
+        return History(figures, earlier, self.words, rates=self.rates, closing=self.closing, price_currencies={item: money for item, (money, _) in found.items() if kinds[item]["kind"] == "price"}, dates={item: day for item, (_, day) in found.items() if day})
 
     @property
     def full_years(self) -> list[Figures]:
@@ -401,6 +410,7 @@ def build_history(facts: list[Fact], sources: dict[str, SourceInfo], company: st
             history.notes.append(f"{item.replace('_', ' ')} is dated {day}, so the balance sheet of {used_date} already has it")
     currencies = {fact.id: code(fact.currency) for fact in usable}
     history.price_currencies = {item: currencies.get(fig.facts[0]) for item, fig in history.current.values.items() if kinds[item]["kind"] == "price" and fig.facts}
+    history.told = {fact.id: (currencies[fact.id], fact.period_end) for fact in usable}
     history.closing = _closing_rates(usable, currency)
     history.dates = {item: ends_of[fig.facts[0]] for item, fig in history.current.values.items() if fig.facts and ends_of.get(fig.facts[0])}
     return history
